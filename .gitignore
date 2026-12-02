@@ -1,0 +1,19 @@
+# Runtime SQLite databases & local exports (NEVER commit real clinical/staff evaluation DBs)
+data/*.db
+data/*.db-journal
+data/*.db-wal
+data/*.db-shm
+*.csv
+
+# Python caches & virtualenvs
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

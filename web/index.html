@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>温州市中心医院麻醉专业基地 — 师资客观评价系统</title>
+  <link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-title">温州市中心医院麻醉专业基地 · 师资客观评价系统</div>
+        <div class="brand-sub">全新四维基地客观架构（履职50% + 督导同行35% + 教管15% + 解锁加分≤15）· 学员表一仅外部参考(0%)</div>
+      </div>
+      <div class="topbar-controls">
+        <select id="sel-cycle" aria-label="考核年度"></select>
+        <select id="sel-quarter" aria-label="统计范围">
+          <option value="">全年综合</option>
+          <option value="Q1">Q1 季度</option>
+          <option value="Q2">Q2 季度</option>
+          <option value="Q3">Q3 季度</option>
+          <option value="Q4">Q4 季度</option>
+        </select>
+        <select id="sel-persona" aria-label="切换登录角色"></select>
+      </div>
+    </div>
+  </header>
+
+  <nav class="nav-strip" aria-label="主功能导航">
+    <div id="nav-tabs" class="nav-inner"></div>
+  </nav>
+
+  <main class="container">
+    <div id="role-banner" class="banner-info"></div>
+    <div id="view-root"></div>
+  </main>
+
+  <div id="toast-root" aria-live="polite"></div>
+
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/charts.js"></script>
+  <script src="/static/js/views_admin.js"></script>
+  <script src="/static/js/views_eval.js"></script>
+  <script src="/static/js/views_teacher.js"></script>
+  <script src="/static/js/app.js"></script>
+</body>
+</html>
