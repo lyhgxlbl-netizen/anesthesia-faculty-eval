@@ -5,7 +5,7 @@ window.ViewsEval = (() => {
   function facultyOptions(roster, excludeId = null) {
     return roster
       .filter(f => (f.status === undefined || f.status === 'active') && f.id !== excludeId)
-      .map(f => `<option value="${f.id}">${esc(f.name)}（${esc(f.emp_code)} · ${esc(f.title)}）</option>`)
+      .map(f => `<option value="${f.id}">${esc(f.emp_code)} ${esc(f.name)}（${esc(f.title)}）</option>`)
       .join('');
   }
 
@@ -19,7 +19,7 @@ window.ViewsEval = (() => {
       const aRes = await request(`/api/table-a?cycle_id=${cid}`);
       tableAListHtml = `
         <div class="card">
-          <div class="card-header"><h3 class="card-title">表A 已回收学员评价明细（共 ${aRes.records.length} 份 · 仅基地教管/科教科可见）</h3></div>
+          <div class="card-header"><h3 class="card-title">表A 已回收学员评价明细（共 ${aRes.records.length} 份 · 仅全权限教管可见）</h3></div>
           <div class="table-wrap">
             <table>
               <thead><tr><th>匿名编号</th><th>被评师资</th><th>月份</th><th class="num">态度(25)</th><th class="num">内容(25)</th><th class="num">方法(25)</th><th class="num">效果(25)</th><th class="num">总分</th><th>有效性</th><th>操作</th></tr></thead>
@@ -27,7 +27,7 @@ window.ViewsEval = (() => {
                 ${aRes.records.slice(0, 30).map(r => `
                   <tr>
                     <td class="num">${esc(r.rater_code)}</td>
-                    <td><strong>${esc(r.faculty_name)}</strong></td>
+                    <td><span class="num" style="color:var(--primary);font-weight:700;">${esc(r.emp_code)}</span> <strong>${esc(r.faculty_name)}</strong></td>
                     <td class="num">${esc(r.rotation_month)}</td>
                     <td class="num">${r.attitude_score}</td>
                     <td class="num">${r.content_score}</td>
@@ -49,25 +49,26 @@ window.ViewsEval = (() => {
       `;
     }
 
+    const nowYm = new Date().toISOString().slice(0, 7);
     const randCode = `X2026-${String(Math.floor(100 + Math.random() * 899))}`;
     root.innerHTML = `
       <div class="card">
         <div class="card-header">
           <div>
-            <h2 class="card-title">🎓 表A · 规培学员对带教老师教学质量评价（权重 40% · 满分 100）</h2>
-            <p class="card-sub">出科当天扫码免登录匿名填写；请使用匿名流水号（严禁填真实姓名）。有效份数少于 3 份时不向老师展示单条原话。</p>
+            <h2 class="card-title">🎓 表A · 17位规培学员出科匿名评价（权重 40% · 满分 100）</h2>
+            <p class="card-sub">出科当天扫码进入，无需登录；选择当月带教老师并打分即可。系统默认匿名流水号（严禁填中文实名），有效份数&lt;3份绝不向老师展示原话。</p>
           </div>
         </div>
         <form id="form-table-a" class="form-grid">
-          <div class="field"><label>被评带教老师 *</label><select name="faculty_id">${facultyOptions(faculty)}</select></div>
-          <div class="field"><label>匿名评价人编号（如 X2026-108，严禁填中文姓名）*</label><input name="rater_code" type="text" value="${randCode}" required /></div>
-          <div class="field"><label>轮转月份 *</label><input name="rotation_month" type="month" value="2026-10" required /></div>
+          <div class="field"><label>请选择您当月的带教老师 *</label><select name="faculty_id" required><option value="">-- 请选择当月带教老师 --</option>${facultyOptions(faculty)}</select></div>
+          <div class="field"><label>轮转出科月份 *</label><input name="rotation_month" type="month" value="${nowYm}" required /></div>
+          <div class="field"><label>匿名评价编号（自动生成，严禁填中文姓名）*</label><input name="rater_code" type="text" value="${randCode}" required /></div>
           <div class="field"><label>1. 带教态度 (0–25分) *</label><input name="attitude_score" type="number" step="0.5" min="0" max="25" value="22" required /></div>
           <div class="field"><label>2. 带教内容 (0–25分) *</label><input name="content_score" type="number" step="0.5" min="0" max="25" value="22" required /></div>
           <div class="field"><label>3. 教学方法 (0–25分) *</label><input name="method_score" type="number" step="0.5" min="0" max="25" value="22" required /></div>
           <div class="field"><label>4. 教学效果 (0–25分) *</label><input name="effect_score" type="number" step="0.5" min="0" max="25" value="22" required /></div>
           <div class="field" style="grid-column:1/-1;"><label>意见与建议（匿名聚合后反馈，严禁含患者姓名/住院号）</label><textarea name="comments" placeholder="请写明带教亮点或具体改进建议"></textarea></div>
-          <div class="field"><button type="submit" class="btn btn-primary">匿名提交表A评价</button></div>
+          <div class="field"><button type="submit" class="btn btn-primary">匿名提交当月带教评价</button></div>
         </form>
       </div>
       ${tableAListHtml}
@@ -76,6 +77,10 @@ window.ViewsEval = (() => {
     document.getElementById('form-table-a').onsubmit = async (e) => {
       e.preventDefault();
       const fd = new FormData(e.target);
+      if (!fd.get('faculty_id')) {
+        toast('请先选择您当月的带教老师', 'warn');
+        return;
+      }
       try {
         const res = await request('/api/public/resident-eval', {
           method: 'POST',
@@ -168,7 +173,7 @@ window.ViewsEval = (() => {
               ${tbRes.records.slice(0, 25).map(r => `
                 <tr>
                   <td><span class="pill ${r.eval_type === 'self' ? 'pill-muted' : 'pill-primary'}">${r.eval_type === 'self' ? '自评(5%)' : '互评(15%)'}</span></td>
-                  <td><strong>${esc(r.faculty_name)}</strong></td>
+                  <td><span class="num" style="color:var(--primary);font-weight:700;">${esc(r.emp_code)}</span> <strong>${esc(r.faculty_name)}</strong></td>
                   <td class="num">${esc(r.evaluator_code)}</td>
                   <td class="num">${r.investment_score}</td>
                   <td class="num">${r.ability_score}</td>
@@ -229,6 +234,7 @@ window.ViewsEval = (() => {
       request(`/api/cross-review/queue?cycle_id=${state.cycleId}`),
     ]);
     const optsNoSelf = facultyOptions(rosterRes.roster, state.actor.id);
+    const codeById = Object.fromEntries(rosterRes.roster.map(f => [f.id, f.emp_code]));
 
     root.innerHTML = `
       <div class="card">
@@ -245,7 +251,7 @@ window.ViewsEval = (() => {
               <tbody>
                 ${qRes.table_c.map(c => `
                   <tr>
-                    <td><strong>${esc(c.faculty_name)}</strong> ${c.is_teaching_group ? '<span class="pill pill-warning">教管·需交叉复核</span>' : ''}</td>
+                    <td><span class="num" style="color:var(--primary);font-weight:700;">${esc(codeById[c.faculty_id] || '')}</span> <strong>${esc(c.faculty_name)}</strong> ${c.is_teaching_group ? '<span class="pill pill-warning">教管·需交叉复核</span>' : ''}</td>
                     <td class="num">${c.base_score}</td>
                     <td class="num">+${c.bonus_score}</td>
                     <td class="num"><strong>${c.mgmt_total}</strong></td>
@@ -294,11 +300,11 @@ window.ViewsEval = (() => {
         <div class="card-header"><h3 class="card-title">表C 全员评分台账（${tcRes.records.length} 条）</h3></div>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>师资</th><th class="num">师德15</th><th class="num">活动25</th><th class="num">规范25</th><th class="num">会议10</th><th class="num">督导15</th><th class="num">教研10</th><th class="num">加分≤10</th><th class="num">表C总分</th><th>否决/状态</th></tr></thead>
+            <thead><tr><th>工号 姓名</th><th class="num">师德15</th><th class="num">活动25</th><th class="num">规范25</th><th class="num">会议10</th><th class="num">督导15</th><th class="num">教研10</th><th class="num">加分≤10</th><th class="num">表C总分</th><th>否决/状态</th></tr></thead>
             <tbody>
               ${tcRes.records.map(r => `
                 <tr>
-                  <td><strong>${esc(r.faculty_name)}</strong></td>
+                  <td><span class="num" style="color:var(--primary);font-weight:700;">${esc(r.emp_code)}</span> <strong>${esc(r.faculty_name)}</strong></td>
                   <td class="num">${r.ethics_awareness}</td>
                   <td class="num">${r.teaching_activity}</td>
                   <td class="num">${r.teaching_norm}</td>

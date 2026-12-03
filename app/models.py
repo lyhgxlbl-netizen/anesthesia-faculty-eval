@@ -42,6 +42,7 @@ class FacultyCreate(BaseModel):
 
 
 class FacultyUpdate(BaseModel):
+    emp_code: str | None = Field(default=None, min_length=2, max_length=32)
     name: str | None = Field(default=None, min_length=2, max_length=32)
     title: str | None = Field(default=None, max_length=32)
     teach_years: int | None = Field(default=None, ge=0, le=50)
@@ -54,7 +55,7 @@ class FacultyUpdate(BaseModel):
     trainee_months: int | None = Field(default=None, ge=0, le=36)
     status: Literal["active", "inactive"] | None = None
 
-    @field_validator("name", "title", "role_label", "leave_note")
+    @field_validator("emp_code", "name", "title", "role_label", "leave_note")
     @classmethod
     def check_pii(cls, v: str | None) -> str | None:
         return assert_no_pii(v, "师资字段") if v is not None else None

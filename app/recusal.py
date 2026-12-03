@@ -12,6 +12,7 @@ from typing import Any
 from fastapi import Header, HTTPException
 
 _SESSION_SECRET = os.environ.get("EVAL_SESSION_SECRET", "anesthesia-eval-local-lan-2026-secret")
+DEFAULT_INIT_PASSWORD = os.environ.get("EVAL_INIT_PASSWORD", "88888888")
 
 # Built-in Hospital Science & Education Office reviewer (outside the 16 evaluated faculty roster)
 EDU_OFFICE_ACTOR = {
@@ -23,6 +24,23 @@ EDU_OFFICE_ACTOR = {
     "is_teaching_group": 0,
     "is_edu_office": True,
 }
+
+
+def hash_password(plain: str, salt: str | None = None) -> str:
+    salt_hex = salt or os.urandom(12).hex()
+    dk = hashlib.pbkdf2_hmac("sha256", plain.encode("utf-8"), salt_hex.encode("utf-8"), 60000).hex()
+    return f"pbkdf2${salt_hex}${dk}"
+
+
+def verify_password(plain: str, stored_hash: str) -> bool:
+    if not stored_hash:
+        return hmac.compare_digest(plain, DEFAULT_INIT_PASSWORD)
+    parts = stored_hash.split("$")
+    if len(parts) != 3 or parts[0] != "pbkdf2":
+        return False
+    _, salt_hex, expected_dk = parts
+    dk = hashlib.pbkdf2_hmac("sha256", plain.encode("utf-8"), salt_hex.encode("utf-8"), 60000).hex()
+    return hmac.compare_digest(dk, expected_dk)
 
 
 @dataclass(frozen=True)

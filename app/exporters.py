@@ -20,7 +20,7 @@ def export_leaderboard_csv(eval_data: dict[str, Any], redacted: bool = False) ->
         for idx, r in enumerate(eval_data["leaderboard"], start=1):
             grade_disp = r["grade"] if r["grade"] in {"优秀", "良好"} else "已反馈本人(非公示)"
             act_disp = "表彰奖励" if r["grade"] == "优秀" else "-"
-            writer.writerow([idx, r["name"], r["title"], r["role_label"], grade_disp, act_disp])
+            writer.writerow([idx, f"{r['emp_code']} {r['name']}", r["title"], r["role_label"], grade_disp, act_disp])
     else:
         writer.writerow([
             "排名", "工号", "姓名", "职称", "带教年限", "在岗月数", "有效学员评价份数",
@@ -137,7 +137,7 @@ def export_personal_pdca_html(
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <title>师资年度评价诊断报告 — {esc(r['name'])}</title>
+  <title>师资年度评价诊断报告 — {esc(r['emp_code'])} {esc(r['name'])}</title>
   <style>
     body {{ font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; color: #152033; background: #F5F7FA; margin: 0; padding: 24px; line-height: 1.6; }}
     .sheet {{ max-width: 820px; margin: 0 auto; background: #fff; border: 1px solid #CBD5E1; border-radius: 12px; padding: 26px 30px; }}
@@ -160,7 +160,7 @@ def export_personal_pdca_html(
     <div class="hdr">
       <div>
         <h1>温州市中心医院麻醉专业基地 — 师资年度评价诊断报告</h1>
-        <div class="meta">周期：{esc(s['cycle_name'])} | 师资：{esc(r['name'])}（{esc(r['emp_code'])} · {esc(r['title'])}） | 在岗：{r['active_months']} 月</div>
+        <div class="meta">周期：{esc(s['cycle_name'])} | 师资：{esc(r['emp_code'])} {esc(r['name'])}（{esc(r['title'])}） | 在岗：{r['active_months']} 月</div>
       </div>
       <div>
         <div class="score">{r['weighted_total'] if r['weighted_total'] is not None else '-'} <span style="font-size:13px;color:#64748B;">/ 100</span></div>

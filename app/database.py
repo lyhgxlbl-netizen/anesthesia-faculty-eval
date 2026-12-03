@@ -81,6 +81,7 @@ CREATE TABLE IF NOT EXISTS faculty_roster (
     leave_note TEXT NOT NULL DEFAULT '',
     trainee_months INTEGER NOT NULL DEFAULT 0,
     status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
+    password_hash TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
@@ -228,6 +229,9 @@ def init_db(db_path: Path | None = None) -> Path:
     conn = sqlite3.connect(str(path))
     try:
         conn.executescript(SCHEMA_SQL)
+        cols = {row[1] for row in conn.execute("PRAGMA table_info(faculty_roster)").fetchall()}
+        if "password_hash" not in cols:
+            conn.execute("ALTER TABLE faculty_roster ADD COLUMN password_hash TEXT NOT NULL DEFAULT ''")
         conn.commit()
     finally:
         conn.close()

@@ -10,10 +10,10 @@ window.ViewsAdmin = (() => {
     const gradeDist = data.analytics.grade_distribution || [];
     const dimAvgs = data.analytics.dimension_averages || [];
     const peerDiag = data.zscore_diagnostics.peer_raters || [];
-    const isDirector = state.actor.system_role === 'director';
+    const isFullAdmin = ['director', 'secretary'].includes(state.actor.system_role);
     const tokenQ = encodeURIComponent(getToken());
 
-    const freezeBtn = isDirector
+    const freezeBtn = isFullAdmin
       ? `<button class="btn btn-sm ${s.cycle_status === 'frozen' ? 'btn-secondary' : 'btn-danger'}" id="btn-toggle-freeze">
            ${s.cycle_status === 'frozen' ? '🔓 解除账期冻结' : '🔒 冻结年度归档'}
          </button>`
@@ -61,7 +61,7 @@ window.ViewsAdmin = (() => {
             <thead>
               <tr>
                 <th>排名</th>
-                <th>姓名 / 职称</th>
+                <th>工号 姓名 / 职称</th>
                 <th class="num">在岗</th>
                 <th class="num">有效份数</th>
                 <th class="num">学员评价(40%)</th>
@@ -82,7 +82,7 @@ window.ViewsAdmin = (() => {
                   <tr>
                     <td class="num"><strong>${r.rank ?? '-'}</strong></td>
                     <td>
-                      <div><strong>${esc(r.name)}</strong> <span style="color:var(--muted);font-size:12px;">${esc(r.emp_code)}</span></div>
+                      <div><span class="num" style="color:var(--primary);font-weight:700;">${esc(r.emp_code)}</span> <strong>${esc(r.name)}</strong></div>
                       <div style="font-size:12px;color:var(--muted);">${esc(r.title)} · ${esc(r.role_label)}</div>
                     </td>
                     <td class="num">${r.active_months}月</td>
@@ -134,7 +134,7 @@ window.ViewsAdmin = (() => {
               <tbody>
                 ${peerDiag.map(d => `
                   <tr>
-                    <td><strong>${esc(d.evaluator_name)}</strong></td>
+                    <td><span class="num" style="color:var(--muted);font-size:12px;">${esc(d.evaluator_code)}</span> <strong>${esc(d.evaluator_name)}</strong></td>
                     <td class="num">${d.sample_n}</td>
                     <td class="num">${d.mean_raw.toFixed(1)}</td>
                     <td class="num">${d.sd_raw.toFixed(2)}</td>
@@ -220,19 +220,20 @@ window.ViewsAdmin = (() => {
         </form>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>工号</th><th>姓名</th><th>职称/角色</th><th>教管组</th><th class="num">在岗月</th><th>状态</th><th>操作</th></tr></thead>
+            <thead><tr><th>工号 姓名</th><th>职称 / 权限</th><th>教管组</th><th class="num">在岗月</th><th>状态</th><th>操作</th></tr></thead>
             <tbody>
               ${roster.map(r => `
                 <tr>
-                  <td class="num">${esc(r.emp_code)}</td>
-                  <td><strong>${esc(r.name)}</strong></td>
+                  <td><span class="num" style="color:var(--primary);font-weight:700;">${esc(r.emp_code)}</span> <strong>${esc(r.name)}</strong></td>
                   <td>${esc(r.title)} · ${esc(r.role_label)}</td>
-                  <td>${r.is_teaching_group ? '<span class="pill pill-warning">教管(回避锁)</span>' : '<span class="pill pill-muted">普通师资</span>'}</td>
+                  <td>${r.is_teaching_group ? '<span class="pill pill-warning">教管(全权限·回避锁)</span>' : '<span class="pill pill-muted">普通师资</span>'}</td>
                   <td class="num">${r.active_months}</td>
                   <td><span class="pill ${r.status === 'active' ? 'pill-success' : 'pill-muted'}">${r.status === 'active' ? '在岗' : '停用'}</span></td>
                   <td>
                     <div class="btn-group">
+                      <button class="btn btn-sm btn-secondary" data-edit-code="${r.id}" data-cur="${esc(r.emp_code)}">改工号</button>
                       <button class="btn btn-sm btn-secondary" data-edit-months="${r.id}" data-cur="${r.active_months}">改在岗月</button>
+                      <button class="btn btn-sm btn-secondary" data-reset-pw="${r.id}" data-name="${esc(r.name)}">重置密码</button>
                       <button class="btn btn-sm ${r.status === 'active' ? 'btn-secondary' : 'btn-primary'}" data-toggle-status="${r.id}" data-next="${r.status === 'active' ? 'inactive' : 'active'}">
                         ${r.status === 'active' ? '停用' : '启用'}
                       </button>
@@ -259,8 +260,7 @@ window.ViewsAdmin = (() => {
             is_teaching_group: fd.get('is_teaching_group') === 'on',
           },
         });
-        toast('已新增师资');
-        await window.EvalApp.reloadPersonas();
+        toast('已新增师资（初始登录密码 88888888）');
         renderRosterView(root, state);
       } catch (_) {}
     };
@@ -269,7 +269,17 @@ window.ViewsAdmin = (() => {
         try {
           await request(`/api/roster/${btn.dataset.toggleStatus}`, { method: 'PUT', json: { status: btn.dataset.next } });
           toast('状态已更新');
-          await window.EvalApp.reloadPersonas();
+          renderRosterView(root, state);
+        } catch (_) {}
+      };
+    });
+    root.querySelectorAll('[data-edit-code]').forEach(btn => {
+      btn.onclick = async () => {
+        const val = prompt('请输入新的工号（用于账号登录）：', btn.dataset.cur);
+        if (!val || !val.trim()) return;
+        try {
+          await request(`/api/roster/${btn.dataset.editCode}`, { method: 'PUT', json: { emp_code: val.trim() } });
+          toast(`工号已更新为 ${val.trim()}`);
           renderRosterView(root, state);
         } catch (_) {}
       };
@@ -285,12 +295,21 @@ window.ViewsAdmin = (() => {
         } catch (_) {}
       };
     });
+    root.querySelectorAll('[data-reset-pw]').forEach(btn => {
+      btn.onclick = async () => {
+        if (!confirm(`确认将「${btn.dataset.name}」的登录密码重置为初始密码 88888888？`)) return;
+        try {
+          await request(`/api/roster/${btn.dataset.resetPw}/reset-password`, { method: 'POST' });
+          toast(`已将 ${btn.dataset.name} 的密码重置为 88888888`);
+        } catch (_) {}
+      };
+    });
   }
 
   async function renderImportExportView(root, state) {
     const tokenQ = encodeURIComponent(getToken());
     const logsRes = await request('/api/audit-logs?limit=20');
-    const isDirector = state.actor.system_role === 'director';
+    const isFullAdmin = ['director', 'secretary'].includes(state.actor.system_role);
 
     root.innerHTML = `
       <div class="grid-2">
@@ -332,7 +351,7 @@ window.ViewsAdmin = (() => {
             <a class="btn btn-secondary" href="/api/export/monthly-allowance.csv?cycle_id=${state.cycleId}&token=${tokenQ}">💰 下载月度教学活动津贴对照表 CSV</a>
             <a class="btn btn-secondary" href="/api/export/vault-summary.md?cycle_id=${state.cycleId}&token=${tokenQ}">📝 导出 AKB 脱敏结果分析（5字段YAML · review: pending）</a>
           </div>
-          ${isDirector ? `<div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border-soft);"><button id="btn-clear-demo" class="btn btn-sm btn-danger">🧹 清空演示考评流水（保留 16 位名册）</button></div>` : ''}
+          ${isFullAdmin ? `<div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border-soft);"><button id="btn-clear-demo" class="btn btn-sm btn-danger">🧹 清空演示考评流水（保留 16 位名册）</button></div>` : ''}
         </div>
       </div>
 

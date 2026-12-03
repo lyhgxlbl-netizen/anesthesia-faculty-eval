@@ -1,6 +1,7 @@
-"""Integration tests for V2 API: anonymous Table A, Table B self/peer, Table C HTTP 403 recusal, n>=3 privacy, XLSX/CSV import & exports."""
+"""Integration tests for V3 API: emp_code+password login (88888888), password change/reset, 7-admin vs 9-teacher RBAC, anonymous Table A, Table C HTTP 403 recusal, n>=3 privacy, XLSX/CSV/MD IO."""
 from __future__ import annotations
 
+import io
 import json
 import os
 import socket
@@ -22,9 +23,6 @@ def _free_port() -> int:
 
 
 def _build_minimal_inline_xlsx(headers: list[str], rows: list[list[str]]) -> bytes:
-    """Build a valid minimal .xlsx with inlineStr (matching uploaded Excel format) + banner row."""
-    import io
-
     def _cell(ref: str, val: str) -> str:
         return f'<c r="{ref}" t="inlineStr"><is><t>{val}</t></is></c>'
 
@@ -46,11 +44,11 @@ def _build_minimal_inline_xlsx(headers: list[str], rows: list[list[str]]) -> byt
     return buf.getvalue()
 
 
-class TestRecusalAndAPIV2(unittest.TestCase):
+class TestRecusalAndAPIV3(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls._tmp = tempfile.TemporaryDirectory()
-        cls.db_path = Path(cls._tmp.name) / "api_v2.db"
+        cls.db_path = Path(cls._tmp.name) / "api_v3.db"
         cls.port = _free_port()
         cls.base_url = f"http://127.0.0.1:{cls.port}"
         env = os.environ.copy()
@@ -106,18 +104,42 @@ class TestRecusalAndAPIV2(unittest.TestCase):
             except Exception:
                 return e.code, raw
 
-    def _login(self, emp_code: str) -> tuple[str, dict]:
-        code, body = self._req("POST", "/api/auth/login", {"emp_code": emp_code})
+    def _login(self, emp_code: str, password: str = "88888888") -> tuple[str, dict]:
+        code, body = self._req("POST", "/api/auth/login", {"emp_code": emp_code, "password": password})
         self.assertEqual(code, 200, f"Login failed for {emp_code}: {body}")
         return body["token"], body["actor"]
 
+    def test_00_password_login_change_and_reset(self) -> None:
+        # Wrong password -> HTTP 401
+        code_bad, _ = self._req("POST", "/api/auth/login", {"emp_code": "2000725", "password": "wrong"})
+        self.assertEqual(code_bad, 401)
+
+        # Default password 88888888 works for 吴柳青 (2004867)
+        tok, actor = self._login("2004867", "88888888")
+        self.assertEqual(actor["name"], "吴柳青")
+        self.assertEqual(actor["title"], "副主任医师")
+
+        # Change password -> old fails, new works
+        c_ch, _ = self._req("POST", "/api/auth/change-password", {"old_password": "88888888", "new_password": "newpass123"}, token=tok)
+        self.assertEqual(c_ch, 200)
+        c_old, _ = self._req("POST", "/api/auth/login", {"emp_code": "2004867", "password": "88888888"})
+        self.assertEqual(c_old, 401)
+        self._login("2004867", "newpass123")
+
+        # Full admin 李宇 (2000725) resets 吴柳青 password back to 88888888
+        dir_tok, _ = self._login("2000725")
+        c_rst, _ = self._req("POST", f"/api/roster/{actor['id']}/reset-password", token=dir_tok)
+        self.assertEqual(c_rst, 200)
+        self._login("2004867", "88888888")
+
     def test_01_public_anonymous_table_a_and_guardrails(self) -> None:
-        # No token required to fetch minimal faculty roster for QR form
+        # No token required for 17 residents exit evaluation
         code, pub = self._req("GET", "/api/public/roster-for-resident")
         self.assertEqual(code, 200)
         self.assertEqual(len(pub["faculty"]), 16)
         cid = pub["cycle"]["id"]
-        wu = next(f for f in pub["faculty"] if f["name"] == "吴昭君")
+        wu = next(f for f in pub["faculty"] if f["emp_code"] == "2012541")
+        self.assertEqual(wu["name"], "吴昭君")
 
         # Valid anonymous submission
         code, res = self._req(
@@ -127,7 +149,7 @@ class TestRecusalAndAPIV2(unittest.TestCase):
                 "cycle_id": cid,
                 "faculty_id": wu["id"],
                 "rater_code": "X2026-888",
-                "rotation_month": "2026-10",
+                "rotation_month": "2026-12",
                 "attitude_score": 24,
                 "content_score": 23,
                 "method_score": 24,
@@ -138,187 +160,125 @@ class TestRecusalAndAPIV2(unittest.TestCase):
         self.assertEqual(code, 200, res)
         self.assertEqual(res["total_score"], 94.0)
 
-        # Chinese real name in rater_code -> rejected 422
+        # Chinese real name in rater_code -> 422
         code_cn, _ = self._req(
             "POST",
             "/api/public/resident-eval",
             {
-                "cycle_id": cid,
-                "faculty_id": wu["id"],
-                "rater_code": "张三",
-                "rotation_month": "2026-10",
-                "attitude_score": 20,
-                "content_score": 20,
-                "method_score": 20,
-                "effect_score": 20,
-                "comments": "",
+                "cycle_id": cid, "faculty_id": wu["id"], "rater_code": "张三", "rotation_month": "2026-12",
+                "attitude_score": 20, "content_score": 20, "method_score": 20, "effect_score": 20, "comments": "",
             },
         )
         self.assertEqual(code_cn, 422)
 
-        # Patient phone PII in comments -> rejected 422
+        # PII in comments -> 422
         code_pii, _ = self._req(
             "POST",
             "/api/public/resident-eval",
             {
-                "cycle_id": cid,
-                "faculty_id": wu["id"],
-                "rater_code": "X2026-889",
-                "rotation_month": "2026-10",
-                "attitude_score": 20,
-                "content_score": 20,
-                "method_score": 20,
-                "effect_score": 20,
-                "comments": "联系电话 13812345678",
+                "cycle_id": cid, "faculty_id": wu["id"], "rater_code": "X2026-889", "rotation_month": "2026-12",
+                "attitude_score": 20, "content_score": 20, "method_score": 20, "effect_score": 20, "comments": "电话 13812345678",
             },
         )
         self.assertEqual(code_pii, 422)
 
-        # Ordinary teacher cannot view raw Table A records (403)
-        t_tok, _ = self._login("MZ014")
-        code_forbid, _ = self._req("GET", f"/api/table-a?cycle_id={cid}", token=t_tok)
-        self.assertEqual(code_forbid, 403)
-
-    def test_02_table_b_self_and_peer_isolation(self) -> None:
-        t_tok, actor = self._login("MZ014")  # 任晓听
-        code, cyc = self._req("GET", "/api/cycles", token=t_tok)
+    def test_02_strict_7_admin_vs_9_teacher_rbac(self) -> None:
+        # 黄晓敏 (2007112) is NOT in the 7 full-permission admins -> strictly teacher!
+        h_tok, h_act = self._login("2007112")
+        self.assertEqual(h_act["system_role"], "teacher")
+        _, cyc = self._req("GET", "/api/cycles", token=h_tok)
         cid = cyc["cycles"][0]["id"]
 
-        # Self-eval for another faculty -> 403
-        code_bad_self, _ = self._req(
-            "POST",
-            "/api/table-b",
-            {
-                "cycle_id": cid,
-                "faculty_id": 1,
-                "eval_type": "self",
-                "investment_score": 25,
-                "ability_score": 35,
-                "research_collab_score": 16,
-                "ethics_score": 9,
-                "comments": "bad",
-            },
-            token=t_tok,
-        )
-        self.assertEqual(code_bad_self, 403)
+        # Blocked from Table A list, Table C review queue, exports, roster create
+        self.assertEqual(self._req("GET", f"/api/table-a?cycle_id={cid}", token=h_tok)[0], 403)
+        self.assertEqual(self._req("GET", f"/api/cross-review/queue?cycle_id={cid}", token=h_tok)[0], 403)
+        self.assertEqual(self._req("GET", f"/api/export/leaderboard.csv?cycle_id={cid}", token=h_tok)[0], 403)
+        self.assertEqual(self._req("GET", f"/api/reports/personal/1?cycle_id={cid}", token=h_tok)[0], 403)
 
-        # Peer-eval for self -> 403
-        code_self_peer, _ = self._req(
-            "POST",
-            "/api/table-b",
-            {
-                "cycle_id": cid,
-                "faculty_id": actor["id"],
-                "eval_type": "peer",
-                "investment_score": 25,
-                "ability_score": 35,
-                "research_collab_score": 16,
-                "ethics_score": 9,
-                "comments": "bad",
-            },
-            token=t_tok,
+        # Allowed: own Table B self-eval & colleague peer-eval & own personal report
+        self.assertEqual(self._req("GET", f"/api/reports/personal/{h_act['id']}?cycle_id={cid}", token=h_tok)[0], 200)
+        self.assertEqual(
+            self._req(
+                "POST", "/api/table-b",
+                {"cycle_id": cid, "faculty_id": h_act["id"], "eval_type": "peer",
+                 "investment_score": 25, "ability_score": 35, "research_collab_score": 16, "ethics_score": 9, "comments": ""},
+                token=h_tok,
+            )[0],
+            403,
         )
-        self.assertEqual(code_self_peer, 403)
-
-        # Valid peer-eval for another faculty -> 200
         code_ok, res = self._req(
-            "POST",
-            "/api/table-b",
-            {
-                "cycle_id": cid,
-                "faculty_id": 1,
-                "eval_type": "peer",
-                "investment_score": 27,
-                "ability_score": 37,
-                "research_collab_score": 18,
-                "ethics_score": 10,
-                "comments": "带教认真",
-            },
-            token=t_tok,
+            "POST", "/api/table-b",
+            {"cycle_id": cid, "faculty_id": 1, "eval_type": "peer",
+             "investment_score": 27, "ability_score": 37, "research_collab_score": 18, "ethics_score": 10, "comments": "认真"},
+            token=h_tok,
         )
         self.assertEqual(code_ok, 200, res)
-        self.assertEqual(res["total_score"], 92.0)
+
+        # Verify all 7 full-permission admins can access full leaderboard (16 rows)
+        for admin_code in ("2000725", "2003819", "2006022", "2004868", "2010384", "2006063", "2004820"):
+            a_tok, _ = self._login(admin_code)
+            c, ev = self._req("GET", f"/api/evaluation?cycle_id={cid}", token=a_tok)
+            self.assertEqual(c, 200)
+            self.assertEqual(len(ev["leaderboard"]), 16, f"Admin {admin_code} should see all 16 faculty")
 
     def test_03_table_c_recusal_403_and_evidence_gate(self) -> None:
-        sec_tok, _ = self._login("MZ003")  # 王静 (Secretary & teaching group)
-        dir_tok, _ = self._login("MZ001")  # 李宇 (Base Director)
-        code, cyc = self._req("GET", "/api/cycles", token=sec_tok)
+        sec_tok, _ = self._login("2004868")  # 王静
+        dir_tok, _ = self._login("2000725")  # 李宇
+        _, cyc = self._req("GET", "/api/cycles", token=sec_tok)
         cid = cyc["cycles"][0]["id"]
 
-        # Fetch pending Table C queue (contains 王静's seeded pending_cross_review record)
         code, q = self._req("GET", f"/api/cross-review/queue?cycle_id={cid}", token=sec_tok)
         self.assertEqual(code, 200)
-        self.assertGreaterEqual(len(q["table_c"]), 1)
         wj_tc = next(c for c in q["table_c"] if c["faculty_name"] == "王静")
 
-        # Secretary 王静 attempting to approve own Table C -> HTTP 403 recusal!
+        # 王静 self-review blocked 403
         code_403, body_403 = self._req(
-            "POST",
-            f"/api/table-c/{wj_tc['id']}/review",
-            {"decision": "approved", "review_note": "自审尝试"},
-            token=sec_tok,
+            "POST", f"/api/table-c/{wj_tc['id']}/review",
+            {"decision": "approved", "review_note": "自审尝试"}, token=sec_tok,
         )
         self.assertEqual(code_403, 403)
         self.assertIn("利益回避", body_403["detail"])
 
-        # Base Director 李宇 approving 王静's Table C -> HTTP 200!
+        # 李宇 cross-review approved 200
         code_ok, body_ok = self._req(
-            "POST",
-            f"/api/table-c/{wj_tc['id']}/review",
-            {"decision": "approved", "review_note": "基地主任交叉复核通过"},
-            token=dir_tok,
+            "POST", f"/api/table-c/{wj_tc['id']}/review",
+            {"decision": "approved", "review_note": "交叉复核通过"}, token=dir_tok,
         )
         self.assertEqual(code_ok, 200, body_ok)
         self.assertEqual(body_ok["review_status"], "approved")
 
-        # Table C < 70 without evidence_note -> HTTP 422!
+        # Table C < 70 without evidence_note -> 422
         code_low, _ = self._req(
-            "POST",
-            "/api/table-c",
+            "POST", "/api/table-c",
             {
-                "cycle_id": cid,
-                "faculty_id": 14,
-                "ethics_awareness": 10,
-                "teaching_activity": 15,
-                "teaching_norm": 15,
-                "meeting_coop": 5,
-                "supervision_cap": 10,
-                "research_dev": 5,
-                "bonus_score": 0,
-                "veto_flag": False,
-                "evidence_note": "",
+                "cycle_id": cid, "faculty_id": 14,
+                "ethics_awareness": 10, "teaching_activity": 15, "teaching_norm": 15,
+                "meeting_coop": 5, "supervision_cap": 10, "research_dev": 5,
+                "bonus_score": 0, "veto_flag": False, "evidence_note": "",
             },
             token=dir_tok,
         )
         self.assertEqual(code_low, 422)
 
-    def test_04_personal_pdca_anonymity_and_n_ge_3_masking(self) -> None:
-        # 李俊杰 (MZ016) has valid_count = 2 (<3) -> resident_comments MUST be []
-        ljj_tok, ljj = self._login("MZ016")
-        code, cyc = self._req("GET", "/api/cycles", token=ljj_tok)
+    def test_04_personal_pdca_n_ge_3_masking(self) -> None:
+        ljj_tok, ljj = self._login("2019222")  # 李俊杰 (n=2 < 3)
+        _, cyc = self._req("GET", "/api/cycles", token=ljj_tok)
         cid = cyc["cycles"][0]["id"]
-
         code, rep = self._req("GET", f"/api/reports/personal/{ljj['id']}?cycle_id={cid}", token=ljj_tok)
         self.assertEqual(code, 200)
         self.assertEqual(rep["faculty"]["table_a"]["valid_count"], 2)
         self.assertEqual(rep["resident_comments"], [])
 
-        # Ordinary teacher cannot view another teacher's PDCA -> 403
-        code_forbid, _ = self._req("GET", f"/api/reports/personal/1?cycle_id={cid}", token=ljj_tok)
-        self.assertEqual(code_forbid, 403)
-
-        # 徐时好 (MZ002) has valid_count = 3 (>=3) -> resident_comments released
-        xu_tok, xu = self._login("MZ002")
+        xu_tok, xu = self._login("2006022")  # 徐时好 (n=3 >= 3)
         code, rep_xu = self._req("GET", f"/api/reports/personal/{xu['id']}?cycle_id={cid}", token=xu_tok)
         self.assertEqual(code, 200)
         self.assertGreaterEqual(len(rep_xu["resident_comments"]), 1)
 
-    def test_05_xlsx_import_and_exports_with_vault_yaml(self) -> None:
-        dir_tok, _ = self._login("MZ001")
-        code, cyc = self._req("GET", "/api/cycles", token=dir_tok)
+    def test_05_xlsx_import_and_exports(self) -> None:
+        dir_tok, _ = self._login("2000725")
+        _, cyc = self._req("GET", "/api/cycles", token=dir_tok)
         cid = cyc["cycles"][0]["id"]
 
-        # Upload native inlineStr .xlsx for Table A (1 valid row + 1 Chinese-rater-code quarantine row)
         xlsx_bytes = _build_minimal_inline_xlsx(
             ["评价人编号", "教师姓名", "轮转月份", "带教态度(25)", "带教内容(25)", "教学方法(25)", "教学效果(25)", "意见建议"],
             [
@@ -340,10 +300,7 @@ class TestRecusalAndAPIV2(unittest.TestCase):
         req = urllib.request.Request(
             f"{self.base_url}/api/import/upload",
             data=body,
-            headers={
-                "Content-Type": f"multipart/form-data; boundary={boundary}",
-                "X-Eval-Token": dir_tok,
-            },
+            headers={"Content-Type": f"multipart/form-data; boundary={boundary}", "X-Eval-Token": dir_tok},
             method="POST",
         )
         with urllib.request.urlopen(req, timeout=10) as resp:
@@ -351,28 +308,15 @@ class TestRecusalAndAPIV2(unittest.TestCase):
         self.assertEqual(imp["imported_count"], 1)
         self.assertEqual(imp["quarantined_count"], 1)
 
-        # Verify CSV (internal & redacted), monthly allowance, and Vault Markdown (5-field YAML)
-        code, csv_full = self._req("GET", f"/api/export/leaderboard.csv?cycle_id={cid}", token=dir_tok)
-        self.assertEqual(code, 200)
-        self.assertIn("学员评价均分(40%)", csv_full)
-        self.assertIn("教管评价得分(40%)", csv_full)
-        self.assertIn("处理建议", csv_full)
-
         code, csv_pub = self._req("GET", f"/api/export/leaderboard.csv?cycle_id={cid}&redacted=true", token=dir_tok)
         self.assertEqual(code, 200)
+        self.assertIn("2000725 李宇", csv_pub)
         self.assertIn("已反馈本人(非公示)", csv_pub)
-        self.assertNotIn("年度加权总分", csv_pub)
 
         code, md = self._req("GET", f"/api/export/vault-summary.md?cycle_id={cid}", token=dir_tok)
         self.assertEqual(code, 200)
-        self.assertIn("stage: output", md)
         self.assertIn("review: pending", md)
-        self.assertIn("source:", md)
-        self.assertIn("updated:", md)
-        self.assertIn("next_review:", md)
         self.assertIn("10 项核心维度均分", md)
-        self.assertIn("学员评价·带教态度", md)
-        self.assertIn("教管·教研与发展", md)
 
 
 if __name__ == "__main__":

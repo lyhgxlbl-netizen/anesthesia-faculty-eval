@@ -36,9 +36,27 @@ class TestScoringEngineV2(unittest.TestCase):
         s = data["summary"]
         lb = data["leaderboard"]
         self.assertEqual(s["faculty_count"], 16)
-        names = {r["name"] for r in lb}
-        self.assertIn("吴昭君", names)
-        self.assertIn("李俊杰", names)
+        by_name = {r["name"]: r for r in lb}
+        self.assertIn("吴昭君", by_name)
+        self.assertIn("李俊杰", by_name)
+        # Verify updated titles (吴柳青, 任晓听, 刘中砥 -> 副主任医师)
+        for n in ("吴柳青", "任晓听", "刘中砥"):
+            self.assertEqual(by_name[n]["title"], "副主任医师", f"{n} title must be 副主任医师")
+        # Verify exact real 7-digit emp_codes
+        expected_codes = {
+            "林峥": "1991427", "李宇": "2000725", "韩晓东": "2003819", "李力": "2004820",
+            "吴柳青": "2004867", "王静": "2004868", "宋舒舒": "2004873", "朱承武": "2005963",
+            "徐时好": "2006022", "陈颖": "2006063", "黄晓敏": "2007112", "林立": "2010384",
+            "任晓听": "2011437", "吴昭君": "2012541", "李俊杰": "2019222",
+        }
+        for n, code in expected_codes.items():
+            self.assertEqual(by_name[n]["emp_code"], code)
+        # Verify strictly 7 full-permission admins vs 9 regular teachers
+        admins = {r["name"] for r in lb if r["system_role"] in {"director", "secretary"}}
+        self.assertEqual(admins, {"李宇", "韩晓东", "徐时好", "王静", "林立", "陈颖", "李力"})
+        teachers = {r["name"] for r in lb if r["system_role"] == "teacher"}
+        self.assertEqual(len(teachers), 9)
+        self.assertIn("黄晓敏", teachers)
 
         # Verify weights match Excel Sheet 6 (40% / 5% / 15% / 40%)
         w = s["rule_config"]["weights"]

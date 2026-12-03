@@ -6,25 +6,28 @@ import sqlite3
 from typing import Any
 
 from app.database import DEFAULT_RULE_CONFIG, now_iso
+from app.recusal import DEFAULT_INIT_PASSWORD, hash_password
 from app.scoring_engine import compute_supervision_raw_score
 
+# 仅 7 位拥有全部权限：李宇、韩晓东、徐时好、王静、林立、陈颖、李力
+# 其余 9 位严格为普通师资权限（仅自评、互评及查看本人相关内容）
 FACULTY_16: list[dict[str, Any]] = [
-    {"emp_code": "MZ001", "name": "李宇",   "title": "主任医师",   "teach_years": 15, "role_label": "基地主任(教管组长)", "system_role": "director",   "is_teaching_group": 1, "is_mentor": 1, "active_months": 12, "trainee_months": 10, "leave_note": ""},
-    {"emp_code": "MZ002", "name": "徐时好", "title": "主任医师",   "teach_years": 14, "role_label": "教学主任(教管)",     "system_role": "director",   "is_teaching_group": 1, "is_mentor": 1, "active_months": 12, "trainee_months": 11, "leave_note": ""},
-    {"emp_code": "MZ003", "name": "王静",   "title": "副主任医师", "teach_years": 10, "role_label": "教学秘书B(师资评价)","system_role": "secretary",  "is_teaching_group": 1, "is_mentor": 1, "active_months": 12, "trainee_months": 9,  "leave_note": ""},
-    {"emp_code": "MZ004", "name": "林立",   "title": "副主任医师", "teach_years": 10, "role_label": "教学秘书A(师资绩效)","system_role": "secretary",  "is_teaching_group": 1, "is_mentor": 1, "active_months": 12, "trainee_months": 10, "leave_note": ""},
-    {"emp_code": "MZ005", "name": "黄晓敏", "title": "副主任医师", "teach_years": 9,  "role_label": "教学骨干(出科/年考)","system_role": "supervisor", "is_teaching_group": 1, "is_mentor": 1, "active_months": 12, "trainee_months": 10, "leave_note": ""},
-    {"emp_code": "MZ006", "name": "李力",   "title": "副主任医师", "teach_years": 11, "role_label": "技能导师(教管)",     "system_role": "supervisor", "is_teaching_group": 1, "is_mentor": 1, "active_months": 12, "trainee_months": 12, "leave_note": ""},
-    {"emp_code": "MZ007", "name": "陈颖",   "title": "副主任医师", "teach_years": 9,  "role_label": "教学骨干(督导)",     "system_role": "supervisor", "is_teaching_group": 0, "is_mentor": 1, "active_months": 12, "trainee_months": 11, "leave_note": ""},
-    {"emp_code": "MZ008", "name": "韩晓东", "title": "主任医师",   "teach_years": 13, "role_label": "高级带教/督导",      "system_role": "supervisor", "is_teaching_group": 0, "is_mentor": 1, "active_months": 12, "trainee_months": 9,  "leave_note": ""},
-    {"emp_code": "MZ009", "name": "林峥",   "title": "副主任医师", "teach_years": 8,  "role_label": "带教老师",           "system_role": "teacher",    "is_teaching_group": 0, "is_mentor": 1, "active_months": 12, "trainee_months": 8,  "leave_note": ""},
-    {"emp_code": "MZ010", "name": "刘中砥", "title": "主治医师",   "teach_years": 6,  "role_label": "带教老师",           "system_role": "teacher",    "is_teaching_group": 0, "is_mentor": 0, "active_months": 12, "trainee_months": 8,  "leave_note": ""},
-    {"emp_code": "MZ011", "name": "吴柳青", "title": "主治医师",   "teach_years": 6,  "role_label": "带教老师",           "system_role": "teacher",    "is_teaching_group": 0, "is_mentor": 0, "active_months": 12, "trainee_months": 7,  "leave_note": ""},
-    {"emp_code": "MZ012", "name": "宋舒舒", "title": "主治医师",   "teach_years": 5,  "role_label": "带教老师",           "system_role": "teacher",    "is_teaching_group": 0, "is_mentor": 0, "active_months": 12, "trainee_months": 7,  "leave_note": ""},
-    {"emp_code": "MZ013", "name": "朱承武", "title": "主治医师",   "teach_years": 5,  "role_label": "带教老师",           "system_role": "teacher",    "is_teaching_group": 0, "is_mentor": 0, "active_months": 12, "trainee_months": 6,  "leave_note": ""},
-    {"emp_code": "MZ014", "name": "任晓听", "title": "主治医师",   "teach_years": 4,  "role_label": "带教老师",           "system_role": "teacher",    "is_teaching_group": 0, "is_mentor": 0, "active_months": 12, "trainee_months": 5,  "leave_note": ""},
-    {"emp_code": "MZ015", "name": "吴昭君", "title": "主治医师",   "teach_years": 4,  "role_label": "新增带教(2026)",     "system_role": "teacher",    "is_teaching_group": 0, "is_mentor": 0, "active_months": 9,  "trainee_months": 6,  "leave_note": "2026年4月起在岗(9个月)"},
-    {"emp_code": "MZ016", "name": "李俊杰", "title": "主治医师",   "teach_years": 3,  "role_label": "新增带教(2026)",     "system_role": "teacher",    "is_teaching_group": 0, "is_mentor": 0, "active_months": 5,  "trainee_months": 3,  "leave_note": "外派进修7个月，实际在岗5个月"},
+    {"emp_code": "2000725", "name": "李宇",   "title": "主任医师",   "teach_years": 15, "role_label": "基地主任(全权限)",   "system_role": "director",  "is_teaching_group": 1, "is_mentor": 1, "active_months": 12, "trainee_months": 10, "leave_note": ""},
+    {"emp_code": "2006022", "name": "徐时好", "title": "主任医师",   "teach_years": 14, "role_label": "教学主任(全权限)",   "system_role": "director",  "is_teaching_group": 1, "is_mentor": 1, "active_months": 12, "trainee_months": 11, "leave_note": ""},
+    {"emp_code": "2003819", "name": "韩晓东", "title": "主任医师",   "teach_years": 13, "role_label": "教管督导(全权限)",   "system_role": "director",  "is_teaching_group": 1, "is_mentor": 1, "active_months": 12, "trainee_months": 9,  "leave_note": ""},
+    {"emp_code": "2004868", "name": "王静",   "title": "副主任医师", "teach_years": 10, "role_label": "教学秘书B(全权限)",  "system_role": "secretary", "is_teaching_group": 1, "is_mentor": 1, "active_months": 12, "trainee_months": 9,  "leave_note": ""},
+    {"emp_code": "2010384", "name": "林立",   "title": "副主任医师", "teach_years": 10, "role_label": "教学秘书A(全权限)",  "system_role": "secretary", "is_teaching_group": 1, "is_mentor": 1, "active_months": 12, "trainee_months": 10, "leave_note": ""},
+    {"emp_code": "2006063", "name": "陈颖",   "title": "副主任医师", "teach_years": 9,  "role_label": "教学骨干(全权限)",   "system_role": "director",  "is_teaching_group": 1, "is_mentor": 1, "active_months": 12, "trainee_months": 11, "leave_note": ""},
+    {"emp_code": "2004820", "name": "李力",   "title": "副主任医师", "teach_years": 11, "role_label": "技能导师(全权限)",   "system_role": "director",  "is_teaching_group": 1, "is_mentor": 1, "active_months": 12, "trainee_months": 12, "leave_note": ""},
+    {"emp_code": "2007112", "name": "黄晓敏", "title": "副主任医师", "teach_years": 9,  "role_label": "带教老师",           "system_role": "teacher",   "is_teaching_group": 0, "is_mentor": 1, "active_months": 12, "trainee_months": 10, "leave_note": ""},
+    {"emp_code": "1991427", "name": "林峥",   "title": "副主任医师", "teach_years": 8,  "role_label": "带教老师",           "system_role": "teacher",   "is_teaching_group": 0, "is_mentor": 1, "active_months": 12, "trainee_months": 8,  "leave_note": ""},
+    {"emp_code": "MZ010",   "name": "刘中砥", "title": "副主任医师", "teach_years": 6,  "role_label": "带教老师",           "system_role": "teacher",   "is_teaching_group": 0, "is_mentor": 0, "active_months": 12, "trainee_months": 8,  "leave_note": ""},
+    {"emp_code": "2004867", "name": "吴柳青", "title": "副主任医师", "teach_years": 6,  "role_label": "带教老师",           "system_role": "teacher",   "is_teaching_group": 0, "is_mentor": 0, "active_months": 12, "trainee_months": 7,  "leave_note": ""},
+    {"emp_code": "2004873", "name": "宋舒舒", "title": "主治医师",   "teach_years": 5,  "role_label": "带教老师",           "system_role": "teacher",   "is_teaching_group": 0, "is_mentor": 0, "active_months": 12, "trainee_months": 7,  "leave_note": ""},
+    {"emp_code": "2005963", "name": "朱承武", "title": "主治医师",   "teach_years": 5,  "role_label": "带教老师",           "system_role": "teacher",   "is_teaching_group": 0, "is_mentor": 0, "active_months": 12, "trainee_months": 6,  "leave_note": ""},
+    {"emp_code": "2011437", "name": "任晓听", "title": "副主任医师", "teach_years": 4,  "role_label": "带教老师",           "system_role": "teacher",   "is_teaching_group": 0, "is_mentor": 0, "active_months": 12, "trainee_months": 5,  "leave_note": ""},
+    {"emp_code": "2012541", "name": "吴昭君", "title": "主治医师",   "teach_years": 4,  "role_label": "新增带教(2026)",     "system_role": "teacher",   "is_teaching_group": 0, "is_mentor": 0, "active_months": 9,  "trainee_months": 6,  "leave_note": "2026年4月起在岗(9个月)"},
+    {"emp_code": "2019222", "name": "李俊杰", "title": "主治医师",   "teach_years": 3,  "role_label": "新增带教(2026)",     "system_role": "teacher",   "is_teaching_group": 0, "is_mentor": 0, "active_months": 5,  "trainee_months": 3,  "leave_note": "外派进修7个月，实际在岗5个月"},
 ]
 
 
@@ -45,18 +48,19 @@ def seed_database(conn: sqlite3.Connection, include_demo_data: bool = True) -> d
 
     id_by_name: dict[str, int] = {}
     code_by_name: dict[str, str] = {}
+    default_pw_hash = hash_password(DEFAULT_INIT_PASSWORD)
     for f in FACULTY_16:
         c = conn.execute(
             """
             INSERT INTO faculty_roster (
                 emp_code, name, title, teach_years, role_label, system_role, is_teaching_group,
-                is_mentor, active_months, leave_note, trainee_months, status, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)
+                is_mentor, active_months, leave_note, trainee_months, status, password_hash, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)
             """,
             (
                 f["emp_code"], f["name"], f["title"], f["teach_years"], f["role_label"],
                 f["system_role"], f["is_teaching_group"], f["is_mentor"], f["active_months"],
-                f["leave_note"], f["trainee_months"], ts, ts,
+                f["leave_note"], f["trainee_months"], default_pw_hash, ts, ts,
             ),
         )
         id_by_name[f["name"]] = int(c.lastrowid)

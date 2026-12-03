@@ -133,43 +133,47 @@
           <h1 class="hdr-title">温州市中心医院麻醉专业基地 · 师资年度评价系统</h1>
           <p class="hdr-sub">2026 三方加权：规培学员评价 40%（表A）+ 教师自评 5% + 同行互评 15%（表B）+ 教管评分 40%（表C）</p>
         </div>
-        <div class="role-pick">
-          <label for="sel-actor">切换角色</label>
-          <select id="sel-actor" onchange="onActorChange()"></select>
+        <div id="user-bar" class="btn-row hidden" style="align-items:center;">
+          <span id="user-badge" style="font-size:12px;font-weight:700;color:#E2E8F0;"></span>
+          <button id="btn-pw" type="button" onclick="changeMyPassword()" class="btn btn-sm" style="background:rgba(255,255,255,0.14);color:#fff;border-color:rgba(255,255,255,0.28);">改密码</button>
+          <button id="btn-logout" type="button" onclick="logout()" class="btn btn-sm" style="background:rgba(255,255,255,0.14);color:#fff;border-color:rgba(255,255,255,0.28);">退出登录</button>
         </div>
       </div>
-      <div id="role-banner" class="role-banner"></div>
+      <div id="role-banner" class="role-banner hidden"></div>
     </header>
 
-    <nav id="nav-tabs" class="tabs" role="tablist"></nav>
+    <nav id="nav-tabs" class="tabs hidden" role="tablist"></nav>
     <main id="view-root"></main>
   </div>
   <div id="toast-box" class="toast-box" aria-live="polite"></div>
 
   <script>
-    const STORAGE_KEY = 'anesthesia_faculty_eval_wechat_2026_v2';
+    const STORAGE_KEY = 'anesthesia_faculty_eval_wechat_2026_v3';
+    const DEFAULT_INIT_PW = '88888888';
     const WEIGHTS = { resident: 0.40, self: 0.05, peer: 0.15, mgmt: 0.40 };
-    const RESIDENT_GUEST = { id: -1, emp_code: '__RESIDENT__', name: '规培学员（匿名填报）', role_label: '表A出科扫码填报(40%)', system_role: 'resident', is_resident_guest: true, is_teaching_group: false, is_edu_office: false };
+    const RESIDENT_GUEST = { id: -1, emp_code: '__RESIDENT__', name: '规培学员（匿名填报）', role_label: '17位学员出科免登录通道', system_role: 'resident', is_resident_guest: true, is_teaching_group: false, is_edu_office: false };
     const EDU_ACTOR = { id: 0, emp_code: 'EDU001', name: '科教科复核员', role_label: '医院科教科交叉复核', system_role: 'director', is_teaching_group: false, is_edu_office: true };
 
     function defaultDB() {
+      // 仅 7 位拥有所有权限：李宇、韩晓东、徐时好、王静、林立、陈颖、李力
+      // 其余 9 位严格为带教老师权限（仅自评、互评与查看本人相关内容）
       const roster = [
-        { id: 1,  emp_code: 'MZ001', name: '李宇',   title: '主任医师',   teach_years: 15, role_label: '基地主任(教管组长)', system_role: 'director',   is_teaching_group: true,  active_months: 12, trainee_months: 10, status: 'active' },
-        { id: 2,  emp_code: 'MZ002', name: '徐时好', title: '主任医师',   teach_years: 14, role_label: '教学主任(教管)',     system_role: 'director',   is_teaching_group: true,  active_months: 12, trainee_months: 11, status: 'active' },
-        { id: 3,  emp_code: 'MZ003', name: '王静',   title: '副主任医师', teach_years: 10, role_label: '教学秘书B(师资评价)',system_role: 'secretary',  is_teaching_group: true,  active_months: 12, trainee_months: 9,  status: 'active' },
-        { id: 4,  emp_code: 'MZ004', name: '林立',   title: '副主任医师', teach_years: 10, role_label: '教学秘书A(师资绩效)',system_role: 'secretary',  is_teaching_group: true,  active_months: 12, trainee_months: 10, status: 'active' },
-        { id: 5,  emp_code: 'MZ005', name: '黄晓敏', title: '副主任医师', teach_years: 9,  role_label: '教学骨干(出科/年考)',system_role: 'supervisor', is_teaching_group: true,  active_months: 12, trainee_months: 10, status: 'active' },
-        { id: 6,  emp_code: 'MZ006', name: '李力',   title: '副主任医师', teach_years: 11, role_label: '技能导师(教管)',     system_role: 'supervisor', is_teaching_group: true,  active_months: 12, trainee_months: 12, status: 'active' },
-        { id: 7,  emp_code: 'MZ007', name: '陈颖',   title: '副主任医师', teach_years: 9,  role_label: '教学骨干(督导)',     system_role: 'supervisor', is_teaching_group: false, active_months: 12, trainee_months: 11, status: 'active' },
-        { id: 8,  emp_code: 'MZ008', name: '韩晓东', title: '主任医师',   teach_years: 13, role_label: '高级带教/督导',      system_role: 'supervisor', is_teaching_group: false, active_months: 12, trainee_months: 9,  status: 'active' },
-        { id: 9,  emp_code: 'MZ009', name: '林峥',   title: '副主任医师', teach_years: 8,  role_label: '带教老师',           system_role: 'teacher',    is_teaching_group: false, active_months: 12, trainee_months: 8,  status: 'active' },
-        { id: 10, emp_code: 'MZ010', name: '刘中砥', title: '主治医师',   teach_years: 6,  role_label: '带教老师',           system_role: 'teacher',    is_teaching_group: false, active_months: 12, trainee_months: 8,  status: 'active' },
-        { id: 11, emp_code: 'MZ011', name: '吴柳青', title: '主治医师',   teach_years: 6,  role_label: '带教老师',           system_role: 'teacher',    is_teaching_group: false, active_months: 12, trainee_months: 7,  status: 'active' },
-        { id: 12, emp_code: 'MZ012', name: '宋舒舒', title: '主治医师',   teach_years: 5,  role_label: '带教老师',           system_role: 'teacher',    is_teaching_group: false, active_months: 12, trainee_months: 7,  status: 'active' },
-        { id: 13, emp_code: 'MZ013', name: '朱承武', title: '主治医师',   teach_years: 5,  role_label: '带教老师',           system_role: 'teacher',    is_teaching_group: false, active_months: 12, trainee_months: 6,  status: 'active' },
-        { id: 14, emp_code: 'MZ014', name: '任晓听', title: '主治医师',   teach_years: 4,  role_label: '带教老师',           system_role: 'teacher',    is_teaching_group: false, active_months: 12, trainee_months: 5,  status: 'active' },
-        { id: 15, emp_code: 'MZ015', name: '吴昭君', title: '主治医师',   teach_years: 4,  role_label: '新增带教(2026)',     system_role: 'teacher',    is_teaching_group: false, active_months: 9,  trainee_months: 6,  status: 'active' },
-        { id: 16, emp_code: 'MZ016', name: '李俊杰', title: '主治医师',   teach_years: 3,  role_label: '新增带教(2026)',     system_role: 'teacher',    is_teaching_group: false, active_months: 5,  trainee_months: 3,  status: 'active' },
+        { id: 1,  emp_code: '2000725', name: '李宇',   title: '主任医师',   teach_years: 15, role_label: '基地主任(全权限)',  system_role: 'director',  is_teaching_group: true,  active_months: 12, trainee_months: 10, status: 'active' },
+        { id: 2,  emp_code: '2006022', name: '徐时好', title: '主任医师',   teach_years: 14, role_label: '教学主任(全权限)',  system_role: 'director',  is_teaching_group: true,  active_months: 12, trainee_months: 11, status: 'active' },
+        { id: 3,  emp_code: '2004868', name: '王静',   title: '副主任医师', teach_years: 10, role_label: '教学秘书B(全权限)', system_role: 'secretary', is_teaching_group: true,  active_months: 12, trainee_months: 9,  status: 'active' },
+        { id: 4,  emp_code: '2010384', name: '林立',   title: '副主任医师', teach_years: 10, role_label: '教学秘书A(全权限)', system_role: 'secretary', is_teaching_group: true,  active_months: 12, trainee_months: 10, status: 'active' },
+        { id: 5,  emp_code: '2007112', name: '黄晓敏', title: '副主任医师', teach_years: 9,  role_label: '带教老师',          system_role: 'teacher',   is_teaching_group: false, active_months: 12, trainee_months: 10, status: 'active' },
+        { id: 6,  emp_code: '2004820', name: '李力',   title: '副主任医师', teach_years: 11, role_label: '技能导师(全权限)',  system_role: 'director',  is_teaching_group: true,  active_months: 12, trainee_months: 12, status: 'active' },
+        { id: 7,  emp_code: '2006063', name: '陈颖',   title: '副主任医师', teach_years: 9,  role_label: '教学骨干(全权限)',  system_role: 'director',  is_teaching_group: true,  active_months: 12, trainee_months: 11, status: 'active' },
+        { id: 8,  emp_code: '2003819', name: '韩晓东', title: '主任医师',   teach_years: 13, role_label: '教管督导(全权限)',  system_role: 'director',  is_teaching_group: true,  active_months: 12, trainee_months: 9,  status: 'active' },
+        { id: 9,  emp_code: '1991427', name: '林峥',   title: '副主任医师', teach_years: 8,  role_label: '带教老师',          system_role: 'teacher',   is_teaching_group: false, active_months: 12, trainee_months: 8,  status: 'active' },
+        { id: 10, emp_code: 'MZ010',   name: '刘中砥', title: '副主任医师', teach_years: 6,  role_label: '带教老师',          system_role: 'teacher',   is_teaching_group: false, active_months: 12, trainee_months: 8,  status: 'active' },
+        { id: 11, emp_code: '2004867', name: '吴柳青', title: '副主任医师', teach_years: 6,  role_label: '带教老师',          system_role: 'teacher',   is_teaching_group: false, active_months: 12, trainee_months: 7,  status: 'active' },
+        { id: 12, emp_code: '2004873', name: '宋舒舒', title: '主治医师',   teach_years: 5,  role_label: '带教老师',          system_role: 'teacher',   is_teaching_group: false, active_months: 12, trainee_months: 7,  status: 'active' },
+        { id: 13, emp_code: '2005963', name: '朱承武', title: '主治医师',   teach_years: 5,  role_label: '带教老师',          system_role: 'teacher',   is_teaching_group: false, active_months: 12, trainee_months: 6,  status: 'active' },
+        { id: 14, emp_code: '2011437', name: '任晓听', title: '副主任医师', teach_years: 4,  role_label: '带教老师',          system_role: 'teacher',   is_teaching_group: false, active_months: 12, trainee_months: 5,  status: 'active' },
+        { id: 15, emp_code: '2012541', name: '吴昭君', title: '主治医师',   teach_years: 4,  role_label: '新增带教(2026)',    system_role: 'teacher',   is_teaching_group: false, active_months: 9,  trainee_months: 6,  status: 'active' },
+        { id: 16, emp_code: '2019222', name: '李俊杰', title: '主治医师',   teach_years: 3,  role_label: '新增带教(2026)',    system_role: 'teacher',   is_teaching_group: false, active_months: 5,  trainee_months: 3,  status: 'active' },
       ];
 
       // Table A (Resident 40%): 3 evals each, except 李俊杰 has 2 (<3 -> 数据不足)
@@ -253,17 +257,33 @@
         16: { c1:13,   c2:21, c3:21, c4:9,  c5:12.5, c6:7,  bon:0, veto:false, note:'返岗查房准备充分(在岗5月)', status:'approved' },
       };
 
-      return { roster, tableA, tableB, tableC, nextId: 500 };
+      const passwords = {};
+      roster.forEach(f => { passwords[f.emp_code] = DEFAULT_INIT_PW; });
+      passwords[EDU_ACTOR.emp_code] = DEFAULT_INIT_PW;
+
+      return { roster, tableA, tableB, tableC, passwords, nextId: 500 };
     }
 
     function loadDB() {
-      try { const raw = localStorage.getItem(STORAGE_KEY); if (raw) return JSON.parse(raw); } catch (_) {}
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (!parsed.passwords) {
+            parsed.passwords = {};
+            (parsed.roster || []).forEach(f => { parsed.passwords[f.emp_code] = DEFAULT_INIT_PW; });
+            parsed.passwords[EDU_ACTOR.emp_code] = DEFAULT_INIT_PW;
+          }
+          return parsed;
+        }
+      } catch (_) {}
       return defaultDB();
     }
     function saveDB() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(DB)); } catch (_) {} }
+    function fmtFaculty(f) { return f ? `${f.emp_code} ${f.name}` : '-'; }
 
     let DB = loadDB();
-    let currentActor = DB.roster[0]; // 李宇
+    let currentActor = null; // 扫码先出现登录界面
     let activeTab = 'dashboard';
     let inspectPersonalId = null;
 
@@ -291,7 +311,7 @@
 
     function evaluateAll() {
       const activeRoster = DB.roster.filter(f => f.status === 'active');
-      const nameById = Object.fromEntries(activeRoster.map(f => [f.id, f.name]));
+      const nameById = Object.fromEntries(activeRoster.map(f => [f.id, fmtFaculty(f)]));
 
       // Departmental resident median among faculty with >=3 valid evals
       const validMeans = [];
@@ -436,75 +456,184 @@
       return `<svg viewBox="0 0 360 225" style="width:100%;max-width:360px;height:auto;display:block;margin:0 auto;">${rings}${axes}${obj}${lbls}</svg>`;
     }
 
+    function isFullAdmin(actor) {
+      return actor && (actor.system_role === 'director' || actor.system_role === 'secretary');
+    }
+
     function getTabs() {
-      if (currentActor.is_resident_guest) return [{ id:'table_a', label:'🎓 规培学员匿名填报（表A·40%）' }];
-      const r = currentActor.system_role;
-      if (r === 'director' || r === 'secretary') {
+      if (!currentActor || currentActor.is_resident_guest) return [];
+      if (isFullAdmin(currentActor)) {
         return [
           { id:'dashboard', label:'📊 年度汇总与结果分析' },
           { id:'table_a',   label:'🎓 学员评价(表A·40%)' },
           { id:'table_b',   label:'🤝 自评5%+同行15%(表B)' },
           { id:'table_c',   label:'🏛️ 教管40%(表C)与复核' },
-          { id:'roster',    label:'👥 16+动态名册' },
+          { id:'roster',    label:'👥 16+名册与工号' },
           { id:'personal',  label:'🪞 个人PDCA诊断' },
           { id:'sync',      label:'💾 同步与导出' },
         ];
       }
-      if (r === 'supervisor') {
-        return [
-          { id:'table_b',  label:'🤝 自评5%+同行15%(表B)' },
-          { id:'personal', label:'🪞 我的个人PDCA' },
-          { id:'sync',     label:'💾 导出填报数据' },
-        ];
-      }
+      // 其余 9 位师资严格最小权限：仅本人评价与自评/互评
       return [
-        { id:'personal', label:'🪞 我的个人PDCA' },
-        { id:'table_b',  label:'🤝 自评5%+同行15%(表B)' },
-        { id:'sync',     label:'💾 导出填报数据' },
+        { id:'personal', label:'🪞 我的个人评价与PDCA' },
+        { id:'table_b',  label:'🤝 教师自评(5%)与同行互评(15%)' },
       ];
     }
 
-    function renderSelectors() {
-      const sel = document.getElementById('sel-actor');
-      const list = [RESIDENT_GUEST, EDU_ACTOR, ...DB.roster.filter(f => f.status === 'active')];
-      sel.innerHTML = list.map(a => `<option value="${a.emp_code}" ${a.emp_code === currentActor.emp_code ? 'selected' : ''}>${esc(a.name)} · ${esc(a.role_label)}</option>`).join('');
+    function switchTab(t) { activeTab = t; renderAll(); }
+    function jumpPersonal(id) {
+      if (!isFullAdmin(currentActor) && id !== currentActor.id) return toast('权限隔离：仅可查看本人评价', 'warn');
+      inspectPersonalId = id; activeTab = 'personal'; renderAll();
     }
-    function onActorChange() {
-      const code = document.getElementById('sel-actor').value;
-      currentActor = code === RESIDENT_GUEST.emp_code ? RESIDENT_GUEST : code === EDU_ACTOR.emp_code ? EDU_ACTOR : DB.roster.find(f => f.emp_code === code);
-      activeTab = getTabs()[0].id;
+
+    function enterResidentMode() {
+      currentActor = RESIDENT_GUEST;
+      activeTab = 'table_a';
       renderAll();
     }
-    function switchTab(t) { activeTab = t; renderAll(); }
-    function jumpPersonal(id) { inspectPersonalId = id; activeTab = 'personal'; renderAll(); }
+
+    function logout() {
+      currentActor = null;
+      inspectPersonalId = null;
+      renderAll();
+    }
+
+    function changeMyPassword() {
+      if (!currentActor || currentActor.is_resident_guest || currentActor.is_edu_office) return;
+      const oldPw = prompt('请输入当前密码（初始密码 88888888）：');
+      if (oldPw === null) return;
+      const curPw = DB.passwords[currentActor.emp_code] || DEFAULT_INIT_PW;
+      if (oldPw.trim() !== curPw) return toast('原密码不正确', 'err');
+      const newPw = prompt('请输入新密码（至少 6 位）：');
+      if (!newPw || newPw.trim().length < 6) return toast('新密码长度至少为 6 位', 'warn');
+      DB.passwords[currentActor.emp_code] = newPw.trim();
+      saveDB();
+      toast('个人登录密码已修改并保存！');
+    }
+
+    function renderLoginGate() {
+      document.getElementById('user-bar').classList.add('hidden');
+      document.getElementById('role-banner').classList.add('hidden');
+      document.getElementById('nav-tabs').classList.add('hidden');
+
+      const root = document.getElementById('view-root');
+      root.innerHTML = `
+        <div class="grid-2" style="margin-top:8px;align-items:stretch;">
+          <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;border:2px solid #2563EB;background:linear-gradient(180deg,#EFF6FF 0%,#FFFFFF 45%);">
+            <div>
+              <span class="pill pill-primary" style="margin-bottom:8px;">17位在培规培学员专用 · 无需登录</span>
+              <h2 class="card-title" style="font-size:18px;margin-bottom:6px;">🎓 规培学员出科匿名评价（表A · 40%）</h2>
+              <p class="card-sub" style="font-size:13px;line-height:1.65;">
+                规培学员出科当天扫码后，<strong>无需输入账号密码</strong>，直接进入选择当月带教老师即可完成评价。
+              </p>
+              <ul style="font-size:12px;color:var(--muted);padding-left:18px;line-height:1.8;margin:10px 0 14px;">
+                <li>含全部 16 位在岗带教老师（工号 + 姓名核对）</li>
+                <li>自动生成匿名流水号，严禁填中文实名</li>
+                <li>单人有效份数不足 3 份绝不向带教老师展示原话</li>
+              </ul>
+            </div>
+            <button id="btn-enter-resident" type="button" onclick="enterResidentMode()" class="btn btn-primary" style="width:100%;padding:12px;font-size:15px;">
+              🎓 我是规培学员 · 免登录进入评价
+            </button>
+          </div>
+
+          <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;">
+            <div>
+              <span class="pill pill-muted" style="margin-bottom:8px;">带教师资与教学管理人员</span>
+              <h2 class="card-title" style="font-size:18px;margin-bottom:6px;">🔐 师资 / 教管工号登录</h2>
+              <p class="card-sub" style="font-size:13px;">账号为本人<strong>工号</strong>，初始密码为 <strong>88888888</strong>。</p>
+              <form id="f-login" style="display:flex;flex-direction:column;gap:10px;margin-top:12px;">
+                <div class="field">
+                  <label>工号 *</label>
+                  <input id="inp-emp" name="emp_code" type="text" placeholder="请输入工号（如 2000725）" autocomplete="username" required/>
+                </div>
+                <div class="field">
+                  <label>登录密码 *</label>
+                  <input id="inp-pwd" name="password" type="password" placeholder="初始密码 88888888" autocomplete="current-password" required/>
+                </div>
+                <button type="submit" class="btn btn-primary" style="width:100%;padding:11px;font-size:15px;">登录系统</button>
+              </form>
+            </div>
+            <div style="font-size:12px;color:var(--muted);margin-top:12px;padding-top:8px;border-top:1px solid var(--border-soft);">
+              权限分级：仅基地授权教管成员拥有全科管理权限；其余师资仅可进行本人自评、同行互评及查看本人评价结果。
+            </div>
+          </div>
+        </div>
+      `;
+
+      document.getElementById('f-login').onsubmit = (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const emp = String(fd.get('emp_code') || '').trim();
+        const pwd = String(fd.get('password') || '').trim();
+        let actor = null;
+        if (emp === EDU_ACTOR.emp_code) {
+          actor = EDU_ACTOR;
+        } else {
+          actor = DB.roster.find(f => f.emp_code === emp && f.status === 'active');
+        }
+        if (!actor) return toast('工号不存在或已停用，请核对工号', 'err');
+        const expected = DB.passwords[actor.emp_code] || DEFAULT_INIT_PW;
+        if (pwd !== expected) return toast('密码错误（初始密码为 88888888）', 'err');
+        currentActor = actor;
+        const tabs = getTabs();
+        activeTab = tabs.length ? tabs[0].id : 'personal';
+        renderAll();
+        if (pwd === DEFAULT_INIT_PW && !actor.is_edu_office) {
+          toast('登录成功！当前为初始密码 88888888，可点击右上角「改密码」修改', 'warn');
+        } else {
+          toast(`欢迎登录：${fmtFaculty(actor)}`);
+        }
+      };
+    }
 
     function renderAll() {
-      renderSelectors();
-      const tabs = getTabs();
-      if (!tabs.some(t => t.id === activeTab)) activeTab = tabs[0].id;
-      document.getElementById('nav-tabs').innerHTML = tabs.map(t => `<button class="tab-btn" role="tab" aria-selected="${t.id===activeTab}" onclick="switchTab('${t.id}')">${t.label}</button>`).join('');
+      if (!currentActor) {
+        renderLoginGate();
+        return;
+      }
 
       const a = currentActor;
-      const desc = a.is_resident_guest
-        ? '出科当天免登录匿名填报：使用流水号（如 X2026-108），严禁填写真实姓名；少于3份不向带教老师暴露原话。'
-        : a.is_edu_office
-          ? '科教科交叉复核权限：可审批基地主任及教管小组成员表C评分。'
-          : a.system_role === 'director'
-            ? '基地/教学主任权限：查看年度汇总与结果分析、审批教管表C交叉复核（排除本人）。'
-            : a.system_role === 'secretary'
-              ? '教学秘书权限：维护名册与表A/B/C数据；审批教管成员或本人表C将触发「利益回避硬拦截」。'
-              : '带教老师/同行端：仅可查看本人结果与匿名合并建议，可在线提交表B自评（5%）与同行互评（15%）。';
-      document.getElementById('role-banner').innerHTML = `<strong>${esc(a.name)}（${esc(a.role_label)}）</strong>：${desc}`;
+      const userBar = document.getElementById('user-bar');
+      const roleBanner = document.getElementById('role-banner');
+      const navTabs = document.getElementById('nav-tabs');
+      userBar.classList.remove('hidden');
+      roleBanner.classList.remove('hidden');
+
+      if (a.is_resident_guest) {
+        document.getElementById('user-badge').textContent = '🎓 规培学员（免登录通道）';
+        document.getElementById('btn-pw').classList.add('hidden');
+        document.getElementById('btn-logout').textContent = '返回登录页';
+        navTabs.classList.add('hidden');
+        roleBanner.innerHTML = '<strong>🎓 17 位在培规培学员出科评价通道（无需登录）</strong>：请选择您当月的带教老师完成表A评价，提交后严格匿名保护。';
+        renderTableAView(document.getElementById('view-root'));
+        return;
+      }
+
+      document.getElementById('user-badge').textContent = `${fmtFaculty(a)} · ${a.role_label}`;
+      if (a.is_edu_office) document.getElementById('btn-pw').classList.add('hidden');
+      else document.getElementById('btn-pw').classList.remove('hidden');
+      document.getElementById('btn-logout').textContent = '退出登录';
+
+      const tabs = getTabs();
+      if (!tabs.some(t => t.id === activeTab)) activeTab = tabs[0].id;
+      navTabs.classList.remove('hidden');
+      navTabs.innerHTML = tabs.map(t => `<button class="tab-btn" role="tab" aria-selected="${t.id===activeTab}" onclick="switchTab('${t.id}')">${t.label}</button>`).join('');
+
+      const desc = isFullAdmin(a)
+        ? '全权限账号：可查看全科年度汇总与结果分析、维护师资名册与工号、管理表A/B/C与导出（本人表C仍受利益回避约束）。'
+        : '带教老师个人权限：仅可填报本人自评（5%）与同行互评（15%），并查阅本人评价诊断与匿名合并建议。';
+      roleBanner.innerHTML = `<strong>${esc(fmtFaculty(a))}（${esc(a.role_label)}）</strong>：${desc}`;
 
       const root = document.getElementById('view-root');
       const ev = evaluateAll();
-      if (activeTab === 'dashboard') renderDashboard(root, ev);
-      else if (activeTab === 'table_a') renderTableAView(root);
+      if (activeTab === 'dashboard' && isFullAdmin(a)) renderDashboard(root, ev);
+      else if (activeTab === 'table_a' && isFullAdmin(a)) renderTableAView(root);
       else if (activeTab === 'table_b') renderTableBView(root);
-      else if (activeTab === 'table_c') renderTableCView(root);
-      else if (activeTab === 'roster') renderRosterView(root);
-      else if (activeTab === 'personal') renderPersonalView(root, ev);
-      else if (activeTab === 'sync') renderSyncView(root);
+      else if (activeTab === 'table_c' && isFullAdmin(a)) renderTableCView(root);
+      else if (activeTab === 'roster' && isFullAdmin(a)) renderRosterView(root);
+      else if (activeTab === 'sync' && isFullAdmin(a)) renderSyncView(root);
+      else renderPersonalView(root, ev);
     }
 
     function renderDashboard(root, ev) {
@@ -521,7 +650,7 @@
           <div class="card-hdr">
             <div>
               <h2 class="card-title">2026 年度师资评价汇总表（${ev.all.length}位）</h2>
-              <p class="card-sub">点击姓名看个人诊断；所有填报自动保存在本机浏览器。</p>
+              <p class="card-sub">点击「工号 姓名」看个人诊断；所有填报自动保存在本机浏览器。</p>
             </div>
             <div class="btn-row">
               <button onclick="downloadCsv(false)" class="btn btn-sm">导出年度汇总CSV</button>
@@ -533,7 +662,7 @@
             <table>
               <thead>
                 <tr>
-                  <th>排名</th><th>姓名 / 职称</th><th class="num">有效份数</th>
+                  <th>排名</th><th>工号 姓名 / 职称</th><th class="num">有效份数</th>
                   <th class="num">学员(40%)</th><th class="num">自评(5%)</th><th class="num">同行(15%)</th><th class="num">教管(40%)</th>
                   <th class="num">加权总分</th><th>等级 / 处理建议</th><th>提示</th>
                 </tr>
@@ -543,7 +672,7 @@
                   <tr>
                     <td class="num"><strong>${r.rank ?? '-'}</strong></td>
                     <td>
-                      <button onclick="jumpPersonal(${r.id})" class="link-btn">${esc(r.name)}</button>
+                      <button onclick="jumpPersonal(${r.id})" class="link-btn"><span class="num">${esc(r.emp_code)}</span> ${esc(r.name)}</button>
                       <div style="font-size:12px;color:var(--muted);">${esc(r.title)} · ${r.active_months}月</div>
                     </td>
                     <td class="num">${r.vaCount}${r.dataInsuff ? ' <span class="pill pill-warning">不足</span>' : ''}</td>
@@ -602,38 +731,39 @@
 
     function renderTableAView(root) {
       const active = DB.roster.filter(f => f.status === 'active');
-      const isAdmin = ['director','secretary'].includes(currentActor.system_role);
+      const isAdmin = isFullAdmin(currentActor);
+      const nowYm = new Date().toISOString().slice(0, 7);
       const randCode = `X2026-${String(Math.floor(100 + Math.random() * 899))}`;
       root.innerHTML = `
         <div class="card">
           <div class="card-hdr">
             <div>
-              <h2 class="card-title">🎓 表A · 规培学员匿名出科评价（权重 40% · 满分 100）</h2>
-              <p class="card-sub">使用匿名流水号（严禁填中文姓名）；4 维度各 25 分，有效份数 ≥3 份方参与评优与合并反馈。</p>
+              <h2 class="card-title">🎓 表A · 17位规培学员出科匿名评价（权重 40% · 满分 100）</h2>
+              <p class="card-sub">出科当天扫码进入，无需登录；选择当月带教老师并打分即可。使用匿名流水号（严禁填中文姓名），有效份数 ≥3 份方参与评优与合并反馈。</p>
             </div>
           </div>
           <form id="f-ta" class="form-grid">
-            <div class="field"><label>被评带教老师 *</label><select name="fid">${active.map(f=>`<option value="${f.id}">${esc(f.name)}（${esc(f.title)}）</option>`).join('')}</select></div>
-            <div class="field"><label>匿名评价人编号（如 X2026-108，严禁填实名）*</label><input name="code" value="${randCode}" required/></div>
-            <div class="field"><label>轮转月份</label><input name="month" type="month" value="2026-10" required/></div>
+            <div class="field"><label>请选择您当月的带教老师 *</label><select name="fid" required><option value="">-- 请选择当月带教老师 --</option>${active.map(f=>`<option value="${f.id}">${esc(fmtFaculty(f))}（${esc(f.title)}）</option>`).join('')}</select></div>
+            <div class="field"><label>轮转出科月份 *</label><input name="month" type="month" value="${nowYm}" required/></div>
+            <div class="field"><label>匿名评价编号（自动生成，严禁填中文实名）*</label><input name="code" value="${randCode}" required/></div>
             <div class="field"><label>1. 带教态度 (0–25分)</label><input name="a1" type="number" step="0.5" min="0" max="25" value="22" required/></div>
             <div class="field"><label>2. 带教内容 (0–25分)</label><input name="a2" type="number" step="0.5" min="0" max="25" value="22" required/></div>
             <div class="field"><label>3. 教学方法 (0–25分)</label><input name="a3" type="number" step="0.5" min="0" max="25" value="22" required/></div>
             <div class="field"><label>4. 教学效果 (0–25分)</label><input name="a4" type="number" step="0.5" min="0" max="25" value="22" required/></div>
             <div class="field full-col"><label>意见与建议（匿名聚合后反馈，严禁含患者信息）</label><textarea name="comm" placeholder="请写明带教亮点或具体改进建议"></textarea></div>
-            <div class="full-col"><button type="submit" class="btn btn-primary" style="width:100%;">匿名提交表A评价</button></div>
+            <div class="full-col"><button type="submit" class="btn btn-primary" style="width:100%;">匿名提交当月带教评价</button></div>
           </form>
         </div>
         ${isAdmin ? `
         <div class="card">
-          <div class="card-hdr"><h3 class="card-title">已回收表A明细（共 ${DB.tableA.length} 份 · 仅教管可见）</h3></div>
+          <div class="card-hdr"><h3 class="card-title">已回收表A明细（共 ${DB.tableA.length} 份 · 仅全权限教管可见）</h3></div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>匿名编号</th><th>师资</th><th>月份</th><th class="num">态度</th><th class="num">内容</th><th class="num">方法</th><th class="num">效果</th><th class="num">总分</th><th>状态</th></tr></thead>
+              <thead><tr><th>匿名编号</th><th>被评师资</th><th>月份</th><th class="num">态度</th><th class="num">内容</th><th class="num">方法</th><th class="num">效果</th><th class="num">总分</th><th>状态</th></tr></thead>
               <tbody>
-                ${DB.tableA.slice(-20).reverse().map(x => {
-                  const fn = (DB.roster.find(f=>f.id===x.fid)||{}).name || '-';
-                  return `<tr><td class="num">${esc(x.rater_code)}</td><td><strong>${esc(fn)}</strong></td><td class="num">${esc(x.month)}</td><td class="num">${x.a1}</td><td class="num">${x.a2}</td><td class="num">${x.a3}</td><td class="num">${x.a4}</td><td class="num"><strong>${x.total}</strong></td><td><button onclick="toggleValidA(${x.id})" class="btn btn-sm ${x.valid?'btn-success':'btn-danger'}">${x.valid?'有效':'已剔除'}</button></td></tr>`;
+                ${DB.tableA.slice().reverse().slice(0,25).map(x => {
+                  const f = DB.roster.find(r=>r.id===x.fid);
+                  return `<tr><td class="num">${esc(x.rater_code)}</td><td><strong>${esc(fmtFaculty(f))}</strong></td><td class="num">${esc(x.month)}</td><td class="num">${x.a1}</td><td class="num">${x.a2}</td><td class="num">${x.a3}</td><td class="num">${x.a4}</td><td class="num"><strong>${x.total}</strong></td><td><button onclick="toggleValidA(${x.id})" class="btn btn-sm ${x.valid?'btn-success':'btn-danger'}">${x.valid?'有效':'已剔除'}</button></td></tr>`;
                 }).join('')}
               </tbody>
             </table>
@@ -643,14 +773,16 @@
       document.getElementById('f-ta').onsubmit = (e) => {
         e.preventDefault();
         const fd = new FormData(e.target);
+        if (!fd.get('fid')) return toast('请先选择您当月的带教老师', 'warn');
         const code = fd.get('code').trim();
         const comm = fd.get('comm') || '';
         if (/[\u4e00-\u9fa5]/.test(code)) return toast('评价人编号严禁填写中文实名，请用流水号如 X2026-108', 'err');
         if (hasPii(comm)) return toast('触发隐私脱敏红线：禁止录入手机号/患者住院号', 'err');
         const a1=+fd.get('a1'), a2=+fd.get('a2'), a3=+fd.get('a3'), a4=+fd.get('a4');
+        const tgt = DB.roster.find(f => f.id === +fd.get('fid'));
         DB.tableA.push({ id: ++DB.nextId, fid: +fd.get('fid'), rater_code: code, month: fd.get('month'), a1, a2, a3, a4, total: +(a1+a2+a3+a4).toFixed(1), valid: true, comments: comm });
         saveDB();
-        toast(`表A匿名提交成功（总分 ${(a1+a2+a3+a4).toFixed(1)}）！`);
+        toast(`已匿名提交对「${fmtFaculty(tgt)}」的当月评价（总分 ${(a1+a2+a3+a4).toFixed(1)}）！`);
         renderAll();
       };
     }
@@ -665,6 +797,10 @@
     function renderTableBView(root) {
       const optsNoSelf = DB.roster.filter(f => f.status === 'active' && f.id !== currentActor.id);
       const isEdu = currentActor.is_edu_office;
+      const myRecords = isFullAdmin(currentActor)
+        ? DB.tableB.slice().reverse().slice(0, 20)
+        : DB.tableB.filter(x => x.evalId === currentActor.id || (x.type === 'self' && x.fid === currentActor.id)).slice().reverse();
+
       root.innerHTML = `
         <div class="grid-2">
           <div class="card">
@@ -682,13 +818,27 @@
             <div class="card-hdr"><div><h2 class="card-title">🤝 表B · 同行互评（权重 15% · 满分 100）</h2><p class="card-sub">每位教师 ≥2 份，排除本人，自动监测 Z-score 区分度</p></div></div>
             ${isEdu ? '<p class="card-sub">同行互评由科内医师互相填报。</p>' : `
             <form id="f-pb" class="form-grid">
-              <div class="field full-col"><label>被评同行（排除本人）</label><select name="fid">${optsNoSelf.map(f=>`<option value="${f.id}">${esc(f.name)}（${esc(f.title)}）</option>`).join('')}</select></div>
+              <div class="field full-col"><label>被评同行（排除本人）</label><select name="fid">${optsNoSelf.map(f=>`<option value="${f.id}">${esc(fmtFaculty(f))}（${esc(f.title)}）</option>`).join('')}</select></div>
               <div class="field"><label>教学投入 (0-30)</label><input name="b1" type="number" step="0.5" min="0" max="30" value="26" required/></div>
               <div class="field"><label>教学能力 (0-40)</label><input name="b2" type="number" step="0.5" min="0" max="40" value="35" required/></div>
               <div class="field"><label>教研协作 (0-20)</label><input name="b3" type="number" step="0.5" min="0" max="20" value="17" required/></div>
               <div class="field"><label>师德师风 (0-10)</label><input name="b4" type="number" step="0.5" min="0" max="10" value="9" required/></div>
               <div class="full-col"><button type="submit" class="btn btn-primary" style="width:100%;">提交同行互评(15%)</button></div>
             </form>`}
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-hdr"><h3 class="card-title">${isFullAdmin(currentActor) ? '表B 最近录入记录' : '我提交的表B自评与同行互评记录'}（${myRecords.length} 条）</h3></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>类型</th><th>被评师资</th><th class="num">投入(30)</th><th class="num">能力(40)</th><th class="num">协作(20)</th><th class="num">师德(10)</th><th class="num">总分</th></tr></thead>
+              <tbody>
+                ${myRecords.map(x => {
+                  const f = DB.roster.find(r => r.id === x.fid);
+                  return `<tr><td><span class="pill ${x.type==='self'?'pill-muted':'pill-primary'}">${x.type==='self'?'自评(5%)':'互评(15%)'}</span></td><td><strong>${esc(fmtFaculty(f))}</strong></td><td class="num">${x.b1}</td><td class="num">${x.b2}</td><td class="num">${x.b3}</td><td class="num">${x.b4}</td><td class="num"><strong>${x.total}</strong></td></tr>`;
+                }).join('')}
+              </tbody>
+            </table>
           </div>
         </div>
       `;
@@ -728,7 +878,7 @@
             return `
               <div class="item-box row-between">
                 <div>
-                  <strong>${esc(f.name)}</strong> ${f.is_teaching_group ? '<span class="pill pill-warning">教管·需交叉复核</span>' : ''} · 表C拟计 <strong>${tot.toFixed(1)}</strong> 分
+                  <strong>${esc(fmtFaculty(f))}</strong> ${f.is_teaching_group ? '<span class="pill pill-warning">教管·需交叉复核</span>' : ''} · 表C拟计 <strong>${tot.toFixed(1)}</strong> 分
                   <div style="font-size:12px;color:var(--muted);">${esc(tc.note)}</div>
                 </div>
                 <div class="btn-row">
@@ -743,7 +893,7 @@
         <div class="card">
           <div class="card-hdr"><div><h2 class="card-title">🏛️ 表C · 教管年度考核评分录入（权重 40% · 封顶 100）</h2><p class="card-sub">基础100分（师德15+活动25+规范25+会议10+督导15+教研10）+ 加分≤10，MIN(100, 基础+加分)</p></div></div>
           <form id="f-tc" class="form-grid">
-            <div class="field"><label>被评师资（排除本人）</label><select name="fid">${optsNoSelf.map(f=>`<option value="${f.id}">${esc(f.name)}</option>`).join('')}</select></div>
+            <div class="field"><label>被评师资（排除本人）</label><select name="fid">${optsNoSelf.map(f=>`<option value="${f.id}">${esc(fmtFaculty(f))}（${esc(f.title)}）</option>`).join('')}</select></div>
             <div class="field"><label>教学意识与师德 (0-15)</label><input name="c1" type="number" step="0.5" min="0" max="15" value="13.5" required/></div>
             <div class="field"><label>教学活动 (0-25)</label><input name="c2" type="number" step="0.5" min="0" max="25" value="22" required/></div>
             <div class="field"><label>教学规范 (0-25)</label><input name="c3" type="number" step="0.5" min="0" max="25" value="22" required/></div>
@@ -776,31 +926,42 @@
     }
 
     function reviewTableC(fid, dec) {
-      const tgt = DB.roster.find(f => f.id === fid);
+      const tgt = DB.roster.find(f => f.id === +fid);
       if (!currentActor.is_edu_office && currentActor.id === tgt.id) return toast('🔒 利益回避硬拦截：严禁审批本人表C评分！', 'warn');
-      if (tgt.is_teaching_group && currentActor.system_role !== 'director') return toast(`🔒 利益回避硬拦截：「${tgt.name}」为教管小组成员，须基地主任或科教科复核员审批！`, 'warn');
+      if (tgt.is_teaching_group && currentActor.system_role !== 'director') return toast(`🔒 利益回避硬拦截：「${fmtFaculty(tgt)}」为教管小组成员，须基地主任或科教科复核员审批！`, 'warn');
       DB.tableC[fid].status = dec;
       saveDB();
-      toast(`已由 ${currentActor.name} 交叉复核「${dec === 'approved' ? '通过' : '退回'}」`);
+      toast(`已由 ${fmtFaculty(currentActor)} 交叉复核「${dec === 'approved' ? '通过' : '退回'}」`);
       renderAll();
     }
 
     function renderRosterView(root) {
       root.innerHTML = `
         <div class="card">
-          <div class="card-hdr"><h2 class="card-title">👥 动态师资名册（在岗 ${DB.roster.filter(f=>f.status==='active').length} 位）</h2></div>
+          <div class="card-hdr">
+            <div>
+              <h2 class="card-title">👥 动态师资名册与工号（在岗 ${DB.roster.filter(f=>f.status==='active').length} 位）</h2>
+              <p class="card-sub">账号即工号，初始密码 88888888；仅李宇、韩晓东、徐时好、王静、林立、陈颖、李力拥有全权限。</p>
+            </div>
+          </div>
           <form id="f-add" class="form-grid" style="margin-bottom:12px;">
-            <div class="field"><label>工号 *</label><input name="emp_code" required placeholder="如 MZ017"/></div>
+            <div class="field"><label>工号 *</label><input name="emp_code" required placeholder="如 2023001"/></div>
             <div class="field"><label>姓名 *</label><input name="name" required placeholder="师资姓名"/></div>
+            <div class="field"><label>职称</label><select name="title"><option value="主治医师">主治医师</option><option value="副主任医师">副主任医师</option><option value="主任医师">主任医师</option></select></div>
             <div class="field"><label>在岗月数</label><input name="months" type="number" min="1" max="12" value="12"/></div>
             <div class="field" style="justify-content:flex-end;"><button type="submit" class="btn btn-primary">+ 新增师资</button></div>
           </form>
           <div class="grid-2">
             ${DB.roster.map(f => `
               <div class="item-box row-between">
-                <div><strong>${esc(f.name)}</strong> <span class="num" style="color:var(--muted);">${esc(f.emp_code)}</span><div style="font-size:12px;color:var(--muted);">${esc(f.title)} · 在岗${f.active_months}月</div></div>
+                <div>
+                  <strong>${esc(fmtFaculty(f))}</strong>
+                  <div style="font-size:12px;color:var(--muted);">${esc(f.title)} · ${esc(f.role_label)} · 在岗${f.active_months}月</div>
+                </div>
                 <div class="btn-row">
+                  <button onclick="editFacultyCode(${f.id})" class="btn btn-sm">改工号</button>
                   <button onclick="cycleMonths(${f.id})" class="btn btn-sm">调月数</button>
+                  <button onclick="resetFacultyPw(${f.id})" class="btn btn-sm">重置密码</button>
                   <button onclick="toggleStatus(${f.id})" class="btn btn-sm ${f.status==='active'?'btn-success':''}">${f.status==='active'?'在岗':'停用'}</button>
                 </div>
               </div>
@@ -811,15 +972,36 @@
       document.getElementById('f-add').onsubmit = (e) => {
         e.preventDefault();
         const fd = new FormData(e.target);
-        DB.roster.push({ id: ++DB.nextId, emp_code: fd.get('emp_code'), name: fd.get('name'), title: '主治医师', teach_years: 3, role_label: '新增带教', system_role: 'teacher', is_teaching_group: false, active_months: clamp(+fd.get('months'),1,12), trainee_months: 4, status: 'active' });
-        saveDB(); toast('已新增师资'); renderAll();
+        const emp = fd.get('emp_code').trim();
+        if (DB.roster.some(r => r.emp_code === emp)) return toast('工号已存在', 'err');
+        DB.roster.push({ id: ++DB.nextId, emp_code: emp, name: fd.get('name').trim(), title: fd.get('title') || '主治医师', teach_years: 3, role_label: '新增带教', system_role: 'teacher', is_teaching_group: false, active_months: clamp(+fd.get('months'),1,12), trainee_months: 4, status: 'active' });
+        DB.passwords[emp] = DEFAULT_INIT_PW;
+        saveDB(); toast('已新增师资（初始密码 88888888）'); renderAll();
       };
+    }
+    function editFacultyCode(id) {
+      const f = DB.roster.find(x => x.id === id);
+      const val = prompt(`修改「${f.name}」的登录工号：`, f.emp_code);
+      if (!val || !val.trim()) return;
+      const nc = val.trim();
+      if (nc !== f.emp_code && DB.roster.some(x => x.emp_code === nc)) return toast('该工号已存在', 'err');
+      const oldPw = DB.passwords[f.emp_code] || DEFAULT_INIT_PW;
+      delete DB.passwords[f.emp_code];
+      f.emp_code = nc;
+      DB.passwords[nc] = oldPw;
+      saveDB(); toast(`工号已更新为 ${nc}`); renderAll();
+    }
+    function resetFacultyPw(id) {
+      const f = DB.roster.find(x => x.id === id);
+      if (!confirm(`确认将「${fmtFaculty(f)}」的密码重置为初始密码 88888888？`)) return;
+      DB.passwords[f.emp_code] = DEFAULT_INIT_PW;
+      saveDB(); toast(`已将 ${fmtFaculty(f)} 的密码重置为 88888888`);
     }
     function cycleMonths(id) { const f = DB.roster.find(x=>x.id===id); f.active_months = f.active_months===12?9:f.active_months===9?5:12; saveDB(); renderAll(); }
     function toggleStatus(id) { const f = DB.roster.find(x=>x.id===id); f.status = f.status==='active'?'inactive':'active'; saveDB(); renderAll(); }
 
     function renderPersonalView(root, ev) {
-      const targetId = ['director','secretary'].includes(currentActor.system_role)
+      const targetId = isFullAdmin(currentActor)
         ? (inspectPersonalId || (currentActor.is_edu_office ? 14 : currentActor.id))
         : currentActor.id;
       const r = ev.all.find(x => x.id === targetId) || ev.all[0];
@@ -829,7 +1011,7 @@
       root.innerHTML = `
         <div class="card">
           <div class="card-hdr">
-            <div><h2 class="card-title">🪞 个人评价诊断 — ${esc(r.name)}（${esc(r.emp_code)}）</h2><p class="card-sub">${esc(r.title)} · 在岗 ${r.active_months} 个月 · 严格匿名保护</p></div>
+            <div><h2 class="card-title">🪞 个人评价诊断 — ${esc(fmtFaculty(r))}</h2><p class="card-sub">${esc(r.title)} · 在岗 ${r.active_months} 个月 · 严格匿名保护</p></div>
             <div style="text-align:right;">
               <div style="font-size:22px;font-weight:700;color:var(--primary);">${f1(r.total)} <span style="font-size:12px;color:var(--muted);">/ 100</span></div>
               <div>${gradeBadge(r.grade)} <span style="font-size:12px;color:var(--muted);margin-left:4px;">${esc(r.action)}</span></div>
@@ -858,7 +1040,7 @@
     function renderSyncView(root) {
       root.innerHTML = `
         <div class="card">
-          <div class="card-hdr"><div><h2 class="card-title">💾 数据同步与归档导出</h2><p class="card-sub">本机填报自动保存；可导出 JSON 同步包给教学秘书汇总，或直接导出年度汇总 CSV 与 AKB 脱敏 Markdown。</p></div></div>
+          <div class="card-hdr"><div><h2 class="card-title">💾 数据同步与归档导出（仅全权限教管可见）</h2><p class="card-sub">本机填报自动保存；可导出 JSON 同步包给教学秘书汇总，或直接导出年度汇总 CSV 与 AKB 脱敏 Markdown。</p></div></div>
           <div class="btn-row" style="margin-bottom:12px;">
             <button onclick="downloadJson()" class="btn btn-primary">📦 导出 JSON 同步包</button>
             <label class="btn">📥 导入 JSON<input type="file" accept=".json" onchange="importJson(event)" class="hidden"/></label>
@@ -884,18 +1066,18 @@
     function importJson(evt) {
       const f = evt.target.files[0]; if (!f) return;
       const rd = new FileReader();
-      rd.onload = () => { try { const d = JSON.parse(rd.result); if (!Array.isArray(d.roster)) throw new Error('无效格式'); DB = d; saveDB(); currentActor = DB.roster[0]; toast('导入成功'); renderAll(); } catch(err) { toast('导入失败：'+err.message,'err'); } };
+      rd.onload = () => { try { const d = JSON.parse(rd.result); if (!Array.isArray(d.roster)) throw new Error('无效格式'); DB = d; if (!DB.passwords) { DB.passwords = {}; DB.roster.forEach(r => DB.passwords[r.emp_code] = DEFAULT_INIT_PW); } saveDB(); toast('导入成功'); renderAll(); } catch(err) { toast('导入失败：'+err.message,'err'); } };
       rd.readAsText(f);
     }
     function clearDemoData() {
       if (!confirm('清空演示数据并保留 16 位在岗师资名册？')) return;
       DB.tableA = []; DB.tableB = []; DB.tableC = {}; saveDB(); toast('演示流水已清空'); renderAll();
     }
-    function resetDemoData() { DB = defaultDB(); saveDB(); currentActor = DB.roster[0]; toast('已恢复演示数据'); renderAll(); }
+    function resetDemoData() { DB = defaultDB(); saveDB(); toast('已恢复演示数据'); renderAll(); }
     function downloadCsv(redacted) {
       const ev = evaluateAll();
       const lines = redacted
-        ? [['公示序号','姓名','职称','评价等级','处理建议'], ...ev.all.map((r,i)=>[i+1,r.name,r.title,['优秀','良好'].includes(r.grade)?r.grade:'已反馈本人(非公示)',r.grade==='优秀'?'表彰奖励':'-'])]
+        ? [['公示序号','工号 姓名','职称','评价等级','处理建议'], ...ev.all.map((r,i)=>[i+1,fmtFaculty(r),r.title,['优秀','良好'].includes(r.grade)?r.grade:'已反馈本人(非公示)',r.grade==='优秀'?'表彰奖励':'-'])]
         : [['排名','工号','姓名','职称','有效份数','学员评价(40%)','教师自评(5%)','同行互评(15%)','教管评价(40%)','年度加权总分','一票否决','评价等级','处理建议'],
            ...ev.all.map(r=>[r.rank??'-',r.emp_code,r.name,r.title,r.vaCount,r.effA??'',r.selfScore??'',r.peerScore??'',r.mgmtScore??'',r.total??'',r.veto?'是':'否',r.grade,r.action])];
       saveFile(redacted?'麻醉基地师资评价_公示脱敏版.csv':'麻醉基地师资年度评价汇总.csv', '\ufeff'+lines.map(x=>x.join(',')).join('\r\n'), 'text/csv;charset=utf-8');
@@ -914,7 +1096,11 @@
       saveFile('2026_麻醉基地师资评价结果分析_脱敏归档.md', md, 'text/markdown;charset=utf-8');
     }
 
-    renderAll();
+    if (new URLSearchParams(window.location.search).get('mode') === 'resident') {
+      enterResidentMode();
+    } else {
+      renderAll();
+    }
   </script>
 </body>
 </html>

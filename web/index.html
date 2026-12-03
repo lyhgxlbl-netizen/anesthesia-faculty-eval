@@ -13,19 +13,21 @@
         <div class="brand-title">温州市中心医院麻醉专业基地 · 师资年度评价系统</div>
         <div class="brand-sub">三方加权体系：规培学员评价 40%（表A）+ 教师自评 5% + 同行互评 15%（表B）+ 教管评价 40%（表C）</div>
       </div>
-      <div class="topbar-controls">
+      <div class="topbar-controls" id="topbar-controls" style="display:none;">
         <select id="sel-cycle" aria-label="考核年度"></select>
-        <select id="sel-persona" aria-label="切换登录角色"></select>
+        <span id="user-badge" style="font-size:13px;font-weight:600;color:#E2E8F0;white-space:nowrap;"></span>
+        <button id="btn-change-pw" class="btn btn-sm btn-secondary" type="button" style="display:none;">改密码</button>
+        <button id="btn-logout" class="btn btn-sm btn-secondary" type="button">退出登录</button>
       </div>
     </div>
   </header>
 
-  <nav class="nav-strip" aria-label="主功能导航">
+  <nav class="nav-strip" id="nav-strip" aria-label="主功能导航" style="display:none;">
     <div id="nav-tabs" class="nav-inner"></div>
   </nav>
 
   <main class="container">
-    <div id="role-banner" class="banner-info"></div>
+    <div id="role-banner" class="banner-info" style="display:none;"></div>
     <div id="view-root"></div>
   </main>
 

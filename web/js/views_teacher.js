@@ -20,7 +20,7 @@ window.ViewsTeacher = (() => {
       <div class="card">
         <div class="card-header">
           <div>
-            <h2 class="card-title">🪞 我的年度教学评价诊断 — ${esc(r.name)}（${esc(r.emp_code)} · ${esc(r.title)}）</h2>
+            <h2 class="card-title">🪞 我的年度教学评价诊断 — ${esc(r.emp_code)} ${esc(r.name)}（${esc(r.title)}）</h2>
             <p class="card-sub">权限严格隔离：仅本人可见，不可调取单个学员原始作答记录（有效份数≥3方合并展示匿名建议）。</p>
           </div>
           <a class="btn btn-primary btn-sm" target="_blank" href="${printUrl}">🖨️ 打印个人诊断报告</a>
