@@ -456,6 +456,84 @@
       return `<svg viewBox="0 0 360 225" style="width:100%;max-width:360px;height:auto;display:block;margin:0 auto;">${rings}${axes}${obj}${lbls}</svg>`;
     }
 
+    function totalBarSvg(rows) {
+      const list = (rows || []).filter(r => r.total !== null && r.total !== undefined);
+      if (!list.length) return '<p class="card-sub">暂无加权总分数据</p>';
+      const W = 660, H = 232, padL = 36, padR = 12, padT = 22, padB = 44;
+      const plotW = W - padL - padR, plotH = H - padT - padB;
+      const yOf = v => padT + plotH - ((clamp(v, 50, 100) - 50) / 50) * plotH;
+      const grid = [50,60,70,80,90,100].map(g => {
+        const y = yOf(g).toFixed(1);
+        const col = g===90?'#86EFAC':g===70?'#FCA5A5':'#E2E8F0';
+        const dash = (g===90||g===70)?'stroke-dasharray="4,3"':'';
+        return `<line x1="${padL}" y1="${y}" x2="${W-padR}" y2="${y}" stroke="${col}" stroke-width="1" ${dash}/><text x="${padL-5}" y="${+y+3}" text-anchor="end" fill="#64748B" font-size="10">${g}</text>`;
+      }).join('');
+      const slot = plotW / list.length, bw = Math.min(24, Math.max(11, slot * 0.58));
+      const bars = list.map((r, i) => {
+        const v = Number(r.total), x = padL + i * slot + (slot - bw) / 2, y = yOf(v), h = Math.max(2, padT + plotH - y);
+        const col = r.grade==='优秀'?'#15803D':r.grade==='良好'?'#2563EB':r.grade==='不合格'?'#DC2626':'#D97706';
+        const cx = (x + bw / 2).toFixed(1);
+        return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="3" fill="${col}"/>`
+             + `<text x="${cx}" y="${(y-4).toFixed(1)}" text-anchor="middle" fill="#334155" font-size="9.5" font-weight="600">${v.toFixed(1)}</text>`
+             + `<text x="${cx}" y="${(H-padB+14).toFixed(1)}" text-anchor="middle" fill="#334155" font-size="10">${esc(r.name)}</text>`;
+      }).join('');
+      return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;" role="img" aria-label="教师年度加权总分柱状图">${grid}${bars}</svg>`;
+    }
+
+    function gradePieSvg(gCounts) {
+      const colors = { '优秀':'#15803D', '良好':'#2563EB', '合格':'#D97706', '不合格':'#DC2626' };
+      const entries = Object.entries(gCounts || {});
+      const total = entries.reduce((s, [, c]) => s + c, 0);
+      if (!total) return '<p class="card-sub">暂无等级分布</p>';
+      const cx = 88, cy = 88, r = 68;
+      let acc = -Math.PI / 2;
+      const slices = entries.filter(([, c]) => c > 0).map(([g, c]) => {
+        const frac = c / total, sweep = frac * Math.PI * 2;
+        const x1 = cx + r * Math.cos(acc), y1 = cy + r * Math.sin(acc);
+        acc += sweep;
+        const x2 = cx + r * Math.cos(acc), y2 = cy + r * Math.sin(acc);
+        if (frac >= 0.999) return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${colors[g]||'#64748B'}"/>`;
+        return `<path d="M ${cx} ${cy} L ${x1.toFixed(2)} ${y1.toFixed(2)} A ${r} ${r} 0 ${sweep>Math.PI?1:0} 1 ${x2.toFixed(2)} ${y2.toFixed(2)} Z" fill="${colors[g]||'#64748B'}" stroke="#fff" stroke-width="1.5"/>`;
+      }).join('');
+      const leg = entries.map(([g, c], i) => {
+        const y = 36 + i * 31, pct = (c / total * 100).toFixed(1);
+        return `<rect x="180" y="${y-10}" width="11" height="11" rx="3" fill="${colors[g]||'#64748B'}"/><text x="197" y="${y}" fill="#1E293B" font-size="12" font-weight="600">${esc(g)}：${c}人（${pct}%）</text>`;
+      }).join('');
+      return `<svg viewBox="0 0 340 176" style="width:100%;max-width:340px;height:auto;display:block;margin:0 auto;" role="img" aria-label="评价等级分布饼图">${slices}<circle cx="${cx}" cy="${cy}" r="28" fill="#fff"/><text x="${cx}" y="${cy-2}" text-anchor="middle" fill="#0F172A" font-size="15" font-weight="700">${total}</text><text x="${cx}" y="${cy+12}" text-anchor="middle" fill="#64748B" font-size="10">参评师资</text>${leg}</svg>`;
+    }
+
+    // 严格对齐《麻醉师资评价方案(2025).docx》表1 & IMG_3520 表A（5分制，4维×5题×5分=100分）
+    const TABLE_A_RUBRIC = [
+      { key:'a1', title:'一、带教态度（25分 · 5题×5分）', items:[
+        '对住培医师严格要求，全面关心住培医师成长',
+        '言传身教，为人师表',
+        '工作责任心强，精益求精',
+        '带教时间分配合理，按时开始',
+        '带教前准备充分，符合培训《标准》',
+      ]},
+      { key:'a2', title:'二、带教内容（25分 · 5题×5分）', items:[
+        '自身知识渊博，专业理论扎实，病例分析透彻',
+        '能按照培训《标准》认真制订培养计划',
+        '针对不同年级住培医师，分阶段实施培养内容',
+        '及时检查并指导病历书写，修改病历并评定',
+        '注重对住培医师的临床基本技能的培训及人文素养的培养',
+      ]},
+      { key:'a3', title:'三、教学方法（25分 · 5题×5分）', items:[
+        '教学方法、手段和形式与内容和谐统一',
+        '语言准确、精练、生动，重点突出',
+        '注重启发思维和能力培养',
+        '高度结合临床，举例恰当，注意住培医师信息反馈',
+        '培养住培医师临床思维和独立工作的能力',
+      ]},
+      { key:'a4', title:'四、教学效果（25分 · 5题×5分）', items:[
+        '能吸引住培医师注意力，指导氛围活跃',
+        '在培养住培医师专业技能的同时，注重医德建设',
+        '住培医师的分析问题和解决问题的能力得到提高',
+        '住培医师的科研和论文写作能力得到提高',
+        '符合培养标准要求，完成培养计划',
+      ]},
+    ];
+
     function isFullAdmin(actor) {
       return actor && (actor.system_role === 'director' || actor.system_role === 'secretary');
     }
@@ -692,6 +770,17 @@
 
         <div class="grid-2">
           <div class="card">
+            <div class="card-hdr"><div><h3 class="card-title">结果分析 · 教师年度加权总分对比（对齐 Sheet 2）</h3><p class="card-sub">绿线 90 分（优秀）· 红线 70 分（合格）</p></div></div>
+            ${totalBarSvg(ev.all)}
+          </div>
+          <div class="card">
+            <div class="card-hdr"><div><h3 class="card-title">结果分析 · 评价等级分布（对齐 Sheet 2）</h3><p class="card-sub">优秀上限 ROUNDUP(N×20%) = ${ev.excCap} 名</p></div></div>
+            ${gradePieSvg(ev.gCounts)}
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
             <div class="card-hdr"><h3 class="card-title">结果分析 · 等级分布与同行 Z-score 监测</h3></div>
             ${Object.entries(ev.gCounts).map(([g,cnt]) => `
               <div class="item-box row-between">
@@ -710,7 +799,7 @@
 
           <div class="card">
             <div class="card-hdr"><h3 class="card-title">结果分析 · 10 项维度均分（对齐 Sheet 2）</h3></div>
-            <div style="display:flex;flex-direction:column;gap:9px;">
+            <div style="display:flex;flex-direction:column;gap:9px;margin-bottom:14px;">
               ${ev.dimAvgs.map(d => {
                 const pct = d.max ? Math.min(100, (d.avg / d.max) * 100) : 0;
                 return `
@@ -724,6 +813,10 @@
                 `;
               }).join('')}
             </div>
+            <div style="padding-top:10px;border-top:1px solid var(--border-soft);font-size:12px;color:var(--muted);line-height:1.75;">
+              <strong style="color:var(--navy);">⚙️ 参数设置基准（对齐 Sheet 6）：</strong>
+              学员 40% · 自评 5% · 同行 15% · 教管 40% ｜ 优秀 ≥90（且学员≥85、n≥3、上限20%即${ev.excCap}名）｜ 良好 ≥80 ｜ 合格 ≥70 ｜ 不合格 &lt;70或一票否决
+            </div>
           </div>
         </div>
       `;
@@ -734,24 +827,49 @@
       const isAdmin = isFullAdmin(currentActor);
       const nowYm = new Date().toISOString().slice(0, 7);
       const randCode = `X2026-${String(Math.floor(100 + Math.random() * 899))}`;
+      const rubricHtml = TABLE_A_RUBRIC.map((sec, sIdx) => `
+        <div class="full-col" style="border:1px solid var(--border-soft);border-radius:10px;padding:10px 12px;background:#F8FAFC;">
+          <div class="row-between" style="margin-bottom:6px;">
+            <strong style="font-size:13px;color:var(--navy);">${sec.title}</strong>
+            <span class="pill pill-primary" id="w-sub-${sec.key}">小计 20/25</span>
+          </div>
+          ${sec.items.map((txt, qIdx) => {
+            const fname = `wq_${sIdx}_${qIdx}`;
+            return `
+              <div style="padding:6px 0;border-top:1px solid #E2E8F0;">
+                <div style="font-size:12.5px;margin-bottom:5px;color:#1E293B;">${sIdx * 5 + qIdx + 1}. ${esc(txt)}</div>
+                <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                  ${[5,4,3,2,1].map(sc => `
+                    <label style="display:inline-flex;align-items:center;gap:3px;font-size:12px;padding:4px 9px;border:1px solid #CBD5E1;border-radius:6px;background:#fff;cursor:pointer;">
+                      <input type="radio" name="${fname}" value="${sc}" data-sec="${sec.key}" ${sc===4?'checked':''}/> ${sc}分
+                    </label>
+                  `).join('')}
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `).join('');
+
       root.innerHTML = `
         <div class="card">
           <div class="card-hdr">
             <div>
-              <h2 class="card-title">🎓 表A · 17位规培学员出科匿名评价（权重 40% · 满分 100）</h2>
-              <p class="card-sub">出科当天扫码进入，无需登录；选择当月带教老师并打分即可。使用匿名流水号（严禁填中文姓名），有效份数 ≥3 份方参与评优与合并反馈。</p>
+              <h2 class="card-title">🎓 表A · 指导老师教学质量评价表（5分制 · 满分100 · 权重40%）</h2>
+              <p class="card-sub">17位规培学员出科当天扫码免登录填写；按医院《表1》全部 20 项指标逐项打分（5=非常满意…1=不满意），系统自动汇总总分。</p>
+            </div>
+            <div style="text-align:right;white-space:nowrap;">
+              <div style="font-size:11px;color:var(--muted);">当前总分</div>
+              <div id="w-ta-total" style="font-size:22px;font-weight:800;color:var(--primary);">80 <span style="font-size:11px;color:var(--muted);">/100</span></div>
             </div>
           </div>
           <form id="f-ta" class="form-grid">
             <div class="field"><label>请选择您当月的带教老师 *</label><select name="fid" required><option value="">-- 请选择当月带教老师 --</option>${active.map(f=>`<option value="${f.id}">${esc(fmtFaculty(f))}（${esc(f.title)}）</option>`).join('')}</select></div>
             <div class="field"><label>轮转出科月份 *</label><input name="month" type="month" value="${nowYm}" required/></div>
             <div class="field"><label>匿名评价编号（自动生成，严禁填中文实名）*</label><input name="code" value="${randCode}" required/></div>
-            <div class="field"><label>1. 带教态度 (0–25分)</label><input name="a1" type="number" step="0.5" min="0" max="25" value="22" required/></div>
-            <div class="field"><label>2. 带教内容 (0–25分)</label><input name="a2" type="number" step="0.5" min="0" max="25" value="22" required/></div>
-            <div class="field"><label>3. 教学方法 (0–25分)</label><input name="a3" type="number" step="0.5" min="0" max="25" value="22" required/></div>
-            <div class="field"><label>4. 教学效果 (0–25分)</label><input name="a4" type="number" step="0.5" min="0" max="25" value="22" required/></div>
-            <div class="field full-col"><label>意见与建议（匿名聚合后反馈，严禁含患者信息）</label><textarea name="comm" placeholder="请写明带教亮点或具体改进建议"></textarea></div>
-            <div class="full-col"><button type="submit" class="btn btn-primary" style="width:100%;">匿名提交当月带教评价</button></div>
+            ${rubricHtml}
+            <div class="field full-col"><label>住培医师意见与建议（匿名聚合后反馈，严禁含患者信息）</label><textarea name="comm" placeholder="请写明带教亮点或具体改进建议"></textarea></div>
+            <div class="full-col"><button type="submit" class="btn btn-primary" style="width:100%;padding:12px;font-size:15px;">匿名提交当月带教评价（表A）</button></div>
           </form>
         </div>
         ${isAdmin ? `
@@ -770,7 +888,25 @@
           </div>
         </div>` : ''}
       `;
-      document.getElementById('f-ta').onsubmit = (e) => {
+
+      const formEl = document.getElementById('f-ta');
+      function calcRubric() {
+        const sums = { a1:0, a2:0, a3:0, a4:0 };
+        formEl.querySelectorAll('input[type="radio"]:checked').forEach(inp => { sums[inp.dataset.sec] += Number(inp.value); });
+        let tot = 0;
+        Object.entries(sums).forEach(([k, v]) => {
+          tot += v;
+          const b = document.getElementById(`w-sub-${k}`);
+          if (b) b.textContent = `小计 ${v}/25`;
+        });
+        const tEl = document.getElementById('w-ta-total');
+        if (tEl) tEl.innerHTML = `${tot} <span style="font-size:11px;color:var(--muted);">/100</span>`;
+        return sums;
+      }
+      formEl.addEventListener('change', calcRubric);
+      calcRubric();
+
+      formEl.onsubmit = (e) => {
         e.preventDefault();
         const fd = new FormData(e.target);
         if (!fd.get('fid')) return toast('请先选择您当月的带教老师', 'warn');
@@ -778,7 +914,7 @@
         const comm = fd.get('comm') || '';
         if (/[\u4e00-\u9fa5]/.test(code)) return toast('评价人编号严禁填写中文实名，请用流水号如 X2026-108', 'err');
         if (hasPii(comm)) return toast('触发隐私脱敏红线：禁止录入手机号/患者住院号', 'err');
-        const a1=+fd.get('a1'), a2=+fd.get('a2'), a3=+fd.get('a3'), a4=+fd.get('a4');
+        const { a1, a2, a3, a4 } = calcRubric();
         const tgt = DB.roster.find(f => f.id === +fd.get('fid'));
         DB.tableA.push({ id: ++DB.nextId, fid: +fd.get('fid'), rater_code: code, month: fd.get('month'), a1, a2, a3, a4, total: +(a1+a2+a3+a4).toFixed(1), valid: true, comments: comm });
         saveDB();

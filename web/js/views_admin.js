@@ -109,6 +109,28 @@ window.ViewsAdmin = (() => {
         <div class="card">
           <div class="card-header">
             <div>
+              <h3 class="card-title">结果分析 · 教师年度加权总分对比（对齐 Sheet 2 柱状图）</h3>
+              <p class="card-sub">绿线 90 分（优秀线）· 红线 70 分（合格线）；点击汇总表姓名可查个人诊断</p>
+            </div>
+          </div>
+          ${window.EvalCharts.renderTotalBarChartSvg(rows)}
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">结果分析 · 评价等级分布（对齐 Sheet 2 饼图）</h3>
+              <p class="card-sub">优秀上限 ROUNDUP(N×20%) = ${s.excellent_cap} 名；一票否决直接计入不合格</p>
+            </div>
+          </div>
+          ${window.EvalCharts.renderGradePieSvg(gradeDist)}
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <div>
               <h3 class="card-title">结果分析 · 评价等级分布 & 同行 Z-score 监测</h3>
               <p class="card-sub">对齐《结果分析》工作表，实时监控等级占比与同行“老好人”全同分异常</p>
             </div>
@@ -153,7 +175,7 @@ window.ViewsAdmin = (() => {
               <p class="card-sub">表A 学员评价 4 维均分（各25分）+ 表C 教管评分 6 维均分（合计100分）</p>
             </div>
           </div>
-          <div style="display:flex;flex-direction:column;gap:9px;">
+          <div style="display:flex;flex-direction:column;gap:9px;margin-bottom:16px;">
             ${dimAvgs.map(d => {
               const pct = d.max ? Math.min(100, (d.avg / d.max) * 100) : 0;
               return `
@@ -166,6 +188,10 @@ window.ViewsAdmin = (() => {
                 </div>
               `;
             }).join('')}
+          </div>
+          <div style="padding-top:10px;border-top:1px solid var(--border-soft);font-size:12px;color:var(--muted);line-height:1.8;">
+            <strong style="color:var(--navy);">⚙️ 参数设置基准（对齐 Sheet 6）：</strong>
+            学员 40% · 自评 5% · 同行 15% · 教管 40% ｜ 优秀 ≥90（且学员≥85、n≥3、上限 20% 即 ${s.excellent_cap} 名）｜ 良好 ≥80 ｜ 合格 ≥70 ｜ 不合格 &lt;70 或一票否决
           </div>
         </div>
       </div>

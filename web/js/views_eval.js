@@ -9,6 +9,50 @@ window.ViewsEval = (() => {
       .join('');
   }
 
+  // 严格对齐《麻醉师资评价方案(2025).docx》表1 & IMG_3520 表A（5分制，4维×5题×5分=100分）
+  const TABLE_A_RUBRIC = [
+    {
+      key: 'attitude_score', title: '一、带教态度（25分 · 5题×5分）',
+      items: [
+        '对住培医师严格要求，全面关心住培医师成长',
+        '言传身教，为人师表',
+        '工作责任心强，精益求精',
+        '带教时间分配合理，按时开始',
+        '带教前准备充分，符合培训《标准》',
+      ],
+    },
+    {
+      key: 'content_score', title: '二、带教内容（25分 · 5题×5分）',
+      items: [
+        '自身知识渊博，专业理论扎实，病例分析透彻',
+        '能按照培训《标准》认真制订培养计划',
+        '针对不同年级住培医师，分阶段实施培养内容',
+        '及时检查并指导病历书写，修改病历并评定',
+        '注重对住培医师的临床基本技能的培训及人文素养的培养',
+      ],
+    },
+    {
+      key: 'method_score', title: '三、教学方法（25分 · 5题×5分）',
+      items: [
+        '教学方法、手段和形式与内容和谐统一',
+        '语言准确、精练、生动，重点突出',
+        '注重启发思维和能力培养',
+        '高度结合临床，举例恰当，注意住培医师信息反馈',
+        '培养住培医师临床思维和独立工作的能力',
+      ],
+    },
+    {
+      key: 'effect_score', title: '四、教学效果（25分 · 5题×5分）',
+      items: [
+        '能吸引住培医师注意力，指导氛围活跃',
+        '在培养住培医师专业技能的同时，注重医德建设',
+        '住培医师的分析问题和解决问题的能力得到提高',
+        '住培医师的科研和论文写作能力得到提高',
+        '符合培养标准要求，完成培养计划',
+      ],
+    },
+  ];
+
   async function renderResidentForm(root, state) {
     const pub = await request('/api/public/roster-for-resident');
     const faculty = pub.faculty || [];
@@ -51,36 +95,81 @@ window.ViewsEval = (() => {
 
     const nowYm = new Date().toISOString().slice(0, 7);
     const randCode = `X2026-${String(Math.floor(100 + Math.random() * 899))}`;
+    const rubricHtml = TABLE_A_RUBRIC.map((sec, sIdx) => `
+      <div style="grid-column:1/-1;border:1px solid var(--border-soft);border-radius:10px;padding:12px 14px;background:#F8FAFC;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <strong style="font-size:14px;color:var(--navy);">${sec.title}</strong>
+          <span class="pill pill-primary" id="sub-${sec.key}">小计 20 / 25</span>
+        </div>
+        ${sec.items.map((txt, qIdx) => {
+          const fname = `q_${sIdx}_${qIdx}`;
+          return `
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-top:1px solid #E2E8F0;">
+              <span style="font-size:13px;flex:1;min-width:220px;">${sIdx * 5 + qIdx + 1}. ${esc(txt)}</span>
+              <div style="display:flex;gap:6px;flex-wrap:nowrap;">
+                ${[5, 4, 3, 2, 1].map(sc => `
+                  <label style="display:inline-flex;align-items:center;gap:3px;font-size:12px;padding:4px 8px;border:1px solid #CBD5E1;border-radius:6px;background:#fff;cursor:pointer;">
+                    <input type="radio" name="${fname}" value="${sc}" data-sec="${sec.key}" ${sc === 4 ? 'checked' : ''} /> ${sc}分
+                  </label>
+                `).join('')}
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `).join('');
+
     root.innerHTML = `
       <div class="card">
         <div class="card-header">
           <div>
-            <h2 class="card-title">🎓 表A · 17位规培学员出科匿名评价（权重 40% · 满分 100）</h2>
-            <p class="card-sub">出科当天扫码进入，无需登录；选择当月带教老师并打分即可。系统默认匿名流水号（严禁填中文实名），有效份数&lt;3份绝不向老师展示原话。</p>
+            <h2 class="card-title">🎓 表A · 住院医师规范化培训指导老师教学质量评价表（5分制 · 满分100 · 权重40%）</h2>
+            <p class="card-sub">17位规培学员出科当天扫码免登录填写；按医院《表1》全部 20 项指标逐项打分（5=非常满意 … 1=不满意），系统自动汇总四维得分与总分。</p>
+          </div>
+          <div style="text-align:right;white-space:nowrap;">
+            <div style="font-size:11px;color:var(--muted);">当前评价总分</div>
+            <div id="ta-live-total" style="font-size:24px;font-weight:800;color:var(--primary);">80 <span style="font-size:12px;color:var(--muted);">/ 100</span></div>
           </div>
         </div>
         <form id="form-table-a" class="form-grid">
           <div class="field"><label>请选择您当月的带教老师 *</label><select name="faculty_id" required><option value="">-- 请选择当月带教老师 --</option>${facultyOptions(faculty)}</select></div>
           <div class="field"><label>轮转出科月份 *</label><input name="rotation_month" type="month" value="${nowYm}" required /></div>
           <div class="field"><label>匿名评价编号（自动生成，严禁填中文姓名）*</label><input name="rater_code" type="text" value="${randCode}" required /></div>
-          <div class="field"><label>1. 带教态度 (0–25分) *</label><input name="attitude_score" type="number" step="0.5" min="0" max="25" value="22" required /></div>
-          <div class="field"><label>2. 带教内容 (0–25分) *</label><input name="content_score" type="number" step="0.5" min="0" max="25" value="22" required /></div>
-          <div class="field"><label>3. 教学方法 (0–25分) *</label><input name="method_score" type="number" step="0.5" min="0" max="25" value="22" required /></div>
-          <div class="field"><label>4. 教学效果 (0–25分) *</label><input name="effect_score" type="number" step="0.5" min="0" max="25" value="22" required /></div>
-          <div class="field" style="grid-column:1/-1;"><label>意见与建议（匿名聚合后反馈，严禁含患者姓名/住院号）</label><textarea name="comments" placeholder="请写明带教亮点或具体改进建议"></textarea></div>
-          <div class="field"><button type="submit" class="btn btn-primary">匿名提交当月带教评价</button></div>
+          ${rubricHtml}
+          <div class="field" style="grid-column:1/-1;"><label>住培医师意见与建议（匿名聚合后反馈，严禁含患者姓名/住院号）</label><textarea name="comments" placeholder="请写明带教亮点或具体改进建议"></textarea></div>
+          <div class="field" style="grid-column:1/-1;"><button type="submit" class="btn btn-primary" style="width:100%;padding:11px;font-size:15px;">匿名提交当月带教评价（表A）</button></div>
         </form>
       </div>
       ${tableAListHtml}
     `;
 
-    document.getElementById('form-table-a').onsubmit = async (e) => {
+    const formEl = document.getElementById('form-table-a');
+    function calcTotals() {
+      const sums = { attitude_score: 0, content_score: 0, method_score: 0, effect_score: 0 };
+      formEl.querySelectorAll('input[type="radio"]:checked').forEach(inp => {
+        sums[inp.dataset.sec] += Number(inp.value);
+      });
+      let tot = 0;
+      Object.entries(sums).forEach(([k, v]) => {
+        tot += v;
+        const badge = document.getElementById(`sub-${k}`);
+        if (badge) badge.textContent = `小计 ${v} / 25`;
+      });
+      const live = document.getElementById('ta-live-total');
+      if (live) live.innerHTML = `${tot} <span style="font-size:12px;color:var(--muted);">/ 100</span>`;
+      return sums;
+    }
+    formEl.addEventListener('change', calcTotals);
+    calcTotals();
+
+    formEl.onsubmit = async (e) => {
       e.preventDefault();
       const fd = new FormData(e.target);
       if (!fd.get('faculty_id')) {
         toast('请先选择您当月的带教老师', 'warn');
         return;
       }
+      const sums = calcTotals();
       try {
         const res = await request('/api/public/resident-eval', {
           method: 'POST',
@@ -89,10 +178,10 @@ window.ViewsEval = (() => {
             faculty_id: Number(fd.get('faculty_id')),
             rater_code: fd.get('rater_code'),
             rotation_month: fd.get('rotation_month'),
-            attitude_score: Number(fd.get('attitude_score')),
-            content_score: Number(fd.get('content_score')),
-            method_score: Number(fd.get('method_score')),
-            effect_score: Number(fd.get('effect_score')),
+            attitude_score: sums.attitude_score,
+            content_score: sums.content_score,
+            method_score: sums.method_score,
+            effect_score: sums.effect_score,
             comments: fd.get('comments') || '',
           },
         });
