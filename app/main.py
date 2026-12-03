@@ -1,4 +1,4 @@
-"""FastAPI application entrypoint for the Anesthesiology Residency Faculty Objective Evaluation System."""
+"""FastAPI application entrypoint for the Anesthesiology Residency Faculty Evaluation System (2026 3-Party Weighted Edition)."""
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.database import get_conn, init_db
-from app.routers import auth_roster, dim1_ledger, dim2_quality, dim3_management, dim4_bonus_redline, reports
+from app.routers import auth_roster, evaluations, reports
 from app.seed_data import seed_database
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
@@ -24,16 +24,13 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(
-    title="温州市中心医院麻醉专业基地 — 师资客观评价系统",
-    version="2.0.0-neon",
+    title="温州市中心医院麻醉专业基地 — 师资年度评价系统（三方加权版）",
+    version="2.6.0-triparty",
     lifespan=lifespan,
 )
 
 app.include_router(auth_roster.router)
-app.include_router(dim1_ledger.router)
-app.include_router(dim2_quality.router)
-app.include_router(dim3_management.router)
-app.include_router(dim4_bonus_redline.router)
+app.include_router(evaluations.router)
 app.include_router(reports.router)
 
 if WEB_DIR.exists():
@@ -42,7 +39,7 @@ if WEB_DIR.exists():
 
 @app.get("/api/health")
 def health() -> dict[str, str]:
-    return {"status": "ok", "service": "anesthesia-faculty-eval"}
+    return {"status": "ok", "service": "anesthesia-faculty-eval", "model": "40-5-15-40"}
 
 
 @app.get("/")

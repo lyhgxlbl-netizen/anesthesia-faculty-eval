@@ -1,7 +1,6 @@
-"""Live HTTP integration tests for role permissions, conflict-of-interest recusal (403), PII blocking, XLSX import, and exports."""
+"""Integration tests for V2 API: anonymous Table A, Table B self/peer, Table C HTTP 403 recusal, n>=3 privacy, XLSX/CSV import & exports."""
 from __future__ import annotations
 
-import io
 import json
 import os
 import socket
@@ -15,8 +14,6 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-ROOT_DIR = Path(__file__).resolve().parent.parent
-
 
 def _free_port() -> int:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
@@ -24,53 +21,57 @@ def _free_port() -> int:
         return int(s.getsockname()[1])
 
 
-def _make_minimal_xlsx(rows: list[list[str]]) -> bytes:
-    """Create a valid minimal .xlsx workbook using Python stdlib zipfile."""
-    sheet_rows = []
-    for r_idx, row in enumerate(rows, start=1):
-        cells = []
-        for c_idx, val in enumerate(row):
-            col = chr(ord("A") + c_idx)
-            cells.append(f'<c r="{col}{r_idx}" t="inlineStr"><is><t>{val}</t></is></c>')
-        sheet_rows.append(f'<row r="{r_idx}">{"".join(cells)}</row>')
+def _build_minimal_inline_xlsx(headers: list[str], rows: list[list[str]]) -> bytes:
+    """Build a valid minimal .xlsx with inlineStr (matching uploaded Excel format) + banner row."""
+    import io
+
+    def _cell(ref: str, val: str) -> str:
+        return f'<c r="{ref}" t="inlineStr"><is><t>{val}</t></is></c>'
+
+    xml_rows = ['<row r="1"><c r="A1" t="inlineStr"><is><t>温州市中心医院麻醉基地测试表</t></is></c></row>']
+    hdr_cells = "".join(_cell(f"{chr(65 + i)}2", h) for i, h in enumerate(headers))
+    xml_rows.append(f'<row r="2">{hdr_cells}</row>')
+    for r_idx, r in enumerate(rows, start=3):
+        cells = "".join(_cell(f"{chr(65 + i)}{r_idx}", str(v)) for i, v in enumerate(r))
+        xml_rows.append(f'<row r="{r_idx}">{cells}</row>')
+
     sheet_xml = (
         '<?xml version="1.0" encoding="UTF-8"?>'
         '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-        f'<sheetData>{"".join(sheet_rows)}</sheetData></worksheet>'
+        f"<sheetData>{''.join(xml_rows)}</sheetData></worksheet>"
     )
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
-        zf.writestr("xl/worksheets/sheet1.xml", sheet_xml)
+        zf.writestr("xl/worksheets/sheet1.xml", sheet_xml.encode("utf-8"))
     return buf.getvalue()
 
 
-class TestRecusalAndAPI(unittest.TestCase):
+class TestRecusalAndAPIV2(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        cls.tmpdir = tempfile.TemporaryDirectory()
-        cls.db_path = Path(cls.tmpdir.name) / "api_test.db"
+        cls._tmp = tempfile.TemporaryDirectory()
+        cls.db_path = Path(cls._tmp.name) / "api_v2.db"
         cls.port = _free_port()
         cls.base_url = f"http://127.0.0.1:{cls.port}"
         env = os.environ.copy()
         env["EVAL_DB_PATH"] = str(cls.db_path)
+
         cls.proc = subprocess.Popen(
             [sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", str(cls.port)],
-            cwd=str(ROOT_DIR),
+            cwd=str(Path(__file__).resolve().parent.parent),
             env=env,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
         )
-        # Wait for health
         deadline = time.time() + 15
         while time.time() < deadline:
             try:
-                with urllib.request.urlopen(f"{cls.base_url}/api/health", timeout=1) as r:
-                    if r.status == 200:
-                        break
+                with urllib.request.urlopen(f"{cls.base_url}/api/health", timeout=1) as resp:
+                    if resp.status == 200:
+                        return
             except Exception:
                 time.sleep(0.2)
-        else:
-            raise RuntimeError("Uvicorn server failed to start for API tests")
+        raise RuntimeError("API server failed to start within 15s")
 
     @classmethod
     def tearDownClass(cls) -> None:
@@ -79,174 +80,299 @@ class TestRecusalAndAPI(unittest.TestCase):
             cls.proc.wait(timeout=5)
         except Exception:
             cls.proc.kill()
-        cls.tmpdir.cleanup()
+        cls._tmp.cleanup()
 
-    def _req(self, method: str, path: str, token: str | None = None, payload: dict | None = None) -> tuple[int, dict | str]:
-        headers: dict[str, str] = {}
-        data = None
+    def _req(
+        self,
+        method: str,
+        path: str,
+        payload: dict | None = None,
+        token: str | None = None,
+    ) -> tuple[int, dict | str]:
+        data = json.dumps(payload).encode("utf-8") if payload is not None else None
+        headers = {"Content-Type": "application/json"}
         if token:
             headers["X-Eval-Token"] = token
-        if payload is not None:
-            headers["Content-Type"] = "application/json"
-            data = json.dumps(payload).encode("utf-8")
         req = urllib.request.Request(f"{self.base_url}{path}", data=data, headers=headers, method=method)
         try:
-            with urllib.request.urlopen(req, timeout=5) as resp:
-                body = resp.read().decode("utf-8")
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                raw = resp.read().decode("utf-8")
                 ct = resp.headers.get("Content-Type", "")
-                return resp.status, (json.loads(body) if "application/json" in ct else body)
+                return resp.status, json.loads(raw) if "application/json" in ct else raw
         except urllib.error.HTTPError as e:
-            body = e.read().decode("utf-8")
+            raw = e.read().decode("utf-8")
             try:
-                return e.code, json.loads(body)
+                return e.code, json.loads(raw)
             except Exception:
-                return e.code, body
+                return e.code, raw
 
     def _login(self, emp_code: str) -> tuple[str, dict]:
-        code, data = self._req("POST", "/api/auth/login", payload={"emp_code": emp_code})
+        code, body = self._req("POST", "/api/auth/login", {"emp_code": emp_code})
+        self.assertEqual(code, 200, f"Login failed for {emp_code}: {body}")
+        return body["token"], body["actor"]
+
+    def test_01_public_anonymous_table_a_and_guardrails(self) -> None:
+        # No token required to fetch minimal faculty roster for QR form
+        code, pub = self._req("GET", "/api/public/roster-for-resident")
         self.assertEqual(code, 200)
-        assert isinstance(data, dict)
-        return data["token"], data["actor"]
+        self.assertEqual(len(pub["faculty"]), 16)
+        cid = pub["cycle"]["id"]
+        wu = next(f for f in pub["faculty"] if f["name"] == "吴昭君")
 
-    def test_recusal_hard_lock_and_role_isolation(self) -> None:
-        tok_sec, sec = self._login("MZ003")   # 王静 (教学秘书, 教管组)
-        tok_dir, dir_a = self._login("MZ001") # 李宇 (基地主任, 教管组)
-        tok_edu, _ = self._login("EDU001")    # 科教科复核员
-        tok_tch, tch = self._login("MZ009")   # 林峥 (带教老师)
+        # Valid anonymous submission
+        code, res = self._req(
+            "POST",
+            "/api/public/resident-eval",
+            {
+                "cycle_id": cid,
+                "faculty_id": wu["id"],
+                "rater_code": "X2026-888",
+                "rotation_month": "2026-10",
+                "attitude_score": 24,
+                "content_score": 23,
+                "method_score": 24,
+                "effect_score": 23,
+                "comments": "带教清晰耐心，模拟演练收获大",
+            },
+        )
+        self.assertEqual(code, 200, res)
+        self.assertEqual(res["total_score"], 94.0)
 
-        # Get pending_cross_review task belonging to 王静 (seeded)
-        code, qdata = self._req("GET", "/api/cross-review/queue?cycle_id=1", token=tok_sec)
+        # Chinese real name in rater_code -> rejected 422
+        code_cn, _ = self._req(
+            "POST",
+            "/api/public/resident-eval",
+            {
+                "cycle_id": cid,
+                "faculty_id": wu["id"],
+                "rater_code": "张三",
+                "rotation_month": "2026-10",
+                "attitude_score": 20,
+                "content_score": 20,
+                "method_score": 20,
+                "effect_score": 20,
+                "comments": "",
+            },
+        )
+        self.assertEqual(code_cn, 422)
+
+        # Patient phone PII in comments -> rejected 422
+        code_pii, _ = self._req(
+            "POST",
+            "/api/public/resident-eval",
+            {
+                "cycle_id": cid,
+                "faculty_id": wu["id"],
+                "rater_code": "X2026-889",
+                "rotation_month": "2026-10",
+                "attitude_score": 20,
+                "content_score": 20,
+                "method_score": 20,
+                "effect_score": 20,
+                "comments": "联系电话 13812345678",
+            },
+        )
+        self.assertEqual(code_pii, 422)
+
+        # Ordinary teacher cannot view raw Table A records (403)
+        t_tok, _ = self._login("MZ014")
+        code_forbid, _ = self._req("GET", f"/api/table-a?cycle_id={cid}", token=t_tok)
+        self.assertEqual(code_forbid, 403)
+
+    def test_02_table_b_self_and_peer_isolation(self) -> None:
+        t_tok, actor = self._login("MZ014")  # 任晓听
+        code, cyc = self._req("GET", "/api/cycles", token=t_tok)
+        cid = cyc["cycles"][0]["id"]
+
+        # Self-eval for another faculty -> 403
+        code_bad_self, _ = self._req(
+            "POST",
+            "/api/table-b",
+            {
+                "cycle_id": cid,
+                "faculty_id": 1,
+                "eval_type": "self",
+                "investment_score": 25,
+                "ability_score": 35,
+                "research_collab_score": 16,
+                "ethics_score": 9,
+                "comments": "bad",
+            },
+            token=t_tok,
+        )
+        self.assertEqual(code_bad_self, 403)
+
+        # Peer-eval for self -> 403
+        code_self_peer, _ = self._req(
+            "POST",
+            "/api/table-b",
+            {
+                "cycle_id": cid,
+                "faculty_id": actor["id"],
+                "eval_type": "peer",
+                "investment_score": 25,
+                "ability_score": 35,
+                "research_collab_score": 16,
+                "ethics_score": 9,
+                "comments": "bad",
+            },
+            token=t_tok,
+        )
+        self.assertEqual(code_self_peer, 403)
+
+        # Valid peer-eval for another faculty -> 200
+        code_ok, res = self._req(
+            "POST",
+            "/api/table-b",
+            {
+                "cycle_id": cid,
+                "faculty_id": 1,
+                "eval_type": "peer",
+                "investment_score": 27,
+                "ability_score": 37,
+                "research_collab_score": 18,
+                "ethics_score": 10,
+                "comments": "带教认真",
+            },
+            token=t_tok,
+        )
+        self.assertEqual(code_ok, 200, res)
+        self.assertEqual(res["total_score"], 92.0)
+
+    def test_03_table_c_recusal_403_and_evidence_gate(self) -> None:
+        sec_tok, _ = self._login("MZ003")  # 王静 (Secretary & teaching group)
+        dir_tok, _ = self._login("MZ001")  # 李宇 (Base Director)
+        code, cyc = self._req("GET", "/api/cycles", token=sec_tok)
+        cid = cyc["cycles"][0]["id"]
+
+        # Fetch pending Table C queue (contains 王静's seeded pending_cross_review record)
+        code, q = self._req("GET", f"/api/cross-review/queue?cycle_id={cid}", token=sec_tok)
         self.assertEqual(code, 200)
-        assert isinstance(qdata, dict)
-        wj_task = next(t for t in qdata["tasks"] if t["faculty_name"] == "王静")
+        self.assertGreaterEqual(len(q["table_c"]), 1)
+        wj_tc = next(c for c in q["table_c"] if c["faculty_name"] == "王静")
 
-        # 1. Secretary 王静 tries to approve her OWN task -> MUST be 403!
-        c1, d1 = self._req("POST", f"/api/dim3/tasks/{wj_task['id']}/review", token=tok_sec, payload={"decision": "approved"})
-        self.assertEqual(c1, 403)
-        self.assertIn("利益回避", str(d1))
-
-        # 2. Create a task for another teaching group member 黄晓敏; secretary 林立 tries to approve -> MUST be 403!
-        tok_sec2, _ = self._login("MZ004")  # 林立
-        c_cr, cr = self._req(
-            "POST", "/api/dim3/tasks", token=tok_sec2,
-            payload={"cycle_id": 1, "faculty_id": 5, "task_date": "2026-10-15", "quarter": "Q4", "task_type": "考官执考", "title": "测试教管交叉复核", "points": 25.0},
+        # Secretary 王静 attempting to approve own Table C -> HTTP 403 recusal!
+        code_403, body_403 = self._req(
+            "POST",
+            f"/api/table-c/{wj_tc['id']}/review",
+            {"decision": "approved", "review_note": "自审尝试"},
+            token=sec_tok,
         )
-        self.assertEqual(c_cr, 200)
-        assert isinstance(cr, dict)
-        self.assertEqual(cr["status"], "pending_cross_review")
-        c2, d2 = self._req("POST", f"/api/dim3/tasks/{cr['id']}/review", token=tok_sec2, payload={"decision": "approved"})
-        self.assertEqual(c2, 403)
-        self.assertIn("教学小组成员", str(d2))
+        self.assertEqual(code_403, 403)
+        self.assertIn("利益回避", body_403["detail"])
 
-        # 3. Base Director 李宇 approves 王静's task -> 200 OK
-        c3, _ = self._req("POST", f"/api/dim3/tasks/{wj_task['id']}/review", token=tok_dir, payload={"decision": "approved"})
-        self.assertEqual(c3, 200)
-
-        # 4. Base Director 李宇 cannot approve his own task, but EDU001 CAN
-        c_dir_t, dir_t = self._req(
-            "POST", "/api/dim3/tasks", token=tok_dir,
-            payload={"cycle_id": 1, "faculty_id": dir_a["id"], "task_date": "2026-10-16", "quarter": "Q4", "task_type": "考官执考", "title": "基地主任任务测试", "points": 25.0},
+        # Base Director 李宇 approving 王静's Table C -> HTTP 200!
+        code_ok, body_ok = self._req(
+            "POST",
+            f"/api/table-c/{wj_tc['id']}/review",
+            {"decision": "approved", "review_note": "基地主任交叉复核通过"},
+            token=dir_tok,
         )
-        self.assertEqual(c_dir_t, 200)
-        assert isinstance(dir_t, dict)
-        c4, _ = self._req("POST", f"/api/dim3/tasks/{dir_t['id']}/review", token=tok_dir, payload={"decision": "approved"})
-        self.assertEqual(c4, 403)
-        c5, _ = self._req("POST", f"/api/dim3/tasks/{dir_t['id']}/review", token=tok_edu, payload={"decision": "approved"})
-        self.assertEqual(c5, 200)
+        self.assertEqual(code_ok, 200, body_ok)
+        self.assertEqual(body_ok["review_status"], "approved")
 
-        # 5. Ordinary teacher 林峥 cannot view another teacher's personal PDCA report -> 403
-        c6, _ = self._req("GET", f"/api/reports/personal/{sec['id']}?cycle_id=1", token=tok_tch)
-        self.assertEqual(c6, 403)
-        c7, own_rep = self._req("GET", f"/api/reports/personal/{tch['id']}?cycle_id=1", token=tok_tch)
-        self.assertEqual(c7, 200)
-        assert isinstance(own_rep, dict)
-        self.assertEqual(own_rep["faculty"]["name"], "林峥")
+        # Table C < 70 without evidence_note -> HTTP 422!
+        code_low, _ = self._req(
+            "POST",
+            "/api/table-c",
+            {
+                "cycle_id": cid,
+                "faculty_id": 14,
+                "ethics_awareness": 10,
+                "teaching_activity": 15,
+                "teaching_norm": 15,
+                "meeting_coop": 5,
+                "supervision_cap": 10,
+                "research_dev": 5,
+                "bonus_score": 0,
+                "veto_flag": False,
+                "evidence_note": "",
+            },
+            token=dir_tok,
+        )
+        self.assertEqual(code_low, 422)
 
-    def test_pii_rejection_and_bonus_deduplication(self) -> None:
-        tok_sec, _ = self._login("MZ003")
-        # Mobile phone in activity topic -> 422
-        c1, _ = self._req(
-            "POST", "/api/dim1/activities", token=tok_sec,
-            payload={"cycle_id": 1, "faculty_id": 15, "activity_date": "2026-10-01", "activity_type": "小讲课", "topic": "联系13812345678讨论", "attendee_count": 5, "duration_min": 30},
-        )
-        self.assertEqual(c1, 422)
-        # Patient inpatient ID -> 422
-        c2, _ = self._req(
-            "POST", "/api/dim1/activities", token=tok_sec,
-            payload={"cycle_id": 1, "faculty_id": 15, "activity_date": "2026-10-01", "activity_type": "病例讨论", "topic": "住院号:202609981术中低血压", "attendee_count": 5, "duration_min": 50},
-        )
-        self.assertEqual(c2, 422)
+    def test_04_personal_pdca_anonymity_and_n_ge_3_masking(self) -> None:
+        # 李俊杰 (MZ016) has valid_count = 2 (<3) -> resident_comments MUST be []
+        ljj_tok, ljj = self._login("MZ016")
+        code, cyc = self._req("GET", "/api/cycles", token=ljj_tok)
+        cid = cyc["cycles"][0]["id"]
 
-        # Cross-year bonus -> 400
-        c3, _ = self._req(
-            "POST", "/api/dim4/bonuses", token=tok_sec,
-            payload={"cycle_id": 1, "faculty_id": 15, "category": "paper_general", "title": "旧论文", "evidence_ref": "DOI:old-2024", "role_factor": 1.0, "effective_date": "2024-05-01"},
-        )
-        self.assertEqual(c3, 400)
+        code, rep = self._req("GET", f"/api/reports/personal/{ljj['id']}?cycle_id={cid}", token=ljj_tok)
+        self.assertEqual(code, 200)
+        self.assertEqual(rep["faculty"]["table_a"]["valid_count"], 2)
+        self.assertEqual(rep["resident_comments"], [])
 
-        # Duplicate DOI -> 409
-        c4, _ = self._req(
-            "POST", "/api/dim4/bonuses", token=tok_sec,
-            payload={"cycle_id": 1, "faculty_id": 15, "category": "paper_general", "title": "新论文", "evidence_ref": "DOI:10.9999/uniq-1", "role_factor": 1.0, "effective_date": "2026-06-01"},
-        )
-        self.assertEqual(c4, 200)
-        c5, _ = self._req(
-            "POST", "/api/dim4/bonuses", token=tok_sec,
-            payload={"cycle_id": 1, "faculty_id": 15, "category": "paper_general", "title": "重复论文", "evidence_ref": "DOI:10.9999/uniq-1", "role_factor": 1.0, "effective_date": "2026-06-01"},
-        )
-        self.assertEqual(c5, 409)
+        # Ordinary teacher cannot view another teacher's PDCA -> 403
+        code_forbid, _ = self._req("GET", f"/api/reports/personal/1?cycle_id={cid}", token=ljj_tok)
+        self.assertEqual(code_forbid, 403)
 
-    def test_xlsx_upload_and_exports_compliance(self) -> None:
-        tok_dir, _ = self._login("MZ001")
-        xlsx_bytes = _make_minimal_xlsx([
-            ["姓名", "日期", "活动类型", "主题", "签到人数", "时长"],
-            ["吴昭君", "2026-11-10", "小讲课", "XLSX原生解析验证课程", "6", "35"],
-            ["不存在老师", "2026-11-11", "小讲课", "未匹配应被隔离", "6", "35"],
-            ["吴昭君", "2026-11-12", "小讲课", "手机号13987654321违规行", "6", "35"],
-        ])
-        boundary = "----EvalTestBoundary7MA4YWxkTrZu0gW"
+        # 徐时好 (MZ002) has valid_count = 3 (>=3) -> resident_comments released
+        xu_tok, xu = self._login("MZ002")
+        code, rep_xu = self._req("GET", f"/api/reports/personal/{xu['id']}?cycle_id={cid}", token=xu_tok)
+        self.assertEqual(code, 200)
+        self.assertGreaterEqual(len(rep_xu["resident_comments"]), 1)
+
+    def test_05_xlsx_import_and_exports_with_vault_yaml(self) -> None:
+        dir_tok, _ = self._login("MZ001")
+        code, cyc = self._req("GET", "/api/cycles", token=dir_tok)
+        cid = cyc["cycles"][0]["id"]
+
+        # Upload native inlineStr .xlsx for Table A (1 valid row + 1 Chinese-rater-code quarantine row)
+        xlsx_bytes = _build_minimal_inline_xlsx(
+            ["评价人编号", "教师姓名", "轮转月份", "带教态度(25)", "带教内容(25)", "教学方法(25)", "教学效果(25)", "意见建议"],
+            [
+                ["X2026-991", "吴昭君", "2026-11", "23", "23", "22", "23", "临床带教细致"],
+                ["王小明", "吴昭君", "2026-11", "20", "20", "20", "20", "含中文姓名应被隔离"],
+            ],
+        )
+        boundary = "----AnesthTestBoundary"
         body = (
             f"--{boundary}\r\n"
-            'Content-Disposition: form-data; name="cycle_id"\r\n\r\n1\r\n'
+            f'Content-Disposition: form-data; name="cycle_id"\r\n\r\n{cid}\r\n'
             f"--{boundary}\r\n"
-            'Content-Disposition: form-data; name="import_type"\r\n\r\nactivities\r\n'
+            f'Content-Disposition: form-data; name="import_type"\r\n\r\ntable_a\r\n'
             f"--{boundary}\r\n"
-            'Content-Disposition: form-data; name="file"; filename="dingtalk_test.xlsx"\r\n'
-            "Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\r\n\r\n"
+            f'Content-Disposition: form-data; name="file"; filename="test_table_a.xlsx"\r\n'
+            f"Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\r\n\r\n"
         ).encode("utf-8") + xlsx_bytes + f"\r\n--{boundary}--\r\n".encode("utf-8")
 
         req = urllib.request.Request(
             f"{self.base_url}/api/import/upload",
             data=body,
-            headers={"X-Eval-Token": tok_dir, "Content-Type": f"multipart/form-data; boundary={boundary}"},
+            headers={
+                "Content-Type": f"multipart/form-data; boundary={boundary}",
+                "X-Eval-Token": dir_tok,
+            },
             method="POST",
         )
-        with urllib.request.urlopen(req, timeout=5) as resp:
-            res = json.loads(resp.read().decode("utf-8"))
-        self.assertEqual(res["imported_count"], 1)
-        self.assertEqual(res["quarantined_count"], 2)
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            imp = json.loads(resp.read().decode("utf-8"))
+        self.assertEqual(imp["imported_count"], 1)
+        self.assertEqual(imp["quarantined_count"], 1)
 
-        # Verify AGENTS.md-compliant de-identified Markdown export
-        c_md, md_text = self._req("GET", "/api/export/vault-summary.md?cycle_id=1", token=tok_dir)
-        self.assertEqual(c_md, 200)
-        assert isinstance(md_text, str)
-        self.assertIn("stage: output", md_text)
-        self.assertIn("review: pending", md_text)
-        self.assertIn("source:", md_text)
-        self.assertIn("updated:", md_text)
-        self.assertIn("next_review:", md_text)
-        self.assertNotIn("13987654321", md_text)
+        # Verify CSV (internal & redacted), monthly allowance, and Vault Markdown (5-field YAML)
+        code, csv_full = self._req("GET", f"/api/export/leaderboard.csv?cycle_id={cid}", token=dir_tok)
+        self.assertEqual(code, 200)
+        self.assertIn("学员评价均分(40%)", csv_full)
+        self.assertIn("教管评价得分(40%)", csv_full)
+        self.assertIn("处理建议", csv_full)
 
-        # Verify internal & redacted CSV exports
-        c_csv1, csv1 = self._req("GET", "/api/export/leaderboard.csv?cycle_id=1", token=tok_dir)
-        c_csv2, csv2 = self._req("GET", "/api/export/leaderboard.csv?cycle_id=1&redacted=true", token=tok_dir)
-        self.assertEqual(c_csv1, 200)
-        self.assertEqual(c_csv2, 200)
-        assert isinstance(csv1, str) and isinstance(csv2, str)
-        self.assertIn("吴昭君", csv1)
-        self.assertIn("李俊杰", csv1)
-        self.assertIn("公示序号", csv2)
-        self.assertIn("已反馈本人(非公示)", csv2)
+        code, csv_pub = self._req("GET", f"/api/export/leaderboard.csv?cycle_id={cid}&redacted=true", token=dir_tok)
+        self.assertEqual(code, 200)
+        self.assertIn("已反馈本人(非公示)", csv_pub)
+        self.assertNotIn("年度加权总分", csv_pub)
+
+        code, md = self._req("GET", f"/api/export/vault-summary.md?cycle_id={cid}", token=dir_tok)
+        self.assertEqual(code, 200)
+        self.assertIn("stage: output", md)
+        self.assertIn("review: pending", md)
+        self.assertIn("source:", md)
+        self.assertIn("updated:", md)
+        self.assertIn("next_review:", md)
+        self.assertIn("10 项核心维度均分", md)
+        self.assertIn("学员评价·带教态度", md)
+        self.assertIn("教管·教研与发展", md)
 
 
 if __name__ == "__main__":

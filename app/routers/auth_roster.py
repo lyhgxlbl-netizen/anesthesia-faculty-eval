@@ -174,12 +174,12 @@ def create_faculty(
             cur = conn.execute(
                 """
                 INSERT INTO faculty_roster (
-                    emp_code, name, title, role_label, system_role, is_teaching_group,
+                    emp_code, name, title, teach_years, role_label, system_role, is_teaching_group,
                     is_mentor, active_months, leave_note, trainee_months, status, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)
                 """,
                 (
-                    req.emp_code, req.name, req.title, req.role_label, req.system_role,
+                    req.emp_code, req.name, req.title, req.teach_years, req.role_label, req.system_role,
                     int(req.is_teaching_group), int(req.is_mentor), req.active_months,
                     req.leave_note, req.trainee_months, ts, ts,
                 ),

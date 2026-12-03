@@ -1,11 +1,10 @@
-"""Pydantic models and strict medical/personal PII guardrails."""
+"""Pydantic models for Table A (Resident 40%), Table B (Self 5% + Peer 15%), Table C (Mgmt 40%), and PII guardrails."""
 from __future__ import annotations
 
 import re
 from typing import Literal
 from pydantic import BaseModel, Field, field_validator
 
-# PII patterns strictly prohibited in evaluation text fields
 _MOBILE_RE = re.compile(r"(?<!\d)1[3-9]\d{9}(?!\d)")
 _IDCARD_RE = re.compile(r"(?<!\d)\d{17}[\dXx](?!\d)")
 _PATIENT_ID_RE = re.compile(r"(住院号|病历号|患者姓名|病人姓名)\s*[:：]?\s*[\u4e00-\u9fa5A-Za-z0-9]{2,}")
@@ -27,6 +26,7 @@ class FacultyCreate(BaseModel):
     emp_code: str = Field(..., min_length=2, max_length=32)
     name: str = Field(..., min_length=2, max_length=32)
     title: str = Field(default="主治医师", max_length=32)
+    teach_years: int = Field(default=5, ge=0, le=50)
     role_label: str = Field(default="带教老师", max_length=48)
     system_role: Literal["secretary", "director", "supervisor", "teacher"] = "teacher"
     is_teaching_group: bool = False
@@ -44,6 +44,7 @@ class FacultyCreate(BaseModel):
 class FacultyUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=2, max_length=32)
     title: str | None = Field(default=None, max_length=32)
+    teach_years: int | None = Field(default=None, ge=0, le=50)
     role_label: str | None = Field(default=None, max_length=48)
     system_role: Literal["secretary", "director", "supervisor", "teacher"] | None = None
     is_teaching_group: bool | None = None
@@ -59,6 +60,88 @@ class FacultyUpdate(BaseModel):
         return assert_no_pii(v, "师资字段") if v is not None else None
 
 
+# 表A：规培学员匿名评价（40%）
+class ResidentEvalCreate(BaseModel):
+    cycle_id: int
+    faculty_id: int
+    rater_code: str = Field(..., min_length=2, max_length=32, description="匿名流水号如 X2026-001，严禁真实姓名")
+    rotation_month: str = Field(..., pattern=r"^\d{4}-\d{2}$")
+    attitude_score: float = Field(..., ge=0, le=25)
+    content_score: float = Field(..., ge=0, le=25)
+    method_score: float = Field(..., ge=0, le=25)
+    effect_score: float = Field(..., ge=0, le=25)
+    comments: str = Field(default="", max_length=500)
+
+    @field_validator("rater_code", "comments")
+    @classmethod
+    def check_pii(cls, v: str) -> str:
+        return assert_no_pii(v, "学员评价")
+
+    @field_validator("rater_code")
+    @classmethod
+    def check_anonymous_code(cls, v: str) -> str:
+        if re.search(r"[\u4e00-\u9fa5]", v):
+            raise ValueError("评价人编号须使用匿名流水号/脱敏学号（如 X2026-001），严禁填写真实中文姓名")
+        return v.strip()
+
+
+class ResidentEvalValidityUpdate(BaseModel):
+    is_valid: bool
+    invalid_reason: str = Field(default="", max_length=200)
+
+    @field_validator("invalid_reason")
+    @classmethod
+    def check_pii(cls, v: str) -> str:
+        return assert_no_pii(v, "剔除原因")
+
+
+# 表B：教师自评（5%）与同行互评（15%）
+class TableBEvalCreate(BaseModel):
+    cycle_id: int
+    faculty_id: int
+    eval_type: Literal["self", "peer"]
+    investment_score: float = Field(..., ge=0, le=30)      # 教学投入(30)
+    ability_score: float = Field(..., ge=0, le=40)         # 教学能力(40)
+    research_collab_score: float = Field(..., ge=0, le=20) # 教研协作(20)
+    ethics_score: float = Field(..., ge=0, le=10)          # 师德师风(10)
+    comments: str = Field(default="", max_length=500)
+
+    @field_validator("comments")
+    @classmethod
+    def check_pii(cls, v: str) -> str:
+        return assert_no_pii(v, "表B意见建议")
+
+
+# 表C：教学管理人员年度考核评分（40%）
+class TableCMgmtUpsert(BaseModel):
+    cycle_id: int
+    faculty_id: int
+    ethics_awareness: float = Field(..., ge=0, le=15)   # 教学意识与师德(15)
+    teaching_activity: float = Field(..., ge=0, le=25)  # 教学活动(25)
+    teaching_norm: float = Field(..., ge=0, le=25)      # 教学规范(25)
+    meeting_coop: float = Field(..., ge=0, le=10)       # 会议与配合(10)
+    supervision_cap: float = Field(..., ge=0, le=15)    # 督导与教学能力(15)
+    research_dev: float = Field(..., ge=0, le=10)       # 教研与发展(10)
+    bonus_score: float = Field(default=0.0, ge=0, le=10)
+    veto_flag: bool = False
+    evidence_note: str = Field(default="", max_length=500)
+
+    @field_validator("evidence_note")
+    @classmethod
+    def check_pii(cls, v: str) -> str:
+        return assert_no_pii(v, "表C依据说明")
+
+
+class ReviewDecision(BaseModel):
+    decision: Literal["approved", "rejected"]
+    review_note: str = Field(default="", max_length=300)
+
+    @field_validator("review_note")
+    @classmethod
+    def check_pii(cls, v: str) -> str:
+        return assert_no_pii(v, "复核意见")
+
+
 class ActivityCreate(BaseModel):
     cycle_id: int
     faculty_id: int
@@ -70,46 +153,11 @@ class ActivityCreate(BaseModel):
     attendee_count: int = Field(default=5, ge=0, le=200)
     duration_min: int = Field(default=45, ge=0, le=300)
     gate_artifacts: bool = True
-    is_emergency_excused: bool = False
-    excuse_note: str = Field(default="", max_length=200)
 
-    @field_validator("topic", "excuse_note")
+    @field_validator("topic")
     @classmethod
     def check_pii(cls, v: str) -> str:
-        return assert_no_pii(v, "教学活动记录")
-
-
-class MeetingCreate(BaseModel):
-    cycle_id: int
-    faculty_id: int
-    meeting_date: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$")
-    quarter: Literal["Q1", "Q2", "Q3", "Q4"]
-    meeting_title: str = Field(..., min_length=2, max_length=120)
-    status: Literal["on_time", "late_within_10", "absent", "excused_clinical"]
-    excuse_note: str = Field(default="", max_length=200)
-
-    @field_validator("meeting_title", "excuse_note")
-    @classmethod
-    def check_pii(cls, v: str) -> str:
-        return assert_no_pii(v, "教学会议记录")
-
-
-class AuditRecordCreate(BaseModel):
-    cycle_id: int
-    faculty_id: int
-    month_key: str = Field(..., pattern=r"^\d{4}-\d{2}$")
-    quarter: Literal["Q1", "Q2", "Q3", "Q4"]
-    assigned_trainees: int = Field(..., ge=0, le=30)
-    timely_t7_count: int = Field(..., ge=0, le=30)
-    exit_eval_submitted: int = Field(..., ge=0, le=30)
-    ledger_complete_rate: float = Field(..., ge=0, le=100)
-    minor_defect_count: int = Field(default=0, ge=0, le=20)
-    note: str = Field(default="", max_length=200)
-
-    @field_validator("note")
-    @classmethod
-    def check_pii(cls, v: str) -> str:
-        return assert_no_pii(v, "审核备注")
+        return assert_no_pii(v, "教学活动")
 
 
 class SupervisionCreate(BaseModel):
@@ -136,128 +184,12 @@ class SupervisionCreate(BaseModel):
         return assert_no_pii(v, "督导意见")
 
 
-class PeerBarsCreate(BaseModel):
-    cycle_id: int
-    faculty_id: int
-    quarter: Literal["Q1", "Q2", "Q3", "Q4"]
-    item_safety_modeling: int = Field(..., ge=1, le=5)
-    item_case_guidance: int = Field(..., ge=1, le=5)
-    item_teaching_discipline: int = Field(..., ge=1, le=5)
-    item_feedback_quality: int = Field(..., ge=1, le=5)
-    comments: str = Field(default="", max_length=400)
-
-    @field_validator("comments")
-    @classmethod
-    def check_pii(cls, v: str) -> str:
-        return assert_no_pii(v, "同行评语")
-
-
-class SelfEvalCreate(BaseModel):
-    cycle_id: int
-    quarter: Literal["Q1", "Q2", "Q3", "Q4"]
-    self_dim1: float = Field(..., ge=0, le=100)
-    self_dim2: float = Field(..., ge=0, le=100)
-    self_dim3: float = Field(..., ge=0, le=100)
-    reflection_note: str = Field(default="", max_length=500)
-
-    @field_validator("reflection_note")
-    @classmethod
-    def check_pii(cls, v: str) -> str:
-        return assert_no_pii(v, "个人反思")
-
-
-class TaskCreate(BaseModel):
-    cycle_id: int
-    faculty_id: int
-    task_date: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$")
-    quarter: Literal["Q1", "Q2", "Q3", "Q4"]
-    task_type: Literal["考官执考", "现场督导评分", "命题建库/SP案例", "入科教育/协同帮扶/改进提案"]
-    title: str = Field(..., min_length=2, max_length=160)
-    points: float = Field(default=25.0, ge=0, le=50)
-    is_overdue_directive: bool = False
-
-    @field_validator("title")
-    @classmethod
-    def check_pii(cls, v: str) -> str:
-        return assert_no_pii(v, "教管任务标题")
-
-
-class ReviewDecision(BaseModel):
-    decision: Literal["approved", "rejected"]
-    review_note: str = Field(default="", max_length=300)
-
-    @field_validator("review_note")
-    @classmethod
-    def check_pii(cls, v: str) -> str:
-        return assert_no_pii(v, "复核意见")
-
-
-class GroupSlaCreate(BaseModel):
-    cycle_id: int
-    faculty_id: int
-    quarter: Literal["Q1", "Q2", "Q3", "Q4"]
-    sla_points: float = Field(default=12.5, ge=0, le=50)
-    overdue_directives: int = Field(default=0, ge=0, le=10)
-    note: str = Field(default="", max_length=200)
-
-    @field_validator("note")
-    @classmethod
-    def check_pii(cls, v: str) -> str:
-        return assert_no_pii(v, "季度SLA说明")
-
-
-class BonusCreate(BaseModel):
-    cycle_id: int
-    faculty_id: int
-    category: Literal[
-        "paper_core_sci",
-        "paper_general",
-        "grant_hospital",
-        "grant_municipal",
-        "grant_provincial",
-        "hospital_teaching_award",
-        "provincial_training_review",
-        "mentor_outcome",
-    ]
-    title: str = Field(..., min_length=2, max_length=200)
-    evidence_ref: str = Field(..., min_length=3, max_length=160)
-    role_factor: Literal[1.0, 0.5, 0.3] = 1.0
-    effective_date: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$")
-    note: str = Field(default="", max_length=240)
-
-    @field_validator("title", "evidence_ref", "note")
-    @classmethod
-    def check_pii(cls, v: str) -> str:
-        return assert_no_pii(v, "加分证明")
-
-
-class RedlineCreate(BaseModel):
-    cycle_id: int
-    faculty_id: int
-    incident_date: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$")
-    severity: Literal["red_veto", "yellow_rectification"]
-    category: Literal["重大教学事故", "严重师德违纪", "刷教分/虚假台账造假", "一般教学差错/逾期整改"]
-    description: str = Field(..., min_length=6, max_length=500)
-    evidence_ref: str = Field(..., min_length=3, max_length=160)
-    rectification_overdue: bool = False
-
-    @field_validator("description", "evidence_ref")
-    @classmethod
-    def check_pii(cls, v: str) -> str:
-        return assert_no_pii(v, "红线举证")
-
-
-class RedlineSignoff(BaseModel):
-    signer_slot: Literal["teaching_director", "base_director", "edu_office"]
-    confirm: bool = True
-
-
 class AppealCreate(BaseModel):
     cycle_id: int
-    target_dimension: str = Field(..., min_length=2, max_length=64)
+    target_table: str = Field(..., min_length=2, max_length=64)
     reason: str = Field(..., min_length=6, max_length=500)
 
-    @field_validator("target_dimension", "reason")
+    @field_validator("target_table", "reason")
     @classmethod
     def check_pii(cls, v: str) -> str:
         return assert_no_pii(v, "申诉内容")
@@ -271,16 +203,3 @@ class AppealResolve(BaseModel):
     @classmethod
     def check_pii(cls, v: str) -> str:
         return assert_no_pii(v, "申诉处理意见")
-
-
-class ExternalTable1Upsert(BaseModel):
-    cycle_id: int
-    faculty_id: int
-    external_score: float = Field(..., ge=0, le=100)
-    sample_n: int = Field(default=0, ge=0, le=500)
-    source_note: str = Field(default="温中心医教学小程序(外部参考·权重0%)", max_length=160)
-
-    @field_validator("source_note")
-    @classmethod
-    def check_pii(cls, v: str) -> str:
-        return assert_no_pii(v, "外部来源说明")

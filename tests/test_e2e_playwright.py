@@ -1,4 +1,4 @@
-"""Playwright Headless Chromium E2E test at Desktop (1280x800) & Mobile (375x812) viewports."""
+"""Playwright Headless Chromium E2E test for V2 Full-Stack App + Zero-CDN WeChat GitHub Pages SPA."""
 from __future__ import annotations
 
 import os
@@ -29,7 +29,7 @@ def _free_port() -> int:
 
 def run_e2e() -> None:
     with tempfile.TemporaryDirectory() as tmpdir:
-        db_path = Path(tmpdir) / "e2e.db"
+        db_path = Path(tmpdir) / "e2e_v2.db"
         port = _free_port()
         url = f"http://127.0.0.1:{port}"
         env = os.environ.copy()
@@ -59,70 +59,110 @@ def run_e2e() -> None:
 
             with sync_playwright() as p:
                 browser = p.chromium.launch(headless=True)
+
+                # ==================== Part 1: Full-Stack App ====================
                 context = browser.new_context(viewport={"width": 1280, "height": 840})
                 page = context.new_page()
                 page.on("console", lambda m: console_errors.append(m.text) if m.type == "error" else None)
                 page.on("pageerror", lambda err: page_errors.append(str(err)))
 
-                # 1. Load Dashboard as Base Director (李宇)
+                # 1. Dashboard as Base Director (李宇)
                 page.goto(url, wait_until="networkidle")
                 page.wait_for_selector("table tbody tr")
                 body_text = page.locator("body").inner_text()
                 assert "16" in body_text, "Expected 16 faculty count"
-                assert "吴昭君" in body_text and "李俊杰" in body_text, "Expected 吴昭君 and 李俊杰 in leaderboard"
-                assert "表一参考(0%)" in body_text, "Expected 0% external Table 1 column"
-                assert "低区分度提示" in body_text, "Expected Z-score low-variance diagnostic"
+                assert "吴昭君" in body_text and "李俊杰" in body_text, "Expected 吴昭君 and 李俊杰"
+                assert "学员评价" in body_text and "40%" in body_text, "Expected 40% resident weight"
+                assert "学员评价·带教态度" in body_text, "Expected Sheet 2 10-dimension averages"
+                assert "数据不足" in body_text, "Expected 李俊杰 n<3 数据不足 indicator"
+                assert "低区分度提示" in body_text, "Expected 林峥 Z-score low-variance indicator"
+                # Ensure previously deleted blocks stay removed
+                assert "表一仅外部参考" not in body_text, "Deleted Table 1 badge must stay removed"
+                assert "均衡派单提醒" not in body_text, "Deleted balancing alert must stay removed"
                 ARTIFACT_DIR.mkdir(parents=True, exist_ok=True)
                 page.screenshot(path=str(ARTIFACT_DIR / "e2e_desktop_dashboard.png"), full_page=False)
 
-                # 2. Switch to Governance tab as Secretary 王静 and test live 403 recusal block
-                page.select_option("#sel-persona", "MZ003")
-                page.wait_for_timeout(400)
-                page.click('[data-tab="governance"]')
-                page.wait_for_selector('[data-rev-kind="task"]')
-                page.locator('[data-rev-kind="task"][data-decision="approved"]').first.click()
-                page.wait_for_selector(".toast.warn")
-                toast_text = page.locator(".toast.warn").first.inner_text()
-                assert "利益回避" in toast_text, f"Expected recusal toast, got: {toast_text}"
+                # 2. Switch to Anonymous Resident Guest (__RESIDENT__) & submit Table A
+                page.select_option("#sel-persona", "__RESIDENT__")
+                page.wait_for_selector("#form-table-a")
+                page.fill('#form-table-a input[name="rater_code"]', "X2026-777")
+                page.fill('#form-table-a textarea[name="comments"]', "查房思路清晰，操作指导耐心。")
+                page.click('#form-table-a button[type="submit"]')
+                page.wait_for_selector(".toast.ok")
+                assert "匿名入库" in page.locator(".toast.ok").first.inner_text()
 
-                # 3. Switch to Base Director 李宇 and approve 王静's task
+                # 3. Switch to Secretary 王静 (MZ003) -> Table C recusal HTTP 403
+                page.select_option("#sel-persona", "MZ003")
+                page.wait_for_timeout(350)
+                page.click('[data-tab="table_c"]')
+                page.wait_for_selector('[data-rev-tc]')
+                page.locator('[data-rev-tc][data-dec="approved"]').first.click()
+                page.wait_for_selector(".toast.warn")
+                assert "利益回避" in page.locator(".toast.warn").first.inner_text()
+
+                # 4. Switch to Base Director 李宇 (MZ001) -> approve 王静's Table C
                 page.select_option("#sel-persona", "MZ001")
-                page.wait_for_timeout(400)
-                page.click('[data-tab="governance"]')
-                page.wait_for_selector('[data-rev-kind="task"]')
-                page.locator('[data-rev-kind="task"][data-decision="approved"]').first.click()
+                page.wait_for_timeout(350)
+                page.click('[data-tab="table_c"]')
+                page.wait_for_selector('[data-rev-tc]')
+                page.locator('[data-rev-tc][data-dec="approved"]').first.click()
                 page.wait_for_selector(".toast.ok")
 
-                # 4. Switch to Dim 2 Supervision tab & verify Attachment 8 form renders
-                page.click('[data-tab="dim2"]')
-                page.wait_for_selector("#form-sup")
-                assert "做成知识性小讲课" in page.locator("#form-sup").inner_text()
-
-                # 5. Switch to Ordinary Teacher 任晓听 (MZ014) -> Personal PDCA Portal + SVG Radar
+                # 5. Switch to Ordinary Teacher 任晓听 (MZ014) -> Personal PDCA + Radar SVG
                 page.select_option("#sel-persona", "MZ014")
-                page.wait_for_selector('svg[aria-label="四维评价雷达图"]')
-                personal_text = page.locator("#view-root").inner_text()
-                assert "自评盲区提醒" in personal_text, "Expected self-eval blind spot alert for 任晓听"
-                assert "未达 D1/D2≥75 前置门槛" in personal_text, "Expected clinical gate lock notice"
+                page.wait_for_selector('svg[aria-label="三方评价雷达图"]')
+                p_text = page.locator("#view-root").inner_text()
+                assert "表A · 规培学员评价 (40%)" in p_text
                 page.screenshot(path=str(ARTIFACT_DIR / "e2e_personal_pdca.png"), full_page=False)
 
-                # 6. Mobile viewport check (375x812) — zero horizontal overflow
+                # 6. Mobile viewport (375x812) check for Full-Stack App
                 mobile_ctx = browser.new_context(viewport={"width": 375, "height": 812})
                 mpage = mobile_ctx.new_page()
                 mpage.on("pageerror", lambda err: page_errors.append(str(err)))
                 mpage.goto(url, wait_until="networkidle")
                 mpage.wait_for_selector("table tbody tr")
                 overflow = mpage.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
-                assert overflow <= 2, f"Mobile horizontal overflow detected: {overflow}px"
+                assert overflow <= 2, f"Full-stack mobile overflow: {overflow}px"
                 mpage.screenshot(path=str(ARTIFACT_DIR / "e2e_mobile_dashboard.png"), full_page=False)
+
+                # ==================== Part 2: Zero-CDN WeChat GitHub Pages SPA ====================
+                docs_file = (ROOT_DIR / "docs" / "index.html").resolve().as_uri()
+                ext_reqs: list[str] = []
+                wctx = browser.new_context(viewport={"width": 375, "height": 812})
+                wpage = wctx.new_page()
+                wpage.on("request", lambda r: ext_reqs.append(r.url) if not r.url.startswith("file://") and not r.url.startswith("data:") else None)
+                wpage.on("pageerror", lambda err: page_errors.append(f"docs/index.html: {err}"))
+                wpage.goto(docs_file, wait_until="networkidle")
+                wpage.wait_for_selector("table tbody tr")
+                w_text = wpage.locator("body").inner_text()
+                assert "16" in w_text and "吴昭君" in w_text and "李俊杰" in w_text
+                assert "学员评价·带教态度" in w_text
+                assert "表一仅外部参考" not in w_text and "均衡派单提醒" not in w_text
+                w_overflow = wpage.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+                assert w_overflow <= 2, f"WeChat SPA mobile overflow: {w_overflow}px"
+                assert ext_reqs == [], f"Zero-CDN violation in docs/index.html: {ext_reqs}"
+
+                # Test anonymous resident submission in WeChat SPA
+                wpage.select_option("#sel-actor", "__RESIDENT__")
+                wpage.wait_for_selector("#f-ta")
+                wpage.fill('#f-ta input[name="code"]', "X2026-666")
+                wpage.click('#f-ta button[type="submit"]')
+                wpage.wait_for_selector(".toast.pill-success")
+
+                # Test recusal block in WeChat SPA (王静)
+                wpage.select_option("#sel-actor", "MZ003")
+                wpage.locator("#nav-tabs button", has_text="表C").click()
+                wpage.wait_for_selector('button:has-text("通过")')
+                wpage.locator('button:has-text("通过")').first.click()
+                wpage.wait_for_selector(".toast.pill-warning")
+                assert "利益回避" in wpage.locator(".toast.pill-warning").first.inner_text()
 
                 browser.close()
 
-            # Filter out expected HTTP 403 resource log from deliberate recusal test
             unexpected_console = [e for e in console_errors if "403" not in e]
             assert not unexpected_console, f"Unexpected console errors: {unexpected_console}"
             assert not page_errors, f"Uncaught page errors: {page_errors}"
-            print("ALL PLAYWRIGHT E2E CHECKS PASSED (Desktop 1280px + Mobile 375px + Recusal + PDCA Radar)!")
+            print("ALL V2 PLAYWRIGHT E2E CHECKS PASSED (Full-Stack Desktop+Mobile + Zero-CDN WeChat SPA)!")
         finally:
             proc.terminate()
             try:
