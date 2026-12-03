@@ -222,7 +222,7 @@ window.ViewsAdmin = (() => {
           </div>
         </div>
         <form id="form-add-faculty" class="form-grid" style="margin-bottom:14px;">
-          <div class="field"><label>工号 *</label><input name="emp_code" type="text" placeholder="如 MZ017" required /></div>
+          <div class="field"><label>工号 *</label><input name="emp_code" type="text" placeholder="如 2023001" required /></div>
           <div class="field"><label>姓名 *</label><input name="name" type="text" placeholder="师资姓名" required /></div>
           <div class="field"><label>职称</label><input name="title" type="text" value="主治医师" /></div>
           <div class="field"><label>带教年限</label><input name="teach_years" type="number" min="0" max="50" value="5" /></div>

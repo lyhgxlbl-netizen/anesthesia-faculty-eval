@@ -117,7 +117,7 @@ def run_e2e() -> None:
                 page.click('#form-login button[type="submit"]')
                 page.wait_for_selector("table tbody tr")
                 dash_text = page.locator("body").inner_text()
-                for expected in ("2000725 李宇", "2004867 吴柳青", "2011437 任晓听", "MZ010 刘中砥", "2012541 吴昭君", "2019222 李俊杰"):
+                for expected in ("2000725 李宇", "2004867 吴柳青", "2011437 任晓听", "1998665 刘中砥", "2012541 吴昭君", "2019222 李俊杰"):
                     assert expected in dash_text, f"Missing '{expected}' in dashboard"
                 ARTIFACT_DIR.mkdir(parents=True, exist_ok=True)
                 page.screenshot(path=str(ARTIFACT_DIR / "e2e_desktop_dashboard.png"), full_page=False)

@@ -39,15 +39,16 @@ class TestScoringEngineV2(unittest.TestCase):
         by_name = {r["name"]: r for r in lb}
         self.assertIn("吴昭君", by_name)
         self.assertIn("李俊杰", by_name)
-        # Verify updated titles (吴柳青, 任晓听, 刘中砥 -> 副主任医师)
+        # Verify updated titles (吴柳青, 任晓听, 刘中砥 -> 副主任医师; 陈颖 -> 主治医师)
         for n in ("吴柳青", "任晓听", "刘中砥"):
             self.assertEqual(by_name[n]["title"], "副主任医师", f"{n} title must be 副主任医师")
-        # Verify exact real 7-digit emp_codes
+        self.assertEqual(by_name["陈颖"]["title"], "主治医师")
+        # Verify all 16 exact real 7-digit emp_codes
         expected_codes = {
-            "林峥": "1991427", "李宇": "2000725", "韩晓东": "2003819", "李力": "2004820",
-            "吴柳青": "2004867", "王静": "2004868", "宋舒舒": "2004873", "朱承武": "2005963",
-            "徐时好": "2006022", "陈颖": "2006063", "黄晓敏": "2007112", "林立": "2010384",
-            "任晓听": "2011437", "吴昭君": "2012541", "李俊杰": "2019222",
+            "林峥": "1991427", "刘中砥": "1998665", "李宇": "2000725", "韩晓东": "2003819",
+            "李力": "2004820", "吴柳青": "2004867", "王静": "2004868", "宋舒舒": "2004873",
+            "朱承武": "2005963", "徐时好": "2006022", "陈颖": "2006063", "黄晓敏": "2007112",
+            "林立": "2010384", "任晓听": "2011437", "吴昭君": "2012541", "李俊杰": "2019222",
         }
         for n, code in expected_codes.items():
             self.assertEqual(by_name[n]["emp_code"], code)
