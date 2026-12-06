@@ -5,11 +5,27 @@ import csv
 import html
 import io
 import math
+import re
 import sqlite3
 from datetime import date, timedelta
 from typing import Any
 
 from app.scoring_engine import check_activity_four_gates
+
+_PLAIN_NEG_RE = re.compile(r"^-[0-9]+(\.[0-9]+)?$")
+
+
+def _safe_csv_cell(v: Any) -> str:
+    s = "" if v is None else str(v)
+    trimmed = s.lstrip(" \t\r\n\x00\x0b\x0c")
+    if (
+        (s and s[0] in ("=", "+", "@", "\t", "\r", "\n"))
+        or (trimmed and trimmed[0] in ("=", "+", "@"))
+        or (s.startswith("-") and s != "-" and not _PLAIN_NEG_RE.match(s))
+        or (trimmed.startswith("-") and trimmed != "-" and not _PLAIN_NEG_RE.match(trimmed))
+    ):
+        return "'" + s
+    return s
 
 
 def export_leaderboard_csv(eval_data: dict[str, Any], redacted: bool = False) -> str:
@@ -20,7 +36,14 @@ def export_leaderboard_csv(eval_data: dict[str, Any], redacted: bool = False) ->
         for idx, r in enumerate(eval_data["leaderboard"], start=1):
             grade_disp = r["grade"] if r["grade"] in {"优秀", "良好"} else "已反馈本人(非公示)"
             act_disp = "表彰奖励" if r["grade"] == "优秀" else "-"
-            writer.writerow([idx, f"{r['emp_code']} {r['name']}", r["title"], r["role_label"], grade_disp, act_disp])
+            writer.writerow([
+                idx,
+                _safe_csv_cell(f"{r['emp_code']} {r['name']}"),
+                _safe_csv_cell(r["title"]),
+                _safe_csv_cell(r["role_label"]),
+                _safe_csv_cell(grade_disp),
+                _safe_csv_cell(act_disp),
+            ])
     else:
         writer.writerow([
             "排名", "工号", "姓名", "职称", "带教年限", "在岗月数", "有效学员评价份数",
@@ -31,7 +54,10 @@ def export_leaderboard_csv(eval_data: dict[str, Any], redacted: bool = False) ->
             fmt = lambda v: "" if v is None else f"{float(v):.1f}"
             writer.writerow([
                 r["rank"] if r["rank"] is not None else "-",
-                r["emp_code"], r["name"], r["title"], r["teach_years"], r["active_months"],
+                _safe_csv_cell(r["emp_code"]),
+                _safe_csv_cell(r["name"]),
+                _safe_csv_cell(r["title"]),
+                r["teach_years"], r["active_months"],
                 r["table_a"]["valid_count"],
                 fmt(r["table_a"]["effective_score"]),
                 fmt(r["table_b"]["self_score"]),
@@ -39,11 +65,11 @@ def export_leaderboard_csv(eval_data: dict[str, Any], redacted: bool = False) ->
                 fmt(r["table_c"]["score"]),
                 fmt(r["weighted_total"]),
                 "是" if r["veto_flag"] else "否",
-                r["grade"],
-                r["action_suggestion"],
-                f"{r['gpa']:.1f}",
+                _safe_csv_cell(r["grade"]),
+                _safe_csv_cell(r["action_suggestion"]),
+                _safe_csv_cell(r.get("gpa_display", f"{r['gpa']:.1f}")),
                 f"{r['monthly_allowance_cny']:.2f}",
-                "；".join(r["notes"] + r["warnings"]),
+                _safe_csv_cell("；".join(r["notes"] + r["warnings"])),
             ])
     return "\ufeff" + buf.getvalue()
 

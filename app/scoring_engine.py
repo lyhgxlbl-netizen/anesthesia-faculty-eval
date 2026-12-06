@@ -291,7 +291,6 @@ def evaluate_cycle(conn: sqlite3.Connection, cycle_id: int) -> dict[str, Any]:
         }
         if tc:
             mgmt_status = tc["review_status"]
-            veto_flag = bool(tc["veto_flag"])
             tc_dims = {
                 "ethics_awareness": float(tc["ethics_awareness"]),
                 "teaching_activity": float(tc["teaching_activity"]),
@@ -301,6 +300,7 @@ def evaluate_cycle(conn: sqlite3.Connection, cycle_id: int) -> dict[str, Any]:
                 "research_dev": float(tc["research_dev"]),
             }
             if mgmt_status == "approved":
+                veto_flag = bool(tc["veto_flag"])
                 mgmt_base = round(float(tc["base_score"]), 1)
                 mgmt_bonus = round(min(float(cfg["mgmt_bonus_cap"]), float(tc["bonus_score"])), 1)
                 mgmt_score = round(min(float(cfg["mgmt_total_cap"]), mgmt_base + mgmt_bonus), 1)
@@ -308,12 +308,23 @@ def evaluate_cycle(conn: sqlite3.Connection, cycle_id: int) -> dict[str, Any]:
                     warnings.append("表C≥85分须附现场督导记录")
                 if mgmt_score < float(cfg["mgmt_low_evidence_threshold"]) and not tc["evidence_note"]:
                     warnings.append("表C<70分须附扣分依据")
+                if veto_flag:
+                    warnings.append("触发一票否决：直接判定不合格")
+            elif mgmt_status == "rejected":
+                warnings.append("表C已退回重填")
             else:
                 warnings.append(f"表C待复核({mgmt_status})")
-            if veto_flag:
-                warnings.append("触发一票否决：直接判定不合格")
 
-        # --- Weighted Total (Exact Excel Sheet 1 Col L formula with dynamic missing-item normalization) ---
+        # Zero-eval guard: do not substitute dept median if faculty has zero raw evaluations across A/B/C
+        has_any_raw_eval = any(
+            v is not None for v in (res_raw_mean, self_score, peer_score, mgmt_score)
+        ) or veto_flag
+        if not has_any_raw_eval:
+            data_insufficient = False
+            res_effective_score = None
+            warnings = [w_msg for w_msg in warnings if not w_msg.startswith("数据不足") and not w_msg.startswith("同行互评不足")]
+
+        # --- Weighted Total (Dynamic normalization over present weights for progress visibility) ---
         components = [
             (res_effective_score, float(w["resident"])),
             (self_score, float(w["self_eval"])),
@@ -333,7 +344,22 @@ def evaluate_cycle(conn: sqlite3.Connection, cycle_id: int) -> dict[str, Any]:
         allowance = sum(float(a["allowance_cny"] or allow_rates.get(a["activity_type"], 160)) for a in valid_acts)
         allowance += sum(1 for s in sup_rows if int(s["evaluator_id"]) == fid) * float(allow_rates.get("督导", 50))
 
-        eligible_rank = months >= int(g_cfg["partial_year_min_months"]) and not veto_flag and weighted_total is not None
+        # Checker Fix #1: Official ranking requires BOTH core 40% dimensions (approved Table C & Table A)
+        core_complete = (mgmt_score is not None) and (res_effective_score is not None)
+        if has_any_raw_eval and not core_complete and not veto_flag:
+            missing_parts = []
+            if res_effective_score is None:
+                missing_parts.append("表A学员评价")
+            if mgmt_score is None:
+                missing_parts.append("表C已批教管评分")
+            warnings.append(f"缺核心维度({'/'.join(missing_parts)})，暂不纳入正式排名")
+
+        eligible_rank = (
+            months >= int(g_cfg["partial_year_min_months"])
+            and not veto_flag
+            and weighted_total is not None
+            and core_complete
+        )
 
         results.append(
             {
@@ -381,6 +407,7 @@ def evaluate_cycle(conn: sqlite3.Connection, cycle_id: int) -> dict[str, Any]:
                     "valid_activity_count": len(valid_acts),
                 },
                 "weighted_total": weighted_total,
+                "core_complete": core_complete,
                 "veto_flag": veto_flag,
                 "monthly_allowance_cny": round(allowance, 2),
                 "eligible_for_ranking": eligible_rank,
@@ -388,13 +415,14 @@ def evaluate_cycle(conn: sqlite3.Connection, cycle_id: int) -> dict[str, Any]:
                 "grade": "待评",
                 "action_suggestion": "",
                 "gpa": 1.0,
+                "gpa_display": "1.0",
                 "gpa_review_protected": False,
                 "notes": notes,
                 "warnings": warnings,
             }
         )
 
-    # --- Ranking, Excel-Aligned Grading (ROUNDUP(N * 0.20)), Action Suggestions & GPA ---
+    # --- Ranking, Excel-Aligned Grading (ROUNDUP(ranked * 0.20) + Cascade 顺延), Action Suggestions & GPA ---
     ranked = [r for r in results if r["eligible_for_ranking"]]
     unranked = [r for r in results if not r["eligible_for_ranking"]]
 
@@ -408,9 +436,8 @@ def evaluate_cycle(conn: sqlite3.Connection, cycle_id: int) -> dict[str, Any]:
         reverse=True,
     )
 
-    # Excel Sheet 6 R13: ROUNDUP(参评人数 × 0.20, 0)
-    scored_count = sum(1 for r in results if r["weighted_total"] is not None)
-    exc_cap = max(1, math.ceil(scored_count * float(g_cfg["excellent_max_ratio"]))) if scored_count else 0
+    # Checker Fix #2: excCap denominator uses officially ranked count; cascade works without r["rank"] <= exc_cap
+    exc_cap = max(1, math.ceil(len(ranked) * float(g_cfg["excellent_max_ratio"]))) if ranked else 0
     exc_count = 0
     top_n = int(g_cfg["top_gpa_count"])
     bot_n = int(g_cfg["bottom_gpa_count"])
@@ -422,7 +449,7 @@ def evaluate_cycle(conn: sqlite3.Connection, cycle_id: int) -> dict[str, Any]:
         "合格": "跟进提升",
         "合格(非完整周期)": "保持",
         "不合格": "重点整改",
-        "待评": "",
+        "待评": "待补齐核心维度",
     }
 
     for idx, r in enumerate(ranked):
@@ -433,7 +460,6 @@ def evaluate_cycle(conn: sqlite3.Connection, cycle_id: int) -> dict[str, Any]:
             tot >= float(g_cfg["excellent_min_total"])
             and res_s >= float(g_cfg["excellent_min_resident"])
             and not r["table_a"]["data_insufficient"]
-            and r["rank"] <= exc_cap
         )
         if can_exc and exc_count < exc_cap:
             r["grade"] = "优秀"
@@ -445,8 +471,8 @@ def evaluate_cycle(conn: sqlite3.Connection, cycle_id: int) -> dict[str, Any]:
                     r["notes"].append("学员数据不足不得评优")
                 elif res_s < float(g_cfg["excellent_min_resident"]):
                     r["notes"].append("学员均分<85不得评优")
-                elif r["rank"] > exc_cap:
-                    r["notes"].append("优秀20%名额顺延")
+                else:
+                    r["notes"].append("优秀20%名额已满顺延")
         elif tot >= float(g_cfg["pass_min_total"]):
             r["grade"] = "合格"
         else:
@@ -454,30 +480,41 @@ def evaluate_cycle(conn: sqlite3.Connection, cycle_id: int) -> dict[str, Any]:
 
         r["action_suggestion"] = action_map[r["grade"]]
 
+        # Checker Fix #3: >=85 bottom-3 review protection holds GPA at 1.0 (never auto-exports 0.9)
         if r["grade"] == "不合格":
             r["gpa"] = 0.9
+            r["gpa_display"] = "0.9"
         elif idx < top_n and r["grade"] == "优秀":
             r["gpa"] = 1.1
+            r["gpa_display"] = "1.1"
         elif len(ranked) >= top_n + bot_n and idx >= len(ranked) - bot_n:
-            r["gpa"] = 0.9
             if tot >= high_protect:
+                r["gpa"] = 1.0
                 r["gpa_review_protected"] = True
-                r["notes"].append(f"≥{int(high_protect)}分高分复议保护")
+                r["gpa_display"] = "1.0(复议暂缓)"
+                r["notes"].append(f"≥{int(high_protect)}分高分复议保护(暂缓0.9)")
+            else:
+                r["gpa"] = 0.9
+                r["gpa_display"] = "0.9"
         else:
             r["gpa"] = 1.0
+            r["gpa_display"] = "1.0"
 
     for r in unranked:
         r["rank"] = None
         if r["veto_flag"]:
             r["grade"] = "不合格"
             r["gpa"] = 0.9
+            r["gpa_display"] = "0.9"
             r["notes"].append("一票否决")
-        elif r["weighted_total"] is None:
+        elif r["weighted_total"] is None or not r["core_complete"]:
             r["grade"] = "待评"
             r["gpa"] = 1.0
+            r["gpa_display"] = "1.0"
         else:
             r["grade"] = "合格(非完整周期)"
             r["gpa"] = 1.0
+            r["gpa_display"] = "1.0"
             r["notes"].append("在岗<6月无违纪保底")
         r["action_suggestion"] = action_map[r["grade"]]
 

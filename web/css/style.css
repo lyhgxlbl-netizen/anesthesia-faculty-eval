@@ -1,27 +1,32 @@
-/* Restrained Clinical WCAG 2.2 AA Design System — Zero External Dependencies */
+/* UI/UX Pro Max — Clinical Healthcare Analytics Design System (WCAG 2.2 AA · Zero External CDN) */
 :root {
-  --navy: #142640;
-  --navy-soft: #1E3A5F;
-  --bg: #F5F7FA;
+  --navy: #0F2942;
+  --navy-soft: #164E63;
+  --bg: #F2F7FA;
   --card: #FFFFFF;
-  --border: #D9E2EC;
-  --border-soft: #E8EEF5;
-  --text: #152033;
-  --muted: #4A5A70;
-  --primary: #1D4ED8;
-  --primary-hover: #1E40AF;
-  --teal: #0F766E;
-  --success: #155E3B;
+  --border: #CBE4EE;
+  --border-soft: #E2F0F5;
+  --text: #0F172A;
+  --muted: #475569;
+  --primary: #0891B2;
+  --primary-hover: #0E7490;
+  --teal: #059669;
+  --success: #047857;
   --success-bg: #ECFDF5;
   --success-bd: #A7F3D0;
-  --warning: #854D0E;
+  --warning: #92400E;
   --warning-bg: #FFFBEB;
   --warning-bd: #FDE68A;
-  --danger: #991B1B;
+  --danger: #B91C1C;
   --danger-bg: #FEF2F2;
   --danger-bd: #FECACA;
+  --ring: #0891B2;
   --radius: 12px;
-  --shadow: 0 1px 3px rgba(20, 38, 64, 0.06), 0 1px 2px rgba(20, 38, 64, 0.04);
+  --shadow: 0 1px 3px rgba(15, 41, 66, 0.06), 0 4px 12px rgba(8, 145, 178, 0.04);
+}
+*:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
 }
 
 * { box-sizing: border-box; }

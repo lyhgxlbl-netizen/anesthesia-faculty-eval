@@ -66,9 +66,10 @@ class TestScoringEngineV2(unittest.TestCase):
         self.assertAlmostEqual(w["peer_eval"], 0.15)
         self.assertAlmostEqual(w["mgmt_eval"], 0.40)
 
-        # Verify ROUNDUP(16 * 0.20) = 4 excellent cap
-        self.assertEqual(s["excellent_cap"], 4)
-        self.assertLessEqual(s["excellent_count"], 4)
+        # Verify ROUNDUP(14 * 0.20) = 3 excellent cap (14 officially ranked: 王静 pending Table C, 李俊杰 5m<6m)
+        self.assertEqual(s["ranked_count"], 14)
+        self.assertEqual(s["excellent_cap"], 3)
+        self.assertLessEqual(s["excellent_count"], 3)
         self.assertGreaterEqual(s["excellent_count"], 3)
 
         # Verify exact weighted total calculation for 徐时好 (all 4 parts present)
@@ -86,12 +87,16 @@ class TestScoringEngineV2(unittest.TestCase):
         self.assertEqual(xu["gpa"], 1.1)
 
     def test_missing_component_dynamic_weight_normalization(self) -> None:
-        # 王静 starts with Table C pending_cross_review -> mgmt_score is None -> normalized over 0.40+0.05+0.15 = 0.60
+        # 王静 starts with Table C pending_cross_review -> mgmt_score is None -> preview normalized over 0.60,
+        # but Fix #1 blocks her from official ranking (grade='待评', rank=None) until Table C is approved.
         with get_conn(self.db_path) as conn:
             data = evaluate_cycle(conn, self.cycle_id)
         wj = next(r for r in data["leaderboard"] if r["name"] == "王静")
         self.assertIsNone(wj["table_c"]["score"])
         self.assertEqual(wj["table_c"]["review_status"], "pending_cross_review")
+        self.assertFalse(wj["eligible_for_ranking"])
+        self.assertIsNone(wj["rank"])
+        self.assertEqual(wj["grade"], "待评")
         expected = round(
             (
                 0.40 * wj["table_a"]["effective_score"]
@@ -171,7 +176,8 @@ class TestScoringEngineV2(unittest.TestCase):
 
         an = data["analytics"]
         self.assertEqual(len(an["grade_distribution"]), 4)
-        self.assertEqual(sum(g["count"] for g in an["grade_distribution"]), 16)
+        # 15 faculty have official grades (14 ranked + 1 非完整周期), 1 (王静) is 待评 pending Table C review
+        self.assertEqual(sum(g["count"] for g in an["grade_distribution"]), 15)
         self.assertEqual(len(an["dimension_averages"]), 10)
         labels = [d["label"] for d in an["dimension_averages"]]
         self.assertIn("学员评价·带教态度", labels)
@@ -232,6 +238,74 @@ class TestScoringEngineV2(unittest.TestCase):
         )
         self.assertEqual(raw_normal, 90.0)
         self.assertEqual(raw_lect, 75.0)
+
+    def test_checker_fix1_only_self_eval_cannot_rank_or_win_excellent(self) -> None:
+        with get_conn(self.db_path) as conn:
+            fid = int(conn.execute("SELECT id FROM faculty_roster WHERE name = '黄晓敏'").fetchone()["id"])
+            conn.execute("DELETE FROM table_a_resident_evals WHERE faculty_id = ?", (fid,))
+            conn.execute("DELETE FROM table_c_mgmt_evals WHERE faculty_id = ?", (fid,))
+            conn.execute("DELETE FROM table_b_peer_self_evals WHERE faculty_id = ? AND eval_type = 'peer'", (fid,))
+            conn.execute("UPDATE table_b_peer_self_evals SET total_score = 100 WHERE faculty_id = ? AND eval_type = 'self'", (fid,))
+            data = evaluate_cycle(conn, self.cycle_id)
+        row = next(r for r in data["leaderboard"] if r["name"] == "黄晓敏")
+        self.assertFalse(row["eligible_for_ranking"])
+        self.assertIsNone(row["rank"])
+        self.assertEqual(row["grade"], "待评")
+
+    def test_checker_fix2_excellent_cascade_fills_cap_when_rank1_disqualified(self) -> None:
+        with get_conn(self.db_path) as conn:
+            # Make Rank #1 (林立) have total >= 90 but effA = 84 (<85), so Rank #1 is disqualified from 优秀
+            fid = int(conn.execute("SELECT id FROM faculty_roster WHERE name = '林立'").fetchone()["id"])
+            conn.execute(
+                "UPDATE table_a_resident_evals SET attitude_score=21, content_score=21, method_score=21, effect_score=21, total_score=84 WHERE faculty_id = ?",
+                (fid,),
+            )
+            conn.execute("UPDATE table_b_peer_self_evals SET total_score=100 WHERE faculty_id = ?", (fid,))
+            conn.execute(
+                "UPDATE table_c_mgmt_evals SET base_score=100, bonus_score=0, mgmt_total=100, review_status='approved' WHERE faculty_id = ?",
+                (fid,),
+            )
+            data = evaluate_cycle(conn, self.cycle_id)
+        # Excellent cap is 3; even though 林立 is #1 and disqualified, cascade fills all 3 slots!
+        self.assertEqual(data["summary"]["excellent_cap"], 3)
+        self.assertEqual(data["summary"]["excellent_count"], 3)
+        ll = next(r for r in data["leaderboard"] if r["name"] == "林立")
+        self.assertEqual(ll["grade"], "良好")
+
+    def test_checker_fix3_bottom3_high_score_gpa_review_protection(self) -> None:
+        with get_conn(self.db_path) as conn:
+            # Raise everyone's scores >= 86 so bottom-3 ranked still have weighted_total >= 85
+            conn.execute("UPDATE table_a_resident_evals SET attitude_score=22, content_score=22, method_score=22, effect_score=22, total_score=88")
+            conn.execute("UPDATE table_b_peer_self_evals SET total_score=88")
+            conn.execute("UPDATE table_c_mgmt_evals SET base_score=88, bonus_score=0, mgmt_total=88, veto_flag=0")
+            data = evaluate_cycle(conn, self.cycle_id)
+        ranked = [r for r in data["leaderboard"] if r["rank"] is not None]
+        bottom3 = ranked[-3:]
+        for r in bottom3:
+            self.assertGreaterEqual(r["weighted_total"], 85.0)
+            self.assertTrue(r["gpa_review_protected"])
+            self.assertEqual(r["gpa"], 1.0)
+            self.assertEqual(r["gpa_display"], "1.0(复议暂缓)")
+
+    def test_checker_fix4_unapproved_table_c_veto_does_not_trigger_veto(self) -> None:
+        with get_conn(self.db_path) as conn:
+            fid = int(conn.execute("SELECT id FROM faculty_roster WHERE name = '王静'").fetchone()["id"])
+            conn.execute("UPDATE table_c_mgmt_evals SET veto_flag=1, review_status='pending_cross_review' WHERE faculty_id = ?", (fid,))
+            data = evaluate_cycle(conn, self.cycle_id)
+        wj = next(r for r in data["leaderboard"] if r["name"] == "王静")
+        self.assertFalse(wj["veto_flag"])
+        self.assertEqual(wj["grade"], "待评")
+
+    def test_checker_fix8_owasp_csv_sanitization(self) -> None:
+        from app.exporters import _safe_csv_cell
+        self.assertEqual(_safe_csv_cell("=SUM(A1:A2)"), "'=SUM(A1:A2)")
+        self.assertEqual(_safe_csv_cell("+1+1"), "'+1+1")
+        self.assertEqual(_safe_csv_cell("@cmd"), "'@cmd")
+        self.assertEqual(_safe_csv_cell("-0+1"), "'-0+1")
+        self.assertEqual(_safe_csv_cell("\t=1+1"), "'\t=1+1")
+        # Plain negative numbers must NOT be prefixed with quote
+        self.assertEqual(_safe_csv_cell("-12.5"), "-12.5")
+        self.assertEqual(_safe_csv_cell(-3.2), "-3.2")
 
 
 if __name__ == "__main__":

@@ -5,27 +5,34 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>温州市中心医院麻醉专业基地 — 师资年度评价系统（2026三方加权版）</title>
   <style>
+    /* UI/UX Pro Max — Clinical Healthcare Analytics Design System (WCAG 2.2 AA · Zero CDN) */
     :root {
-      --navy: #142640;
-      --bg: #F5F7FA;
+      --navy: #0F2942;
+      --bg: #F2F7FA;
       --card: #FFFFFF;
-      --border: #D9E2EC;
-      --border-soft: #E8EEF5;
-      --text: #152033;
-      --muted: #4A5A70;
-      --primary: #1D4ED8;
-      --teal: #0F766E;
-      --success: #155E3B;
+      --border: #CBE4EE;
+      --border-soft: #E2F0F5;
+      --text: #0F172A;
+      --muted: #475569;
+      --primary: #0891B2;
+      --primary-hover: #0E7490;
+      --teal: #059669;
+      --success: #047857;
       --success-bg: #ECFDF5;
       --success-bd: #A7F3D0;
-      --warning: #854D0E;
+      --warning: #92400E;
       --warning-bg: #FFFBEB;
       --warning-bd: #FDE68A;
-      --danger: #991B1B;
+      --danger: #B91C1C;
       --danger-bg: #FEF2F2;
       --danger-bd: #FECACA;
+      --ring: #0891B2;
     }
     * { box-sizing: border-box; }
+    *:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+    }
     html, body {
       margin: 0; padding: 0; background: var(--bg); color: var(--text);
       font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
@@ -33,22 +40,22 @@
     }
     .wrap { max-width: 1180px; margin: 0 auto; padding: 12px 12px 36px; }
     .header {
-      background: var(--navy); color: #FFFFFF; border-radius: 14px; padding: 14px 16px;
-      margin-bottom: 12px; box-shadow: 0 2px 10px rgba(20, 38, 64, 0.16);
+      background: linear-gradient(135deg, #0F2942 0%, #164E63 100%); color: #FFFFFF; border-radius: 14px; padding: 14px 16px;
+      margin-bottom: 12px; box-shadow: 0 3px 12px rgba(15, 41, 66, 0.18);
     }
     .hdr-top { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px; }
     .hdr-title { margin: 0; font-size: 17px; font-weight: 700; line-height: 1.35; }
-    .hdr-sub { margin: 4px 0 0; font-size: 12px; color: #CBD5E1; }
+    .hdr-sub { margin: 4px 0 0; font-size: 12px; color: #CFE8F3; }
     .role-pick { display: flex; align-items: center; gap: 8px; width: 100%; max-width: 360px; }
-    .role-pick label { font-size: 12px; color: #CBD5E1; white-space: nowrap; }
+    .role-pick label { font-size: 12px; color: #CFE8F3; white-space: nowrap; }
     .role-pick select {
-      flex: 1; min-height: 42px; font-size: 15px; border-radius: 8px; padding: 6px 10px;
-      background: rgba(255,255,255,0.14); color: #FFFFFF; border: 1px solid rgba(255,255,255,0.3);
+      flex: 1; min-height: 44px; font-size: 15px; border-radius: 8px; padding: 6px 10px;
+      background: rgba(255,255,255,0.14); color: #FFFFFF; border: 1px solid rgba(255,255,255,0.3); cursor: pointer;
     }
     .role-pick select option { color: var(--text); background: #FFFFFF; }
     .role-banner {
       margin-top: 10px; padding: 8px 10px; border-radius: 8px; font-size: 12px;
-      background: rgba(255,255,255,0.1); color: #E2E8F0;
+      background: rgba(255,255,255,0.12); color: #ECFEFF;
     }
     .tabs {
       display: flex; gap: 8px; overflow-x: auto; white-space: nowrap;
@@ -56,13 +63,14 @@
     }
     .tab-btn {
       appearance: none; border: 1px solid var(--border); background: var(--card); color: var(--muted);
-      border-radius: 10px; padding: 9px 13px; min-height: 42px; font-size: 13px; font-weight: 600;
-      cursor: pointer; touch-action: manipulation;
+      border-radius: 10px; padding: 9px 13px; min-height: 44px; font-size: 13px; font-weight: 600;
+      cursor: pointer; touch-action: manipulation; transition: background 150ms ease, color 150ms ease, border-color 150ms ease;
     }
+    .tab-btn:hover { border-color: var(--primary); color: var(--primary); }
     .tab-btn[aria-selected="true"] { background: var(--primary); border-color: var(--primary); color: #FFFFFF; }
     .card {
       background: var(--card); border: 1px solid var(--border); border-radius: 12px;
-      padding: 14px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(20,38,64,0.05);
+      padding: 14px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(15,41,66,0.05), 0 4px 10px rgba(8,145,178,0.04);
     }
     .card-hdr {
       display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
@@ -148,7 +156,7 @@
   <div id="toast-box" class="toast-box" aria-live="polite"></div>
 
   <script>
-    const STORAGE_KEY = 'anesthesia_faculty_eval_wechat_2026_v4';
+    const STORAGE_KEY = 'anesthesia_faculty_eval_wechat_2026_v5';
     const DEFAULT_INIT_PW = '88888888';
     const WEIGHTS = { resident: 0.40, self: 0.05, peer: 0.15, mgmt: 0.40 };
     const RESIDENT_GUEST = { id: -1, emp_code: '__RESIDENT__', name: '规培学员（匿名填报）', role_label: '17位学员出科免登录通道', system_role: 'resident', is_resident_guest: true, is_teaching_group: false, is_edu_office: false };
@@ -321,15 +329,17 @@
       });
       const deptMedian = median(validMeans);
 
-      // Peer Z-score diagnostics
+      // Peer Z-score diagnostics & 2-decimal calibration
       const peerByEval = {};
       DB.tableB.filter(x => x.type === 'peer').forEach(x => { (peerByEval[x.evalId] = peerByEval[x.evalId] || []).push(x); });
+      const evalStats = {};
       const peerDiag = Object.entries(peerByEval).map(([eid, arr]) => {
         const n = arr.length;
         const mean = arr.reduce((s,x)=>s+x.total,0)/n;
         const sd = Math.sqrt(arr.reduce((s,x)=>s+(x.total-mean)**2,0)/n);
         const zActive = n >= 3 && sd > 1e-6;
         const lowVar = n >= 2 && sd <= 1e-6;
+        evalStats[+eid] = { n, mean, sd, zActive, lowVar };
         return { name: nameById[+eid] || `ID-${eid}`, n, mean, sd, zActive, lowVar, label: zActive ? '已激活Z-score监测' : (lowVar ? '低区分度提示(全同分)' : '样本<3参考原始分') };
       });
 
@@ -339,67 +349,114 @@
         if (f.is_teaching_group) notes.push('教管交叉复核');
         if (f.active_months < 12) notes.push(`在岗${f.active_months}月`);
 
-        // Table A (40%)
-        const va = DB.tableA.filter(x => x.fid === fid && x.valid);
-        const rawA = va.length ? +(va.reduce((s,x)=>s+x.total,0)/va.length).toFixed(1) : null;
-        const dataInsuff = va.length < 3;
-        const effA = dataInsuff ? (deptMedian ?? rawA) : rawA;
-        if (dataInsuff) warns.push(`数据不足(${va.length}<3份，中位数${effA ?? '-'}替代且不得评优)`);
+        // Table C (40%) — inspect first for zero-eval & veto checks
+        const tc = DB.tableC[fid];
+        let mgmtScore = null, mgmtBase = null, mgmtBon = 0, veto = false, tcStatus = 'missing';
+        if (tc) {
+          tcStatus = tc.status;
+          if (tcStatus === 'approved') {
+            mgmtBase = +(tc.c1 + tc.c2 + tc.c3 + tc.c4 + tc.c5 + tc.c6).toFixed(1);
+            mgmtBon = +Math.min(10, tc.bon || 0).toFixed(1);
+            mgmtScore = +Math.min(100, mgmtBase + mgmtBon).toFixed(1);
+            veto = Boolean(tc.veto);
+            if (veto) warns.push('触发一票否决');
+          } else {
+            warns.push(tcStatus === 'rejected' ? '表C已退回待重评' : '表C待交叉复核');
+            if (tc.veto) warns.push('一票否决待交叉复核生效');
+          }
+        }
 
         // Table B (Self 5% + Peer 15%)
         const selfArr = DB.tableB.filter(x => x.fid === fid && x.type === 'self');
         const selfScore = selfArr.length ? +(selfArr.reduce((s,x)=>s+x.total,0)/selfArr.length).toFixed(1) : null;
         const peerArr = DB.tableB.filter(x => x.fid === fid && x.type === 'peer');
-        const peerScore = peerArr.length ? +(peerArr.reduce((s,x)=>s+x.total,0)/peerArr.length).toFixed(1) : null;
+        const peerScore = peerArr.length ? +(peerArr.reduce((s,x) => {
+          const st = evalStats[x.evalId];
+          if (st && st.zActive) {
+            const z = (x.total - st.mean) / st.sd;
+            return s + clamp(+(85 + 6 * z).toFixed(2), 0, 100);
+          }
+          return s + x.total;
+        }, 0) / peerArr.length).toFixed(1) : null;
         const selfGap = (selfScore !== null && peerScore !== null) ? +(selfScore - peerScore).toFixed(1) : null;
         if (selfGap !== null && Math.abs(selfGap) >= 10) warns.push(`自评与同行差值${selfGap>0?'+':''}${selfGap}`);
 
-        // Table C (40%)
-        const tc = DB.tableC[fid];
-        let mgmtScore = null, mgmtBase = null, mgmtBon = 0, veto = false, tcStatus = 'missing';
-        if (tc) {
-          tcStatus = tc.status;
-          veto = Boolean(tc.veto);
-          if (tcStatus === 'approved') {
-            mgmtBase = +(tc.c1 + tc.c2 + tc.c3 + tc.c4 + tc.c5 + tc.c6).toFixed(1);
-            mgmtBon = +Math.min(10, tc.bon || 0).toFixed(1);
-            mgmtScore = +Math.min(100, mgmtBase + mgmtBon).toFixed(1);
-          } else {
-            warns.push('表C待交叉复核');
-          }
-          if (veto) warns.push('触发一票否决');
-        }
+        // Table A (40%) with Zero-Eval Guard
+        const va = DB.tableA.filter(x => x.fid === fid && x.valid);
+        const hasAnyRawEval = va.length > 0 || selfArr.length > 0 || peerArr.length > 0 || mgmtScore !== null;
+        const rawA = va.length ? +(va.reduce((s,x)=>s+x.total,0)/va.length).toFixed(1) : null;
+        const dataInsuff = va.length < 3;
+        const effA = !hasAnyRawEval ? null : (dataInsuff ? (deptMedian ?? rawA) : rawA);
+        if (hasAnyRawEval && dataInsuff) warns.push(`数据不足(${va.length}<3份，中位数${effA ?? '-'}替代且不得评优)`);
 
         const comps = [[effA, WEIGHTS.resident], [selfScore, WEIGHTS.self], [peerScore, WEIGHTS.peer], [mgmtScore, WEIGHTS.mgmt]];
         const pw = comps.reduce((s, [v, w]) => s + (v !== null ? w : 0), 0);
         const total = pw > 0 ? +(comps.reduce((s, [v, w]) => s + (v !== null ? v * w : 0), 0) / pw).toFixed(1) : null;
 
+        // Fix #1: Both 40% core dimensions (Table A + approved Table C) are mandatory for official ranking
+        const coreComplete = mgmtScore !== null && effA !== null;
+        if (hasAnyRawEval && !coreComplete && !veto) {
+          warns.push('核心维度未齐(待表A/表C齐备后参与排名)');
+        }
+
         return {
           ...f, vaCount: va.length, rawA, effA, dataInsuff, selfScore, peerScore, peerCount: peerArr.length, selfGap,
-          mgmtBase, mgmtBon, mgmtScore, tcStatus, tcNote: tc ? tc.note : '', veto, total,
-          eligible: f.active_months >= 6 && !veto && total !== null, notes, warns,
+          mgmtBase, mgmtBon, mgmtScore, tcStatus, tcNote: tc ? tc.note : '', veto, total, coreComplete,
+          eligible: f.active_months >= 6 && !veto && total !== null && coreComplete,
+          gpa: 1.0, gpaReviewProtected: false, gpaDisplay: '-',
+          notes, warns,
         };
       });
 
-      const ranked = rows.filter(r => r.eligible).sort((a,b) => (b.total - a.total) || ((b.mgmtScore||0)-(a.mgmtScore||0)) || ((b.effA||0)-(a.effA||0)));
+      const ranked = rows.filter(r => r.eligible).sort((a,b) =>
+        (b.total - a.total)
+        || ((b.mgmtScore||0) - (a.mgmtScore||0))
+        || ((b.effA||0) - (a.effA||0))
+        || ((b.trainee_months||0) - (a.trainee_months||0))
+        || (a.id - b.id)
+      );
       const unranked = rows.filter(r => !r.eligible);
-      const scoredN = rows.filter(r => r.total !== null).length;
-      const excCap = scoredN ? Math.max(1, Math.ceil(scoredN * 0.20)) : 0; // ROUNDUP(N * 0.20)
+      // Fix #2: excCap over officially ranked only + cascade (顺延) without r.rank <= excCap
+      const excCap = ranked.length ? Math.max(1, Math.ceil(ranked.length * 0.20)) : 0;
       let excCount = 0;
 
-      const actionMap = { '优秀':'表彰奖励', '良好':'保持', '合格':'跟进提升', '合格(非完整周期)':'保持', '不合格':'重点整改', '待评':'' };
+      const actionMap = { '优秀':'表彰奖励', '良好':'保持', '合格':'跟进提升', '合格(非完整周期)':'保持', '不合格':'重点整改', '待评':'待核心维度齐备' };
       ranked.forEach((r, idx) => {
         r.rank = idx + 1;
-        const canExc = r.total >= 90 && (r.effA || 0) >= 85 && !r.dataInsuff && r.rank <= excCap;
+        const canExc = r.total >= 90 && (r.effA || 0) >= 85 && !r.dataInsuff;
         if (canExc && excCount < excCap) { r.grade = '优秀'; excCount++; }
         else if (r.total >= 80) { r.grade = '良好'; }
         else if (r.total >= 70) { r.grade = '合格'; }
         else { r.grade = '不合格'; }
         r.action = actionMap[r.grade];
+
+        // Fix #3: Bottom-3 >=85 high-score GPA review protection (hold 1.0, never auto-export 0.9)
+        const isBottom3 = ranked.length >= 4 && idx >= ranked.length - 3;
+        if (r.grade === '优秀') {
+          r.gpa = 1.2; r.gpaDisplay = '1.2';
+        } else if (r.grade === '不合格') {
+          r.gpa = 0.8; r.gpaDisplay = '0.8';
+        } else if (isBottom3) {
+          if (r.total >= 85) {
+            r.gpa = 1.0; r.gpaReviewProtected = true; r.gpaDisplay = '1.0(复议暂缓)';
+            r.warns.push('末3位高分复议保护(≥85分暂缓按0.9执行)');
+          } else {
+            r.gpa = 0.9; r.gpaDisplay = '0.9';
+          }
+        } else {
+          r.gpa = 1.0; r.gpaDisplay = '1.0';
+        }
       });
+
       unranked.forEach(r => {
         r.rank = null;
-        r.grade = r.veto ? '不合格' : (r.total === null ? '待评' : '合格(非完整周期)');
+        if (r.veto) {
+          r.grade = '不合格'; r.gpa = 0.8; r.gpaDisplay = '0.8';
+        } else if (r.total === null || !r.coreComplete) {
+          r.grade = '待评'; r.gpa = 1.0; r.gpaDisplay = '-';
+        } else {
+          r.grade = '合格(非完整周期)'; r.gpa = 1.0; r.gpaDisplay = '1.0';
+        }
         r.action = actionMap[r.grade];
       });
       const all = [...ranked, ...unranked];
@@ -736,18 +793,30 @@
               <button onclick="downloadMd()" class="btn btn-sm btn-primary">导出AKB脱敏MD</button>
             </div>
           </div>
+          <div class="filter-bar" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px;">
+            <input id="dash-search" type="search" placeholder="搜索工号或姓名…" aria-label="搜索工号或姓名" style="flex:1 1 180px;max-width:260px;min-height:40px;padding:6px 10px;border:1px solid var(--border);border-radius:8px;font-size:13px;"/>
+            <select id="dash-grade-filter" aria-label="按等级筛选" style="min-height:40px;padding:6px 10px;border:1px solid var(--border);border-radius:8px;font-size:13px;background:#fff;">
+              <option value="all">全部等级 (${ev.all.length})</option>
+              <option value="优秀">优秀 (${ev.all.filter(r=>r.grade==='优秀').length})</option>
+              <option value="良好">良好 (${ev.all.filter(r=>r.grade==='良好').length})</option>
+              <option value="合格">合格 (${ev.all.filter(r=>r.grade.startsWith('合格')).length})</option>
+              <option value="不合格">不合格 (${ev.all.filter(r=>r.grade==='不合格').length})</option>
+              <option value="待评">待评 (${ev.all.filter(r=>r.grade==='待评').length})</option>
+            </select>
+            <span id="dash-filter-count" style="font-size:12px;color:var(--muted);"></span>
+          </div>
           <div class="table-wrap">
             <table>
               <thead>
                 <tr>
                   <th>排名</th><th>工号 姓名 / 职称</th><th class="num">有效份数</th>
                   <th class="num">学员(40%)</th><th class="num">自评(5%)</th><th class="num">同行(15%)</th><th class="num">教管(40%)</th>
-                  <th class="num">加权总分</th><th>等级 / 处理建议</th><th>提示</th>
+                  <th class="num">加权总分</th><th class="num">绩效系数</th><th>等级 / 处理建议</th><th>提示</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody id="dash-tbody">
                 ${ev.all.map(r => `
-                  <tr>
+                  <tr data-search="${esc((r.emp_code + ' ' + r.name + ' ' + r.title).toLowerCase())}" data-grade="${esc(r.grade)}">
                     <td class="num"><strong>${r.rank ?? '-'}</strong></td>
                     <td>
                       <button onclick="jumpPersonal(${r.id})" class="link-btn"><span class="num">${esc(r.emp_code)}</span> ${esc(r.name)}</button>
@@ -757,8 +826,9 @@
                     <td class="num">${f1(r.effA)}</td>
                     <td class="num">${f1(r.selfScore)}</td>
                     <td class="num">${f1(r.peerScore)}</td>
-                    <td class="num">${r.mgmtScore !== null ? r.mgmtScore.toFixed(1) : '<span class="pill pill-warning">待复核</span>'}</td>
+                    <td class="num">${r.mgmtScore !== null ? r.mgmtScore.toFixed(1) : '<span class="pill pill-warning">'+(r.tcStatus==='rejected'?'已退回':'待复核')+'</span>'}</td>
                     <td class="num"><strong>${f1(r.total)}</strong></td>
+                    <td class="num">${r.gpaReviewProtected ? '<span class="pill pill-warning">'+esc(r.gpaDisplay)+'</span>' : esc(r.gpaDisplay)}</td>
                     <td style="white-space:nowrap;">${gradeBadge(r.grade)} <span style="font-size:12px;color:var(--muted);margin-left:4px;">${esc(r.action)}</span></td>
                     <td style="font-size:12px;color:var(--muted);">${esc([...r.notes, ...r.warns].slice(0,2).join(' · ') || '正常')}</td>
                   </tr>
@@ -815,11 +885,30 @@
             </div>
             <div style="padding-top:10px;border-top:1px solid var(--border-soft);font-size:12px;color:var(--muted);line-height:1.75;">
               <strong style="color:var(--navy);">⚙️ 参数设置基准（对齐 Sheet 6）：</strong>
-              学员 40% · 自评 5% · 同行 15% · 教管 40% ｜ 优秀 ≥90（且学员≥85、n≥3、上限20%即${ev.excCap}名）｜ 良好 ≥80 ｜ 合格 ≥70 ｜ 不合格 &lt;70或一票否决
+              学员 40% · 自评 5% · 同行 15% · 教管 40% ｜ 优秀 ≥90（且学员≥85、n≥3、上限20%即${ev.excCap}名，顺延补足）｜ 良好 ≥80 ｜ 合格 ≥70 ｜ 不合格 &lt;70或一票否决 ｜ 末3位≥85分复议暂缓(1.0)
             </div>
           </div>
         </div>
       `;
+      const sInp = document.getElementById('dash-search');
+      const gSel = document.getElementById('dash-grade-filter');
+      const tbody = document.getElementById('dash-tbody');
+      const cntEl = document.getElementById('dash-filter-count');
+      const applyFilter = () => {
+        const q = (sInp?.value || '').trim().toLowerCase();
+        const gf = gSel?.value || 'all';
+        let shown = 0;
+        tbody?.querySelectorAll('tr').forEach(tr => {
+          const okQ = !q || (tr.dataset.search || '').includes(q);
+          const g = tr.dataset.grade || '';
+          const okG = gf === 'all' || (gf === '合格' ? g.startsWith('合格') : g === gf);
+          tr.style.display = (okQ && okG) ? '' : 'none';
+          if (okQ && okG) shown++;
+        });
+        if (cntEl) cntEl.textContent = (q || gf !== 'all') ? `已筛选 ${shown} / ${ev.all.length} 位` : '';
+      };
+      sInp?.addEventListener('input', applyFilter);
+      gSel?.addEventListener('change', applyFilter);
     }
 
     function renderTableAView(root) {
@@ -916,7 +1005,12 @@
         if (hasPii(comm)) return toast('触发隐私脱敏红线：禁止录入手机号/患者住院号', 'err');
         const { a1, a2, a3, a4 } = calcRubric();
         const tgt = DB.roster.find(f => f.id === +fd.get('fid'));
-        DB.tableA.push({ id: ++DB.nextId, fid: +fd.get('fid'), rater_code: code, month: fd.get('month'), a1, a2, a3, a4, total: +(a1+a2+a3+a4).toFixed(1), valid: true, comments: comm });
+        DB.tableA.push({
+          id: ++DB.nextId, fid: +fd.get('fid'), emp_code: tgt?.emp_code || '',
+          rater_code: code, month: fd.get('month'), a1, a2, a3, a4,
+          total: +(a1+a2+a3+a4).toFixed(1), valid: true, comments: comm,
+          updatedAt: new Date().toISOString(), is_user_entry: true,
+        });
         saveDB();
         toast(`已匿名提交对「${fmtFaculty(tgt)}」的当月评价（总分 ${(a1+a2+a3+a4).toFixed(1)}）！`);
         renderAll();
@@ -984,15 +1078,28 @@
         const fd = new FormData(e.target);
         const b1=+fd.get('b1'), b2=+fd.get('b2'), b3=+fd.get('b3'), b4=+fd.get('b4');
         DB.tableB = DB.tableB.filter(x => !(x.fid === currentActor.id && x.type === 'self'));
-        DB.tableB.push({ id: ++DB.nextId, fid: currentActor.id, type: 'self', evalId: currentActor.id, b1, b2, b3, b4, total: +(b1+b2+b3+b4).toFixed(1) });
+        DB.tableB.push({
+          id: ++DB.nextId, fid: currentActor.id, emp_code: currentActor.emp_code,
+          type: 'self', evalId: currentActor.id, eval_emp_code: currentActor.emp_code,
+          b1, b2, b3, b4, total: +(b1+b2+b3+b4).toFixed(1),
+          updatedAt: new Date().toISOString(), is_user_entry: true,
+        });
         saveDB(); toast(`表B自评已保存（${(b1+b2+b3+b4).toFixed(1)}分，权重5%）`); renderAll();
       };
       const fp = document.getElementById('f-pb');
       if (fp) fp.onsubmit = (e) => {
         e.preventDefault();
         const fd = new FormData(e.target);
+        const fid = +fd.get('fid');
+        const tgt = DB.roster.find(f => f.id === fid);
         const b1=+fd.get('b1'), b2=+fd.get('b2'), b3=+fd.get('b3'), b4=+fd.get('b4');
-        DB.tableB.push({ id: ++DB.nextId, fid: +fd.get('fid'), type: 'peer', evalId: currentActor.id, b1, b2, b3, b4, total: +(b1+b2+b3+b4).toFixed(1) });
+        DB.tableB = DB.tableB.filter(x => !(x.fid === fid && x.type === 'peer' && x.evalId === currentActor.id));
+        DB.tableB.push({
+          id: ++DB.nextId, fid, emp_code: tgt?.emp_code || '',
+          type: 'peer', evalId: currentActor.id, eval_emp_code: currentActor.emp_code,
+          b1, b2, b3, b4, total: +(b1+b2+b3+b4).toFixed(1),
+          updatedAt: new Date().toISOString(), is_user_entry: true,
+        });
         saveDB(); toast(`表B同行互评已保存（${(b1+b2+b3+b4).toFixed(1)}分，权重15%）`); renderAll();
       };
     }
@@ -1054,7 +1161,14 @@
         if (tot < 70 && !note.trim()) return toast('表C低于70分须填写明确扣分依据', 'err');
         const tgt = DB.roster.find(f => f.id === fid);
         const status = (tgt.is_teaching_group && currentActor.system_role !== 'director') ? 'pending_cross_review' : 'approved';
-        DB.tableC[fid] = { c1, c2, c3, c4, c5, c6, bon, veto: fd.get('veto') === 'on', note, status };
+        DB.tableC[fid] = {
+          c1, c2, c3, c4, c5, c6, bon, veto: fd.get('veto') === 'on', note, status,
+          emp_code: tgt.emp_code,
+          updatedAt: new Date().toISOString(),
+          reviewedByRole: status === 'approved' ? currentActor.system_role : null,
+          reviewedByCode: status === 'approved' ? currentActor.emp_code : null,
+          is_user_entry: true,
+        };
         saveDB();
         toast(`表C已保存（${tot.toFixed(1)}分，状态：${status === 'approved' ? '已生效' : '待交叉复核'}）`);
         renderAll();
@@ -1066,6 +1180,11 @@
       if (!currentActor.is_edu_office && currentActor.id === tgt.id) return toast('🔒 利益回避硬拦截：严禁审批本人表C评分！', 'warn');
       if (tgt.is_teaching_group && currentActor.system_role !== 'director') return toast(`🔒 利益回避硬拦截：「${fmtFaculty(tgt)}」为教管小组成员，须基地主任或科教科复核员审批！`, 'warn');
       DB.tableC[fid].status = dec;
+      DB.tableC[fid].emp_code = tgt.emp_code;
+      DB.tableC[fid].updatedAt = new Date().toISOString();
+      DB.tableC[fid].reviewedByRole = currentActor.system_role;
+      DB.tableC[fid].reviewedByCode = currentActor.emp_code;
+      DB.tableC[fid].is_user_entry = true;
       saveDB();
       toast(`已由 ${fmtFaculty(currentActor)} 交叉复核「${dec === 'approved' ? '通过' : '退回'}」`);
       renderAll();
@@ -1176,10 +1295,11 @@
     function renderSyncView(root) {
       root.innerHTML = `
         <div class="card">
-          <div class="card-hdr"><div><h2 class="card-title">💾 数据同步与归档导出（仅全权限教管可见）</h2><p class="card-sub">本机填报自动保存；可导出 JSON 同步包给教学秘书汇总，或直接导出年度汇总 CSV 与 AKB 脱敏 Markdown。</p></div></div>
+          <div class="card-hdr"><div><h2 class="card-title">💾 数据同步与归档导出（仅全权限教管可见）</h2><p class="card-sub">本机填报自动保存；支持多部手机 JSON 增量合并（严格按工号映射、时间戳防旧覆盖、防越权提权），或导出年度汇总 CSV 与 AKB 脱敏 Markdown。</p></div></div>
           <div class="btn-row" style="margin-bottom:12px;">
             <button onclick="downloadJson()" class="btn btn-primary">📦 导出 JSON 同步包</button>
-            <label class="btn">📥 导入 JSON<input type="file" accept=".json" onchange="importJson(event)" class="hidden"/></label>
+            <label class="btn btn-success">🔀 合并导入多部手机填报包(JSON)<input type="file" accept=".json" multiple onchange="mergeJsonFiles(event)" class="hidden"/></label>
+            <label class="btn">📥 整库覆盖导入 JSON<input type="file" accept=".json" onchange="importJson(event)" class="hidden"/></label>
             <button onclick="downloadCsv(false)" class="btn">📊 导出年度汇总 CSV</button>
             <button onclick="downloadCsv(true)" class="btn">🛡️ 导出公示脱敏 CSV</button>
             <button onclick="downloadMd()" class="btn">📝 导出 AKB 脱敏 MD</button>
@@ -1198,11 +1318,160 @@
       a.href = URL.createObjectURL(blob); a.download = filename; a.click();
       URL.revokeObjectURL(a.href); toast(`已生成：${filename}`);
     }
-    function downloadJson() { saveFile(`麻醉师资三方评价同步包_${new Date().toISOString().slice(0,10)}.json`, JSON.stringify(DB,null,2), 'application/json'); }
+    function buildExportPayload() {
+      const idToCode = Object.fromEntries(DB.roster.map(f => [f.id, f.emp_code]));
+      const tableA = DB.tableA.map(x => ({ ...x, emp_code: x.emp_code || idToCode[x.fid] || '' }));
+      const tableB = DB.tableB.map(x => ({ ...x, emp_code: x.emp_code || idToCode[x.fid] || '', eval_emp_code: x.eval_emp_code || idToCode[x.evalId] || '' }));
+      const tableC = {};
+      Object.entries(DB.tableC).forEach(([fid, tc]) => {
+        tableC[fid] = { ...tc, emp_code: tc.emp_code || idToCode[+fid] || '' };
+      });
+      return { ...DB, tableA, tableB, tableC, exportedAt: new Date().toISOString() };
+    }
+    function downloadJson() { saveFile(`麻醉师资三方评价同步包_${new Date().toISOString().slice(0,10)}.json`, JSON.stringify(buildExportPayload(), null, 2), 'application/json'); }
+
+    function parseTs(ts) {
+      if (!ts) return 0;
+      const t = Date.parse(ts);
+      return Number.isFinite(t) ? t : 0;
+    }
+
+    function mergeJsonData(snap, d) {
+      if (!d || typeof d !== 'object') throw new Error('无效JSON对象');
+      const stats = { addedRoster: 0, addedA: 0, addedB: 0, updatedB: 0, addedC: 0, updatedC: 0, skippedUnmapped: 0, blockedEscalation: 0 };
+      const localCodeToId = Object.fromEntries(snap.roster.map(r => [r.emp_code, r.id]));
+      const incIdToCode = {};
+
+      // Fix #7: Roster merge — force newly imported members to teacher / non-teaching-group (block privilege escalation)
+      if (Array.isArray(d.roster)) {
+        d.roster.forEach(r => {
+          if (!r || !r.emp_code) return;
+          incIdToCode[r.id] = r.emp_code;
+          if (!localCodeToId[r.emp_code]) {
+            const newId = ++snap.nextId;
+            if (r.system_role && r.system_role !== 'teacher') stats.blockedEscalation++;
+            if (r.is_teaching_group) stats.blockedEscalation++;
+            snap.roster.push({
+              id: newId,
+              emp_code: String(r.emp_code).trim(),
+              name: String(r.name || '').trim(),
+              title: String(r.title || '主治医师'),
+              teach_years: Number(r.teach_years) || 3,
+              role_label: '新增带教',
+              system_role: 'teacher',
+              is_teaching_group: false,
+              active_months: clamp(Number(r.active_months) || 12, 1, 12),
+              trainee_months: Number(r.trainee_months) || 4,
+              status: r.status === 'inactive' ? 'inactive' : 'active',
+            });
+            localCodeToId[r.emp_code] = newId;
+            if (snap.passwords) snap.passwords[r.emp_code] = DEFAULT_INIT_PW;
+            stats.addedRoster++;
+          }
+        });
+      }
+
+      // Fix #6: Strict emp_code mapping — ZERO raw numeric ID fallback
+      const mapFid = (rawId, directCode) => {
+        const code = (directCode && String(directCode).trim()) || incIdToCode[rawId];
+        return code && localCodeToId[code] ? localCodeToId[code] : null;
+      };
+
+      // Merge Table A (deduplicate by fid + rater_code + month + total)
+      if (Array.isArray(d.tableA)) {
+        const existingA = new Set(snap.tableA.map(x => `${x.fid}|${x.rater_code}|${x.month}|${x.total}`));
+        d.tableA.forEach(x => {
+          const fid = mapFid(x.fid, x.emp_code);
+          if (!fid) { stats.skippedUnmapped++; return; }
+          const key = `${fid}|${x.rater_code}|${x.month}|${x.total}`;
+          if (!existingA.has(key)) {
+            existingA.add(key);
+            snap.tableA.push({ ...x, id: ++snap.nextId, fid, emp_code: snap.roster.find(r => r.id === fid)?.emp_code || '' });
+            stats.addedA++;
+          }
+        });
+      }
+
+      // Fix #5: Merge Table B with updatedAt timestamp guard (newer beats older; never let older overwrite newer)
+      if (Array.isArray(d.tableB)) {
+        const bIdx = new Map();
+        snap.tableB.forEach((x, i) => bIdx.set(`${x.type}|${x.fid}|${x.evalId}`, i));
+        d.tableB.forEach(x => {
+          const fid = mapFid(x.fid, x.emp_code);
+          const evalId = mapFid(x.evalId, x.eval_emp_code);
+          if (!fid || !evalId) { stats.skippedUnmapped++; return; }
+          const key = `${x.type}|${fid}|${evalId}`;
+          const mapped = {
+            ...x, id: ++snap.nextId, fid, evalId,
+            emp_code: snap.roster.find(r => r.id === fid)?.emp_code || '',
+            eval_emp_code: snap.roster.find(r => r.id === evalId)?.emp_code || '',
+          };
+          if (!bIdx.has(key)) {
+            bIdx.set(key, snap.tableB.length);
+            snap.tableB.push(mapped);
+            stats.addedB++;
+          } else {
+            const idx = bIdx.get(key);
+            const cur = snap.tableB[idx];
+            if (parseTs(mapped.updatedAt) > parseTs(cur.updatedAt)) {
+              snap.tableB[idx] = { ...mapped, id: cur.id };
+              stats.updatedB++;
+            }
+          }
+        });
+      }
+
+      // Fix #5: Merge Table C — allow authorized pending->approved/rejected or newer timestamp update; block unauthorized self-approval or downgrade
+      if (d.tableC && typeof d.tableC === 'object') {
+        Object.entries(d.tableC).forEach(([rawFid, inc]) => {
+          if (!inc || typeof inc !== 'object') return;
+          const fid = mapFid(+rawFid, inc.emp_code);
+          if (!fid) { stats.skippedUnmapped++; return; }
+          const tgt = snap.roster.find(r => r.id === fid);
+          const cur = snap.tableC[fid];
+          const isDirectorReviewed = inc.reviewedByRole === 'director' && inc.reviewedByCode !== tgt?.emp_code;
+          const incClean = { ...inc, emp_code: tgt?.emp_code || '' };
+          if (tgt?.is_teaching_group && incClean.status === 'approved' && !isDirectorReviewed) {
+            incClean.status = 'pending_cross_review';
+          }
+          if (!cur) {
+            snap.tableC[fid] = incClean;
+            stats.addedC++;
+          } else {
+            const curTs = parseTs(cur.updatedAt);
+            const incTs = parseTs(incClean.updatedAt);
+            const isPromotionFromPending = cur.status === 'pending_cross_review' && (incClean.status === 'approved' || incClean.status === 'rejected');
+            const authorized = !tgt?.is_teaching_group || isDirectorReviewed || incClean.status === 'pending_cross_review';
+            const blocksDowngrade = tgt?.is_teaching_group && cur.status === 'approved' && incClean.status !== 'approved' && !isDirectorReviewed;
+            if (!blocksDowngrade && authorized && ((isPromotionFromPending && incTs >= curTs) || (incTs > curTs))) {
+              snap.tableC[fid] = incClean;
+              stats.updatedC++;
+            }
+          }
+        });
+      }
+      return stats;
+    }
+
+    function mergeJsonFiles(evt) {
+      const files = Array.from(evt.target.files || []);
+      if (!files.length) return;
+      Promise.all(files.map(f => f.text().then(txt => JSON.parse(txt)))).then(payloads => {
+        const tot = { addedRoster: 0, addedA: 0, addedB: 0, updatedB: 0, addedC: 0, updatedC: 0, skippedUnmapped: 0 };
+        payloads.forEach(p => {
+          const s = mergeJsonData(DB, p);
+          Object.keys(tot).forEach(k => tot[k] += (s[k] || 0));
+        });
+        saveDB();
+        toast(`合并完成：表A+${tot.addedA} 表B+${tot.addedB}(更${tot.updatedB}) 表C+${tot.addedC}(更${tot.updatedC})${tot.skippedUnmapped ? ` 跳过未映射${tot.skippedUnmapped}` : ''}`);
+        renderAll();
+      }).catch(err => toast('合并失败：' + err.message, 'err'));
+    }
+
     function importJson(evt) {
       const f = evt.target.files[0]; if (!f) return;
       const rd = new FileReader();
-      rd.onload = () => { try { const d = JSON.parse(rd.result); if (!Array.isArray(d.roster)) throw new Error('无效格式'); DB = d; if (!DB.passwords) { DB.passwords = {}; DB.roster.forEach(r => DB.passwords[r.emp_code] = DEFAULT_INIT_PW); } saveDB(); toast('导入成功'); renderAll(); } catch(err) { toast('导入失败：'+err.message,'err'); } };
+      rd.onload = () => { try { const d = JSON.parse(rd.result); if (!Array.isArray(d.roster)) throw new Error('无效格式'); DB = d; if (!DB.passwords) { DB.passwords = {}; DB.roster.forEach(r => DB.passwords[r.emp_code] = DEFAULT_INIT_PW); } saveDB(); toast('整库导入成功'); renderAll(); } catch(err) { toast('导入失败：'+err.message,'err'); } };
       rd.readAsText(f);
     }
     function clearDemoData() {
@@ -1210,13 +1479,63 @@
       DB.tableA = []; DB.tableB = []; DB.tableC = {}; saveDB(); toast('演示流水已清空'); renderAll();
     }
     function resetDemoData() { DB = defaultDB(); saveDB(); toast('已恢复演示数据'); renderAll(); }
-    function downloadCsv(redacted) {
+
+    // Fix #8: OWASP CSV Formula Injection Defense (preserves plain negative numbers like -12.5)
+    function formatCsvCell(val) {
+      let s = val === null || val === undefined ? '' : String(val);
+      const isPlainNeg = /^\s*-\d+(\.\d+)?\s*$/.test(s);
+      if (/^\s*[=+\t\r\n@]/.test(s) || (/^\s*-/.test(s) && !isPlainNeg)) {
+        s = "'" + s;
+      }
+      if (/[",\r\n]/.test(s)) {
+        s = '"' + s.replace(/"/g, '""') + '"';
+      }
+      return s;
+    }
+
+    function shuffleInPlace(arr) {
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+      return arr;
+    }
+
+    // Fix #8: Redacted CSV grouped by public grade bucket + Fisher-Yates shuffle (anti-de-anonymization); Full CSV uses gpaDisplay
+    function buildCsvContent(redacted) {
       const ev = evaluateAll();
-      const lines = redacted
-        ? [['公示序号','工号 姓名','职称','评价等级','处理建议'], ...ev.all.map((r,i)=>[i+1,fmtFaculty(r),r.title,['优秀','良好'].includes(r.grade)?r.grade:'已反馈本人(非公示)',r.grade==='优秀'?'表彰奖励':'-'])]
-        : [['排名','工号','姓名','职称','有效份数','学员评价(40%)','教师自评(5%)','同行互评(15%)','教管评价(40%)','年度加权总分','一票否决','评价等级','处理建议'],
-           ...ev.all.map(r=>[r.rank??'-',r.emp_code,r.name,r.title,r.vaCount,r.effA??'',r.selfScore??'',r.peerScore??'',r.mgmtScore??'',r.total??'',r.veto?'是':'否',r.grade,r.action])];
-      saveFile(redacted?'麻醉基地师资评价_公示脱敏版.csv':'麻醉基地师资年度评价汇总.csv', '\ufeff'+lines.map(x=>x.join(',')).join('\r\n'), 'text/csv;charset=utf-8');
+      let lines;
+      if (redacted) {
+        const buckets = { '优秀': [], '良好': [], '已反馈本人(非公示)': [] };
+        ev.all.forEach(r => {
+          const pubGrade = ['优秀', '良好'].includes(r.grade) ? r.grade : '已反馈本人(非公示)';
+          buckets[pubGrade].push({
+            label: fmtFaculty(r),
+            title: r.title,
+            pubGrade,
+            action: r.grade === '优秀' ? '表彰奖励' : '-',
+          });
+        });
+        const ordered = [
+          ...shuffleInPlace(buckets['优秀']),
+          ...shuffleInPlace(buckets['良好']),
+          ...shuffleInPlace(buckets['已反馈本人(非公示)']),
+        ];
+        lines = [
+          ['公示序号', '工号 姓名', '职称', '评价等级', '处理建议'],
+          ...ordered.map((x, i) => [i + 1, x.label, x.title, x.pubGrade, x.action]),
+        ];
+      } else {
+        lines = [
+          ['排名', '工号', '姓名', '职称', '有效份数', '学员评价(40%)', '教师自评(5%)', '同行互评(15%)', '教管评价(40%)', '年度加权总分', '绩效系数', '一票否决', '评价等级', '处理建议'],
+          ...ev.all.map(r => [r.rank ?? '-', r.emp_code, r.name, r.title, r.vaCount, r.effA ?? '', r.selfScore ?? '', r.peerScore ?? '', r.mgmtScore ?? '', r.total ?? '', r.gpaDisplay, r.veto ? '是' : '否', r.grade, r.action]),
+        ];
+      }
+      return '\ufeff' + lines.map(row => row.map(formatCsvCell).join(',')).join('\r\n');
+    }
+
+    function downloadCsv(redacted) {
+      saveFile(redacted ? '麻醉基地师资评价_公示脱敏版.csv' : '麻醉基地师资年度评价汇总.csv', buildCsvContent(redacted), 'text/csv;charset=utf-8');
     }
     function downloadMd() {
       const ev = evaluateAll();
@@ -1226,11 +1545,14 @@
         `updated: "${today}"`,'next_review: "2027-03-01"','tags:','  - 规培/师资管理','  - 质量分析/PDCA','---','',
         '# 2026年度麻醉专业基地师资三方加权评价结果分析（脱敏归档版）','',
         '- 权重结构：规培学员评价 40% + 教师自评 5% + 同行互评 15% + 教管评价 40%',
-        `- 在岗参评师资：${ev.all.length} 位（优秀 ${ev.excCount}/${ev.excCap}，加权总均分 ${ev.avgTotal}）`,
+        `- 在岗参评师资：${ev.all.length} 位（正式排名 ${ev.ranked.length} 位，优秀 ${ev.excCount}/${ev.excCap}，加权总均分 ${ev.avgTotal}）`,
         `- 有效学员评价总份数：${ev.validResTotal} 份（科室中位数 ${ev.deptMedian ?? '-'} 分）`,
       ].join('\n');
       saveFile('2026_麻醉基地师资评价结果分析_脱敏归档.md', md, 'text/markdown;charset=utf-8');
     }
+
+    // Expose pure helpers for automated Checker regression tests
+    window.__AEVAL__ = { evaluateAll, mergeJsonData, buildCsvContent, formatCsvCell, getDB: () => DB, setDB: (v) => { DB = v; }, defaultDB };
 
     if (new URLSearchParams(window.location.search).get('mode') === 'resident') {
       enterResidentMode();

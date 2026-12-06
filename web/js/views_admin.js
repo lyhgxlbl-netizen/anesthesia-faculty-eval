@@ -56,6 +56,18 @@ window.ViewsAdmin = (() => {
           </div>
         </div>
 
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px;">
+          <input id="dash-search" type="text" placeholder="🔍 按工号或姓名快速筛选..." aria-label="按工号或姓名筛选" style="flex:1;min-width:180px;max-width:280px;min-height:38px;padding:6px 10px;border:1px solid var(--border);border-radius:8px;font-size:13px;" />
+          <select id="dash-grade-filter" aria-label="按评价等级筛选" style="min-height:38px;padding:6px 10px;border:1px solid var(--border);border-radius:8px;font-size:13px;background:#fff;cursor:pointer;">
+            <option value="">全部等级 (${rows.length})</option>
+            <option value="优秀">优秀</option>
+            <option value="良好">良好</option>
+            <option value="合格">合格</option>
+            <option value="不合格">不合格</option>
+            <option value="待评">待评</option>
+          </select>
+        </div>
+
         <div class="table-wrap">
           <table>
             <thead>
@@ -73,13 +85,13 @@ window.ViewsAdmin = (() => {
                 <th>操作与提示</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody id="dash-tbody">
               ${rows.map(r => {
                 const f1 = v => v === null || v === undefined ? '-' : Number(v).toFixed(1);
                 const printUrl = `/api/reports/personal/${r.faculty_id}/print?cycle_id=${state.cycleId}&token=${tokenQ}`;
                 const allNotes = [...r.notes, ...r.warnings].slice(0, 2).join(' · ') || '正常';
                 return `
-                  <tr>
+                  <tr data-search="${esc((r.emp_code + ' ' + r.name + ' ' + r.title).toLowerCase())}" data-grade="${esc(r.grade)}">
                     <td class="num"><strong>${r.rank ?? '-'}</strong></td>
                     <td>
                       <div><span class="num" style="color:var(--primary);font-weight:700;">${esc(r.emp_code)}</span> <strong>${esc(r.name)}</strong></div>
@@ -196,6 +208,20 @@ window.ViewsAdmin = (() => {
         </div>
       </div>
     `;
+
+    const sInp = document.getElementById('dash-search');
+    const gSel = document.getElementById('dash-grade-filter');
+    const applyDashFilter = () => {
+      const q = (sInp ? sInp.value : '').trim().toLowerCase();
+      const g = gSel ? gSel.value : '';
+      document.querySelectorAll('#dash-tbody tr').forEach(tr => {
+        const hitQ = !q || (tr.dataset.search || '').includes(q);
+        const hitG = !g || (tr.dataset.grade || '').startsWith(g);
+        tr.style.display = (hitQ && hitG) ? '' : 'none';
+      });
+    };
+    if (sInp) sInp.addEventListener('input', applyDashFilter);
+    if (gSel) gSel.addEventListener('change', applyDashFilter);
 
     const fBtn = document.getElementById('btn-toggle-freeze');
     if (fBtn) {
