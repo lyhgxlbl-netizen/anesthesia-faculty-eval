@@ -110,9 +110,10 @@
     .btn-sm { min-height: 34px; padding: 5px 10px; font-size: 12px; }
     .btn-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
     .table-wrap { width: 100%; overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; -webkit-overflow-scrolling: touch; }
-    table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 740px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 820px; }
     th, td { padding: 9px 8px; border-bottom: 1px solid var(--border-soft); text-align: left; vertical-align: middle; }
     th { background: #F8FAFC; color: var(--muted); font-size: 12px; white-space: nowrap; }
+    .col-faculty { min-width: 152px; white-space: nowrap; }
     .num { text-align: right; font-variant-numeric: tabular-nums; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
     .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
     .pill-success { background: var(--success-bg); color: var(--success); border: 1px solid var(--success-bd); }
@@ -122,7 +123,7 @@
     .pill-muted   { background: #F1F5F9; color: var(--muted); border: 1px solid var(--border); }
     .item-box { padding: 10px 12px; border-radius: 10px; background: #F8FAFC; border: 1px solid var(--border-soft); margin-bottom: 8px; font-size: 13px; }
     .row-between { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
-    .link-btn { background: none; border: none; padding: 0; color: var(--primary); font-weight: 700; text-decoration: underline; cursor: pointer; font-size: 13px; }
+    .link-btn { background: none; border: none; padding: 0; color: var(--primary); font-weight: 700; text-decoration: underline; cursor: pointer; font-size: 13px; white-space: nowrap; text-align: left; }
     .bar-track { height: 8px; background: #E2E8F0; border-radius: 999px; overflow: hidden; }
     .bar-fill { height: 100%; border-radius: 999px; }
     .toast-box {
@@ -809,7 +810,7 @@
             <table>
               <thead>
                 <tr>
-                  <th>排名</th><th>工号 姓名 / 职称</th><th class="num">有效份数</th>
+                  <th>排名</th><th class="col-faculty">工号 姓名 / 职称</th><th class="num">有效份数</th>
                   <th class="num">学员(40%)</th><th class="num">自评(5%)</th><th class="num">同行(15%)</th><th class="num">教管(40%)</th>
                   <th class="num">加权总分</th><th class="num">绩效系数</th><th>等级 / 处理建议</th><th>提示</th>
                 </tr>
@@ -818,7 +819,7 @@
                 ${ev.all.map(r => `
                   <tr data-search="${esc((r.emp_code + ' ' + r.name + ' ' + r.title).toLowerCase())}" data-grade="${esc(r.grade)}">
                     <td class="num"><strong>${r.rank ?? '-'}</strong></td>
-                    <td>
+                    <td class="col-faculty">
                       <button onclick="jumpPersonal(${r.id})" class="link-btn"><span class="num">${esc(r.emp_code)}</span> ${esc(r.name)}</button>
                       <div style="font-size:12px;color:var(--muted);">${esc(r.title)} · ${r.active_months}月</div>
                     </td>

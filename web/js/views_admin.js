@@ -73,7 +73,7 @@ window.ViewsAdmin = (() => {
             <thead>
               <tr>
                 <th>排名</th>
-                <th>工号 姓名 / 职称</th>
+                <th class="col-faculty">工号 姓名 / 职称</th>
                 <th class="num">在岗</th>
                 <th class="num">有效份数</th>
                 <th class="num">学员评价(40%)</th>
@@ -93,8 +93,8 @@ window.ViewsAdmin = (() => {
                 return `
                   <tr data-search="${esc((r.emp_code + ' ' + r.name + ' ' + r.title).toLowerCase())}" data-grade="${esc(r.grade)}">
                     <td class="num"><strong>${r.rank ?? '-'}</strong></td>
-                    <td>
-                      <div><span class="num" style="color:var(--primary);font-weight:700;">${esc(r.emp_code)}</span> <strong>${esc(r.name)}</strong></div>
+                    <td class="col-faculty">
+                      <div style="white-space:nowrap;"><span class="num" style="color:var(--primary);font-weight:700;">${esc(r.emp_code)}</span> <strong>${esc(r.name)}</strong></div>
                       <div style="font-size:12px;color:var(--muted);">${esc(r.title)} · ${esc(r.role_label)}</div>
                     </td>
                     <td class="num">${r.active_months}月</td>

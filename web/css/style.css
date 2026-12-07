@@ -310,7 +310,7 @@ table {
   width: 100%;
   border-collapse: collapse;
   font-size: 13px;
-  min-width: 680px;
+  min-width: 820px;
 }
 th, td {
   padding: 10px 10px;
@@ -325,6 +325,7 @@ th {
   font-weight: 700;
   white-space: nowrap;
 }
+.col-faculty { min-width: 156px; white-space: nowrap; }
 tbody tr:hover { background: #F8FAFC; }
 .num { text-align: right; font-variant-numeric: tabular-nums; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 
