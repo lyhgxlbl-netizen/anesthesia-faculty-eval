@@ -25,6 +25,7 @@
 3. 进入函数 **「函数配置 → 环境变量」**，添加以下环境变量：
    - `TCB_ENV_ID` = 你的环境 ID（如 `cloud1-xxxxxxxx`）
    - `CLOUDBASE_APIKEY` = 在控制台「环境 → 安全配置 → API Key」新建的凭证（CloudBase 官方要求 Node HTTP 云函数必须显式配置该凭证方可访问同环境数据库）
+   - 若不用 API Key、而用腾讯云密钥：设置 `AEVAL_SECRET_ID` 与 `AEVAL_SECRET_KEY`。不要用 `TCB_SECRET_ID` / `TCB_SECRET_KEY`，这两个是平台保留名，控制台无法保存；下次按仓库部署会读不到密钥并 500。代码只从环境变量读取，不要把密钥写进仓库。已配置 `CLOUDBASE_APIKEY` 或平台注入的 `TENCENTCLOUD_SECRETID` 时，`AEVAL_SECRET_*` 不会覆盖它们。
    - `AEVAL_COLLECTION` = `aeval_kv`
    - （可选）`AEVAL_TOKEN_SECRET` = 任意 32 位以上随机字符串（不填也会自动在库内持久化生成）
 
