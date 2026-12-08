@@ -732,21 +732,20 @@
       }
     }
     async function cloudCall(action, payload = {}, method = 'POST', customBaseUrl = null) {
-      // 读接口同样 POST：CloudBase HTTP 网关会把 GET 折成 path=/ 并丢掉 query，动作只放在 JSON body 里才稳定。
-      if (action === 'health' || action === 'public_roster' || action === 'sync_state') method = 'POST';
+      // CloudBase HTTP 网关不把 OPTIONS / Access-Control-Request-* 交给函数，预检非 2xx 时浏览器直接失败。
+      // 用简单请求避开预检：POST + application/x-www-form-urlencoded，不带 X-Eval-Token。
+      // 网关会丢掉 query，非表单正文也到不了函数；动作、payload、token 都放在表单 body。
+      method = 'POST';
       const base = sanitizeCloudUrl(customBaseUrl || getCloudUrl());
       if (!base) throw new Error('尚未配置有效的 CloudBase HTTPS 接口地址');
-      const sep = base.includes('?') ? '&' : '?';
-      const targetUrl = `${base}${sep}action=${encodeURIComponent(action)}`;
-      const headers = {};
       const tok = getCloudToken();
-      if (tok) headers['X-Eval-Token'] = tok;
-      const init = { method, headers };
-      if (method !== 'GET') {
-        headers['Content-Type'] = 'application/json';
-        init.body = JSON.stringify({ action, payload });
-      }
-      const resp = await fetch(targetUrl, init);
+      let body = `action=${encodeURIComponent(action)}&payload=${encodeURIComponent(JSON.stringify(payload || {}))}`;
+      if (tok) body += `&token=${encodeURIComponent(tok)}`;
+      const resp = await fetch(base, {
+        method,
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body,
+      });
       let data = {};
       try { data = await resp.json(); } catch (_) {}
       if (!resp.ok || data.ok === false) {
