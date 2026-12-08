@@ -11,14 +11,51 @@ function jsonBody(res) {
   return res.body ? JSON.parse(res.body) : {};
 }
 
+function assertCorsPreflight(res, label) {
+  assert.strictEqual(
+    res.statusCode,
+    204,
+    `${label}: expected 204, got ${res.statusCode} ${res.body || ''}`,
+  );
+  assert.strictEqual(res.body || '', '', label);
+  assert.strictEqual(res.headers['Access-Control-Allow-Origin'], '*', label);
+  assert.match(res.headers['Access-Control-Allow-Methods'] || '', /OPTIONS/);
+  assert.match(res.headers['Access-Control-Allow-Headers'] || '', /Content-Type/);
+  assert.match(res.headers['Access-Control-Allow-Headers'] || '', /X-Eval-Token/);
+  assert.ok(!String(res.body || '').includes('未识别接口动作'), label);
+}
+
 async function runTests() {
   const store = createLocalStore(null);
   const handle = createHandler(store);
 
   // 1. CORS OPTIONS preflight & health
   const opt = await handle({ method: 'OPTIONS', path: '/' });
-  assert.strictEqual(opt.statusCode, 204);
-  assert.strictEqual(opt.headers['Access-Control-Allow-Origin'], '*');
+  assertCorsPreflight(opt, 'handler OPTIONS');
+
+  // 网关把预检收成 POST 时，只要带 Access-Control-Request-Method 就不得进入动作路由。
+  const optAsPost = await handle({
+    method: 'POST',
+    path: '/',
+    headers: {
+      Origin: 'https://lyhgxlbl-netizen.github.io',
+      'Access-Control-Request-Method': 'POST',
+      'Access-Control-Request-Headers': 'content-type',
+    },
+    bodyText: JSON.stringify({ action: 'health', payload: {} }),
+  });
+  assertCorsPreflight(optAsPost, 'handler POST with preflight header');
+
+  const stuffedEvent = await handle({
+    method: 'POST',
+    path: '/',
+    headers: {},
+    bodyObj: {
+      path: '/',
+      headers: { 'Access-Control-Request-Method': 'POST' },
+    },
+  });
+  assertCorsPreflight(stuffedEvent, 'handler stuffed event');
 
   const health = await handle({ method: 'GET', path: '/health' });
   assert.strictEqual(health.statusCode, 200);
@@ -289,6 +326,19 @@ async function runTests() {
     const body = await resp.json();
     assert.strictEqual(body.ok, true);
     assert.strictEqual(body.tableACount, 3);
+
+    const optHttp = await fetch(`http://127.0.0.1:${addr.port}/`, {
+      method: 'OPTIONS',
+      headers: {
+        Origin: 'https://lyhgxlbl-netizen.github.io',
+        'Access-Control-Request-Method': 'POST',
+        'Access-Control-Request-Headers': 'content-type',
+      },
+    });
+    assert.strictEqual(optHttp.status, 204);
+    assert.strictEqual(optHttp.headers.get('access-control-allow-origin'), '*');
+    assert.match(optHttp.headers.get('access-control-allow-methods') || '', /OPTIONS/);
+    assert.strictEqual(await optHttp.text(), '');
   } finally {
     srvRes.close();
   }
@@ -370,6 +420,79 @@ async function runTests() {
   assert.strictEqual(bodyAction.statusCode, 200);
   assert.strictEqual(jsonBody(bodyAction).ok, true);
 
+  const origin = 'https://lyhgxlbl-netizen.github.io';
+  const jsonHealth = await main({
+    httpMethod: 'POST',
+    path: '/',
+    headers: { Origin: origin, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'health', payload: {} }),
+    isBase64Encoded: false,
+  });
+  assert.strictEqual(jsonHealth.statusCode, 200, jsonBody(jsonHealth).error || '');
+  assert.strictEqual(jsonBody(jsonHealth).ok, true);
+  assert.strictEqual(jsonBody(jsonHealth).service, 'aeval-api');
+
+  // 浏览器 OPTIONS。状态必须是 204，不能是带 CORS 头的 404。
+  assertCorsPreflight(await main({
+    httpMethod: 'OPTIONS',
+    path: '/',
+    headers: {
+      Origin: origin,
+      'Access-Control-Request-Method': 'POST',
+      'Access-Control-Request-Headers': 'content-type',
+    },
+    body: '',
+    isBase64Encoded: false,
+  }), 'explicit OPTIONS');
+
+  // 缺 httpMethod，但带预检头。旧逻辑会收成空 POST 并 404「未识别接口动作: /」。
+  assertCorsPreflight(await main({
+    path: '/',
+    headers: {
+      Origin: origin,
+      'Access-Control-Request-Method': 'POST',
+      'Access-Control-Request-Headers': 'content-type',
+    },
+    body: '{}',
+    isBase64Encoded: false,
+  }), 'missing httpMethod + Access-Control-Request-Method');
+
+  // 只有预检头，没有 path / httpMethod / body：不能走 callFunction 空 POST。
+  assertCorsPreflight(await main({
+    headers: {
+      origin,
+      'access-control-request-method': 'POST',
+    },
+  }), 'header-only preflight');
+
+  // method 写在 requestContext.httpMethod，顶层 httpMethod 缺失。
+  assertCorsPreflight(await main({
+    path: '/',
+    requestContext: { httpMethod: 'OPTIONS', path: '/' },
+    headers: { Origin: origin },
+  }), 'requestContext.httpMethod OPTIONS');
+
+  // 预检头优先于 body 里的 action，即使网关把 method 标成 POST。
+  assertCorsPreflight(await main({
+    httpMethod: 'POST',
+    path: '/',
+    headers: {
+      Origin: origin,
+      'Content-Type': 'application/json',
+      'Access-Control-Request-Method': 'POST',
+    },
+    body: JSON.stringify({ action: 'health', payload: {} }),
+    isBase64Encoded: false,
+  }), 'POST preflight must not route health');
+
+  assertCorsPreflight(await main({
+    path: '/',
+    multiValueHeaders: {
+      origin: [origin],
+      'access-control-request-method': ['POST'],
+    },
+  }), 'multiValueHeaders preflight');
+
   const eventAction = await main({
     path: '/',
     headers: { host: 'aeval.example' },
@@ -386,11 +509,14 @@ async function runTests() {
   assert.strictEqual(directCall.statusCode, 200);
   assert.strictEqual(jsonBody(directCall).actor.id, 5);
 
-  // 读接口在页面里改为 POST，避免网关丢 GET query
+  // 读接口在页面里改为 POST，避免网关丢 GET query。
+  // 网关不把 text/plain 正文交给函数，页面必须继续用 application/json。
   assert.match(
     pagesHtml,
     /if \(action === 'health' \|\| action === 'public_roster' \|\| action === 'sync_state'\) method = 'POST'/,
   );
+  assert.match(pagesHtml, /headers\['Content-Type'\] = 'application\/json'/);
+  assert.doesNotMatch(pagesHtml, /text\/plain/);
 
   // AEVAL_SECRET_* 是可写别名；TCB_SECRET_* 保留名留空时不得挡住它。值均为合成串。
   const aevalSecrets = resolveCloudBaseInitOptions({

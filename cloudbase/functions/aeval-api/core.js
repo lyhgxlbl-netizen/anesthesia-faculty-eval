@@ -687,6 +687,37 @@ function makeCorsHeaders() {
   };
 }
 
+function headerLookup(headers, name) {
+  if (!headers || typeof headers !== 'object') return '';
+  const target = String(name || '').toLowerCase();
+  for (const [key, value] of Object.entries(headers)) {
+    if (String(key).toLowerCase() !== target) continue;
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        if (item != null && String(item).trim()) return String(item).trim();
+      }
+      continue;
+    }
+    if (value != null && typeof value !== 'object' && String(value).trim()) {
+      return String(value).trim();
+    }
+  }
+  return '';
+}
+
+function isCorsPreflight(method, headers) {
+  if (String(method || '').toUpperCase() === 'OPTIONS') return true;
+  return headerLookup(headers, 'access-control-request-method') !== '';
+}
+
+function corsPreflightResult() {
+  return {
+    statusCode: 204,
+    headers: makeCorsHeaders(),
+    body: '',
+  };
+}
+
 function jsonResp(statusCode, payload) {
   return {
     statusCode,
@@ -782,14 +813,13 @@ function createHandler(store) {
   }
 
   return async function handleHttpRequest({ method = 'GET', path = '/', query = {}, headers = {}, bodyText = '', bodyObj: directBody = null }) {
-    const upperMethod = String(method).toUpperCase();
-    if (upperMethod === 'OPTIONS') {
-      return {
-        statusCode: 204,
-        headers: makeCorsHeaders(),
-        body: '',
-      };
+    // 预检必须在动作路由之前返回。网关漏掉 httpMethod 时会把 OPTIONS 收成普通 POST，
+    // 只认 Access-Control-Request-Method 才能避免 404「未识别接口动作: /」。
+    const stuffedHeaders = directBody && typeof directBody === 'object' ? directBody.headers : null;
+    if (isCorsPreflight(method, headers) || isCorsPreflight('', stuffedHeaders)) {
+      return corsPreflightResult();
     }
+    const upperMethod = String(method).toUpperCase();
 
     let bodyObj = directBody;
     if (!bodyObj && bodyText) {
@@ -1482,4 +1512,7 @@ module.exports = {
   signToken,
   verifyToken,
   createHandler,
+  makeCorsHeaders,
+  isCorsPreflight,
+  corsPreflightResult,
 };
