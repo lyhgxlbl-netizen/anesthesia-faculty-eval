@@ -196,14 +196,21 @@ def run_e2e() -> None:
                 page.click("#btn-logout")
                 page.wait_for_selector("#form-login")
 
-                # 5. Back to 李宇 (2000725): approve 吴昭君 & verify 吴昭君 auto-ranked #1 with bar chart
+                # 5. Back to 李宇 (2000725):
+                #    5a) Approve 吴昭君 (ordinary teacher -> single final sign succeeds immediately) -> auto-ranked #1
+                #    5b) First half-sign on 王静 (teaching-group -> stays pending_cross_review until EDU001 co-signs!)
                 page.fill("#inp-emp", "2000725")
                 page.fill("#inp-pwd", "88888888")
                 page.click('#form-login button[type="submit"]')
                 page.click('[data-tab="table_c"]')
                 page.wait_for_selector('[data-rev-tc]')
                 page.locator('tr:has-text("吴昭君") [data-rev-tc][data-dec="approved"]').click()
-                page.locator(".toast.ok", has_text="表C交叉复核已生效").wait_for()
+                page.locator(".toast.ok", has_text="常规终审通过").wait_for()
+
+                page.locator('tr:has-text("王静") [data-rev-tc][data-dec="approved"]').click()
+                page.locator(".toast.ok", has_text="仍须科教科(EDU001)联合复核").wait_for()
+                assert page.locator('tr:has-text("王静") [data-rev-tc]').count() >= 1, "王静 must remain in pending queue after only base sign"
+
                 page.click('[data-tab="dashboard"]')
                 page.wait_for_selector('svg[aria-label="教师年度加权总分柱状图"]')
                 first_row_txt = page.locator("#dash-tbody tr").first.inner_text()
@@ -211,6 +218,18 @@ def run_e2e() -> None:
                 ARTIFACT_DIR.mkdir(parents=True, exist_ok=True)
                 page.screenshot(path=str(ARTIFACT_DIR / "e2e_desktop_dashboard.png"), full_page=False)
                 page.click("#btn-logout")
+                page.wait_for_selector("#form-login")
+
+                # 5c) EDU001 co-signs 王静 -> dual-sign complete!
+                page.fill("#inp-emp", "EDU001")
+                page.fill("#inp-pwd", "88888888")
+                page.click('#form-login button[type="submit"]')
+                page.click('[data-tab="table_c"]')
+                page.wait_for_selector('tr:has-text("王静") [data-rev-tc]')
+                page.locator('tr:has-text("王静") [data-rev-tc][data-dec="approved"]').click()
+                page.locator(".toast.ok", has_text="联合双签完成").wait_for()
+                page.click("#btn-logout")
+                page.wait_for_selector("#form-login")
 
                 # 5b. 吴昭君 logs in to verify Personal PDCA renders automatically after scores submitted
                 page.fill("#inp-emp", "2012541")
@@ -220,7 +239,7 @@ def run_e2e() -> None:
                 assert "2012541 吴昭君" in page.locator("body").inner_text()
                 page.screenshot(path=str(ARTIFACT_DIR / "e2e_personal_pdca.png"), full_page=False)
 
-                # ==================== Part 2: Zero-CDN WeChat GitHub Pages SPA (Clean Init -> Auto Ranking) ====================
+                # ==================== Part 2: Zero-CDN WeChat GitHub Pages SPA (Clean Init -> Auto Ranking + 3 Fixes) ====================
                 docs_file = (ROOT_DIR / "docs" / "index.html").resolve().as_uri()
                 ext_reqs: list[str] = []
                 wctx = browser.new_context(viewport={"width": 375, "height": 812})
@@ -277,7 +296,9 @@ def run_e2e() -> None:
                 wpage.click("#btn-logout")
                 wpage.wait_for_selector("#f-login")
 
-                # Admin 2000725 李宇 enters Table C for 2004867 吴柳青 and 2004868 王静, approves 吴柳青 -> 吴柳青 auto-ranks #1
+                # Admin 2000725 李宇 enters Table C for 2004867 吴柳青 and 2004868 王静:
+                #   - Approving 吴柳青 (non-teaching-group) succeeds immediately -> auto-ranks #1
+                #   - Approving 王静 (teaching-group) only records base half-sign -> MUST stay pending_cross_review!
                 wpage.fill("#inp-emp", "2000725")
                 wpage.fill("#inp-pwd", "88888888")
                 wpage.click('#f-login button[type="submit"]')
@@ -293,8 +314,17 @@ def run_e2e() -> None:
                 wpage.click('#f-tc-mod button[type="submit"]')
                 wpage.locator(".toast.pill-success", has_text="2004868 王静").wait_for()
                 wpage.locator("button", has_text="交叉复核与红线").click()
-                wpage.locator('.item-box:has-text("吴柳青") button:has-text("通过")').click()
-                wpage.locator(".toast.pill-success", has_text="交叉复核「通过」").wait_for()
+                wpage.locator('.item-box:has-text("吴柳青") button:has-text("签核通过")').click()
+                wpage.locator(".toast.pill-success", has_text="常规终审「通过」").wait_for()
+
+                # First sign on 王静 by 李宇 -> MUST stay pending_cross_review!
+                wpage.locator('.item-box:has-text("王静") button:has-text("签核通过")').click()
+                wpage.locator(".toast.pill-warning", has_text="仍待科教科复核员(EDU001)").wait_for()
+                wj_half_state = wpage.evaluate("() => window.__AEVAL__.getDB().tableC[3]")
+                assert wj_half_state["status"] == "pending_cross_review" and wj_half_state["rev_base_code"] == "2000725"
+                # Repeating base click still stays pending_cross_review
+                wpage.locator('.item-box:has-text("王静") button:has-text("签核通过")').click()
+                assert wpage.evaluate("() => window.__AEVAL__.getDB().tableC[3].status") == "pending_cross_review"
 
                 # Switch to Dashboard on 375px mobile -> verify 吴柳青 is auto-ranked #1 & chart rendered!
                 wpage.locator("#nav-tabs button", has_text="年度汇总").click()
@@ -314,17 +344,88 @@ def run_e2e() -> None:
                 assert wpage.locator("#nav-tabs .tab-btn").count() == 7
                 wpage.locator("#nav-tabs button", has_text="表C").click()
                 wpage.locator("button", has_text="交叉复核与红线").click()
-                wpage.wait_for_selector('button:has-text("通过")')
-                wpage.locator('button:has-text("通过")').first.click()
+                wpage.wait_for_selector('button:has-text("签核通过")')
+                wpage.locator('.item-box:has-text("王静") button:has-text("签核通过")').first.click()
                 wpage.wait_for_selector(".toast.pill-warning")
                 assert "利益回避" in wpage.locator(".toast.pill-warning").last.inner_text()
+                wpage.click("#btn-logout")
+                wpage.wait_for_selector("#f-login")
+
+                # EDU001 logs in and completes second half-sign on 王静 -> dual-sign complete!
+                wpage.fill("#inp-emp", "EDU001")
+                wpage.fill("#inp-pwd", "88888888")
+                wpage.click('#f-login button[type="submit"]')
+                wpage.locator("#nav-tabs button", has_text="表C").click()
+                wpage.locator("button", has_text="交叉复核与红线").click()
+                wpage.locator('.item-box:has-text("王静") button:has-text("签核通过")').click()
+                wpage.locator(".toast.pill-success", has_text="联合双签完成").wait_for()
+                wj_final_state = wpage.evaluate("() => window.__AEVAL__.getDB().tableC[3]")
+                assert wj_final_state["status"] == "approved" and wj_final_state["rev_base_code"] == "2000725" and wj_final_state["rev_edu_code"] == "EDU001"
+
+                # Verify Fix #3 (No plaintext passwords in localStorage or JSON export) & Fix #2 (Anonymized & Honor Roll CSV)
+                audit_res = wpage.evaluate("""() => {
+                  const A = window.__AEVAL__;
+                  const db = A.getDB();
+                  db.passwordHashes['1991427'] = A.hashPasswordLocal('SecretClinic#99');
+                  const exported = A.buildExportPayload();
+                  const expStr = JSON.stringify(exported);
+                  const lsStr = localStorage.getItem('anesthesia_faculty_eval_wechat_2026_v8') || '';
+
+                  // Test dual-sign merge & tamper protection
+                  const snap = A.defaultDB();
+                  const forged = {
+                    roster: snap.roster,
+                    tableC: {
+                      3: { emp_code: '2004868', ethics_deduct: 0, status: 'approved', reviewedByRole: 'director', reviewedByCode: '2000725', rev_base_code: '2000725', rev_base_at: '2026-12-08T01:00:00Z', updatedAt: '2026-12-08T01:00:00Z' }
+                    }
+                  };
+                  A.mergeJsonData(snap, forged);
+                  const afterSingleMerge = snap.tableC[3].status;
+                  const eduPkg = {
+                    roster: snap.roster,
+                    tableC: {
+                      3: { emp_code: '2004868', ethics_deduct: 0, status: 'pending_cross_review', reviewedByRole: 'director', reviewedByCode: 'EDU001', rev_edu_code: 'EDU001', rev_edu_at: '2026-12-08T02:00:00Z', updatedAt: '2026-12-08T02:00:00Z' }
+                    }
+                  };
+                  A.mergeJsonData(snap, eduPkg);
+                  const afterDualMerge = snap.tableC[3].status;
+
+                  // Test CSV modes on demoDB
+                  A.setDB(A.demoDB());
+                  const csvAnon = A.buildCsvContent('anonymized');
+                  const csvHonor = A.buildCsvContent('honor_roll');
+                  const csvFull = A.buildCsvContent('full');
+                  const leaksAnon = A.getDB().roster.filter(f => csvAnon.includes(f.emp_code) || csvAnon.includes(f.name)).map(f => f.emp_code);
+                  const leaksHonorCode = A.getDB().roster.filter(f => csvHonor.includes(f.emp_code)).map(f => f.emp_code);
+                  return {
+                    hasPwInExport: 'passwords' in exported || 'passwordHashes' in exported || expStr.includes('SecretClinic#99') || expStr.includes('88888888'),
+                    hasPlainInLs: lsStr.includes('"passwords"') || lsStr.includes('SecretClinic#99') || lsStr.includes('88888888'),
+                    afterSingleMerge,
+                    afterDualMerge,
+                    leaksAnon,
+                    leaksHonorCode,
+                    anonHasPrefix: csvAnon.includes('匿名师资-'),
+                    honorHasXu: csvHonor.includes('徐时好'),
+                    honorHidesRen: !csvHonor.includes('任晓听'),
+                    fullHasCode: csvFull.includes('2006022'),
+                    pwOk: A.verifyPasswordLocal('SecretClinic#99', db.passwordHashes['1991427']) && !A.verifyPasswordLocal('88888888', db.passwordHashes['1991427']),
+                  };
+                }""")
+                assert not audit_res["hasPwInExport"], f"Password leaked in JSON export: {audit_res}"
+                assert not audit_res["hasPlainInLs"], f"Plaintext password leaked in localStorage: {audit_res}"
+                assert audit_res["pwOk"], "Password hash verify check failed"
+                assert audit_res["afterSingleMerge"] == "pending_cross_review", f"Single forged sign bypassed dual sign: {audit_res}"
+                assert audit_res["afterDualMerge"] == "approved", f"Dual merged signatures failed to approve: {audit_res}"
+                assert audit_res["leaksAnon"] == [], f"Anonymized CSV leaked identity: {audit_res['leaksAnon']}"
+                assert audit_res["leaksHonorCode"] == [], f"Honor roll CSV leaked emp_code: {audit_res['leaksHonorCode']}"
+                assert audit_res["anonHasPrefix"] and audit_res["honorHasXu"] and audit_res["honorHidesRen"] and audit_res["fullHasCode"]
 
                 browser.close()
 
             unexpected_console = [e for e in console_errors if "403" not in e and "401" not in e]
             assert not unexpected_console, f"Unexpected console errors: {unexpected_console}"
             assert not page_errors, f"Uncaught page errors: {page_errors}"
-            print("ALL CLEAN-BOOT V7 PLAYWRIGHT E2E CHECKS PASSED (Clean Init -> Live Scoring -> Auto Ranking + Recusal + 375px Mobile + Zero-CDN)!")
+            print("ALL V8 PLAYWRIGHT E2E CHECKS PASSED (Dual-Sign Table C + Zero-Identity CSV + Passwordless JSON Export + Clean Init + Zero-CDN 375px Mobile)!")
         finally:
             proc.terminate()
             try:

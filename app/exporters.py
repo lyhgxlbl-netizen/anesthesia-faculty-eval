@@ -5,6 +5,7 @@ import csv
 import html
 import io
 import math
+import random
 import re
 import sqlite3
 from datetime import date, timedelta
@@ -28,21 +29,59 @@ def _safe_csv_cell(v: Any) -> str:
     return s
 
 
-def export_leaderboard_csv(eval_data: dict[str, Any], redacted: bool = False) -> str:
+def export_leaderboard_csv(
+    eval_data: dict[str, Any], redacted: bool = False, mode: str | None = None
+) -> str:
+    effective_mode = mode or ("anonymized" if redacted else "full")
     buf = io.StringIO()
     writer = csv.writer(buf)
-    if redacted:
-        writer.writerow(["公示序号", "师资姓名", "职称", "岗位角色", "评价等级", "处理建议"])
-        for idx, r in enumerate(eval_data["leaderboard"], start=1):
+    if effective_mode == "honor_roll":
+        writer.writerow(["公示序号", "师资姓名", "职称", "评价等级", "表彰说明"])
+        tiers: dict[str, list[dict[str, Any]]] = {"优秀": [], "良好": []}
+        for r in eval_data["leaderboard"]:
+            if r["grade"] in tiers:
+                tiers[r["grade"]].append({
+                    "name": r["name"],
+                    "title": r["title"],
+                    "grade": r["grade"],
+                    "note": "年度表彰奖励" if r["grade"] == "优秀" else "年度良好保持",
+                })
+        ordered = []
+        for g in ("优秀", "良好"):
+            random.shuffle(tiers[g])
+            ordered.extend(tiers[g])
+        if not ordered:
+            writer.writerow(["-", "暂无已定档优秀/良好公示人选", "-", "-", "-"])
+        else:
+            for idx, item in enumerate(ordered, start=1):
+                writer.writerow([
+                    idx,
+                    _safe_csv_cell(item["name"]),
+                    _safe_csv_cell(item["title"]),
+                    _safe_csv_cell(item["grade"]),
+                    _safe_csv_cell(item["note"]),
+                ])
+    elif effective_mode == "anonymized":
+        writer.writerow(["脱敏序号", "匿名师资代号", "职称", "岗位类别", "评价等级", "处理建议"])
+        rows_anon = []
+        for r in eval_data["leaderboard"]:
             grade_disp = r["grade"] if r["grade"] in {"优秀", "良好"} else "已反馈本人(非公示)"
             act_disp = "表彰奖励" if r["grade"] == "优秀" else "-"
+            rows_anon.append({
+                "title": r["title"],
+                "group": "教管成员" if r.get("is_teaching_group") else "普通带教",
+                "grade": grade_disp,
+                "action": act_disp,
+            })
+        random.shuffle(rows_anon)
+        for idx, item in enumerate(rows_anon, start=1):
             writer.writerow([
                 idx,
-                _safe_csv_cell(f"{r['emp_code']} {r['name']}"),
-                _safe_csv_cell(r["title"]),
-                _safe_csv_cell(r["role_label"]),
-                _safe_csv_cell(grade_disp),
-                _safe_csv_cell(act_disp),
+                f"匿名师资-{idx:02d}",
+                _safe_csv_cell(item["title"]),
+                _safe_csv_cell(item["group"]),
+                _safe_csv_cell(item["grade"]),
+                _safe_csv_cell(item["action"]),
             ])
     else:
         writer.writerow([

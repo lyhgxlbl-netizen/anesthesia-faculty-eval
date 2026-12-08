@@ -58,8 +58,9 @@ window.ViewsAdmin = (() => {
           </div>
           <div class="btn-group">
             ${freezeBtn}
-            <a class="btn btn-sm btn-secondary" href="/api/export/leaderboard.csv?cycle_id=${state.cycleId}&token=${tokenQ}">导出年度汇总CSV</a>
-            <a class="btn btn-sm btn-secondary" href="/api/export/leaderboard.csv?cycle_id=${state.cycleId}&redacted=true&token=${tokenQ}">导出公示脱敏CSV</a>
+            <a class="btn btn-sm btn-secondary" href="/api/export/leaderboard.csv?cycle_id=${state.cycleId}&mode=full&token=${tokenQ}">导出年度汇总CSV</a>
+            <a class="btn btn-sm btn-secondary" href="/api/export/leaderboard.csv?cycle_id=${state.cycleId}&mode=honor_roll&token=${tokenQ}">导出科内评优公示CSV</a>
+            <a class="btn btn-sm btn-secondary" href="/api/export/leaderboard.csv?cycle_id=${state.cycleId}&mode=anonymized&token=${tokenQ}">导出完全脱敏CSV</a>
           </div>
         </div>
 
@@ -409,12 +410,13 @@ window.ViewsAdmin = (() => {
           <div class="card-header">
             <div>
               <h2 class="card-title">标准化归档与脱敏导出</h2>
-              <p class="card-sub">支持年度汇总完整版、科室公示脱敏版、月度津贴对照表及 AKB 脱敏 Markdown。</p>
+              <p class="card-sub">支持年度汇总完整版、科内评优公示名单、完全脱敏归档版、月度津贴对照表及 AKB 脱敏 Markdown。</p>
             </div>
           </div>
           <div class="btn-group" style="flex-direction:column;align-items:stretch;">
-            <a class="btn btn-primary" href="/api/export/leaderboard.csv?cycle_id=${state.cycleId}&token=${tokenQ}">📊 下载年度汇总完整版 CSV</a>
-            <a class="btn btn-secondary" href="/api/export/leaderboard.csv?cycle_id=${state.cycleId}&redacted=true&token=${tokenQ}">🛡️ 下载科室公示脱敏版 CSV</a>
+            <a class="btn btn-primary" href="/api/export/leaderboard.csv?cycle_id=${state.cycleId}&mode=full&token=${tokenQ}">📊 下载年度汇总完整版 CSV</a>
+            <a class="btn btn-secondary" href="/api/export/leaderboard.csv?cycle_id=${state.cycleId}&mode=honor_roll&token=${tokenQ}">🏅 下载科内评优公示名单 CSV（仅优秀/良好姓名 · 无工号与分数）</a>
+            <a class="btn btn-secondary" href="/api/export/leaderboard.csv?cycle_id=${state.cycleId}&mode=anonymized&token=${tokenQ}">🛡️ 下载完全脱敏归档版 CSV（无工号姓名 · 匿名代号）</a>
             <a class="btn btn-secondary" href="/api/export/monthly-allowance.csv?cycle_id=${state.cycleId}&token=${tokenQ}">💰 下载月度教学活动津贴对照表 CSV</a>
             <a class="btn btn-secondary" href="/api/export/vault-summary.md?cycle_id=${state.cycleId}&token=${tokenQ}">📝 导出 AKB 脱敏结果分析（5字段YAML · review: pending）</a>
           </div>

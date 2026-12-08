@@ -250,13 +250,49 @@ class TestRecusalAndAPIV3(unittest.TestCase):
         )
         self.assertEqual(c_entry_rev, 403)
 
-        # 李宇 cross-review approved 200
+        # 李宇 (base director) first half-sign on 王静 (teaching-group) -> stays pending_cross_review until EDU001 co-signs!
         code_ok, body_ok = self._req(
             "POST", f"/api/table-c/{wj_tc['id']}/review",
-            {"decision": "approved", "review_note": "交叉复核通过"}, token=dir_tok,
+            {"decision": "approved", "review_note": "基地侧初签通过"}, token=dir_tok,
         )
         self.assertEqual(code_ok, 200, body_ok)
-        self.assertEqual(body_ok["review_status"], "approved")
+        self.assertEqual(body_ok["review_status"], "pending_cross_review")
+
+        # Same-side re-click by 韩晓东 (another base reviewer) MUST NOT satisfy EDU001 side!
+        code_dup, body_dup = self._req(
+            "POST", f"/api/table-c/{wj_tc['id']}/review",
+            {"decision": "approved", "review_note": "同侧重复签"}, token=sup_tok,
+        )
+        self.assertEqual(code_dup, 200, body_dup)
+        self.assertEqual(body_dup["review_status"], "pending_cross_review")
+
+        # Verify 王静 Table C score is still withheld before EDU001 co-sign
+        _, ev_half = self._req("GET", f"/api/evaluation?cycle_id={cid}", token=dir_tok)
+        wj_ev_half = next(r for r in ev_half["leaderboard"] if r["name"] == "王静")
+        self.assertEqual(wj_ev_half["table_c"]["review_status"], "pending_cross_review")
+        self.assertIsNone(wj_ev_half["table_c"]["score"])
+
+        # EDU001 second half-sign -> dual-sign complete -> approved!
+        code_edu, body_edu = self._req(
+            "POST", f"/api/table-c/{wj_tc['id']}/review",
+            {"decision": "approved", "review_note": "科教科联合复核通过"}, token=edu_tok,
+        )
+        self.assertEqual(code_edu, 200, body_edu)
+        self.assertEqual(body_edu["review_status"], "approved")
+        _, ev_done = self._req("GET", f"/api/evaluation?cycle_id={cid}", token=dir_tok)
+        wj_ev_done = next(r for r in ev_done["leaderboard"] if r["name"] == "王静")
+        self.assertEqual(wj_ev_done["table_c"]["review_status"], "approved")
+        self.assertIsNotNone(wj_ev_done["table_c"]["score"])
+
+        # Modifying any module after approval resets dual signatures and reverts to pending
+        self._req(
+            "PATCH", "/api/table-c/module",
+            {"cycle_id": cid, "faculty_id": wj_ev_done["faculty_id"], "module": "ethics", "ethics_deduct": 0.0, "ethics_note": "复查无违规"},
+            token=xu_tok,
+        )
+        _, ev_mod = self._req("GET", f"/api/evaluation?cycle_id={cid}", token=dir_tok)
+        wj_ev_mod = next(r for r in ev_mod["leaderboard"] if r["name"] == "王静")
+        self.assertEqual(wj_ev_mod["table_c"]["review_status"], "pending_cross_review")
 
         # 徐时好 edits ethics on 黄晓敏 (id=8) -> 200; blocked on norm_exam -> 403; blocked on self -> 403
         c_patch_ok, p_ok = self._req(
@@ -381,10 +417,23 @@ class TestRecusalAndAPIV3(unittest.TestCase):
         self.assertEqual(imp["imported_count"], 1)
         self.assertEqual(imp["quarantined_count"], 1)
 
-        code, csv_pub = self._req("GET", f"/api/export/leaderboard.csv?cycle_id={cid}&redacted=true", token=dir_tok)
+        # Redacted/anonymized export must contain ZERO emp_code and ZERO real names!
+        _, pub_r = self._req("GET", "/api/roster?include_inactive=true", token=dir_tok)
+        code, csv_anon = self._req("GET", f"/api/export/leaderboard.csv?cycle_id={cid}&redacted=true", token=dir_tok)
         self.assertEqual(code, 200)
-        self.assertIn("2000725 李宇", csv_pub)
-        self.assertIn("已反馈本人(非公示)", csv_pub)
+        self.assertIn("匿名师资-", csv_anon)
+        self.assertIn("已反馈本人(非公示)", csv_anon)
+        for f in pub_r["roster"]:
+            self.assertNotIn(f["emp_code"], csv_anon, f"Anonymized CSV leaked emp_code {f['emp_code']}")
+            self.assertNotIn(f["name"], csv_anon, f"Anonymized CSV leaked faculty name {f['name']}")
+
+        # Honor roll export shows 优秀/良好 names ONLY, without emp_codes or scores
+        code_h, csv_honor = self._req("GET", f"/api/export/leaderboard.csv?cycle_id={cid}&mode=honor_roll", token=dir_tok)
+        self.assertEqual(code_h, 200)
+        for f in pub_r["roster"]:
+            self.assertNotIn(f["emp_code"], csv_honor, f"Honor roll CSV leaked emp_code {f['emp_code']}")
+        self.assertIn("徐时好", csv_honor)
+        self.assertNotIn("任晓听", csv_honor)
 
         code, md = self._req("GET", f"/api/export/vault-summary.md?cycle_id={cid}", token=dir_tok)
         self.assertEqual(code, 200)

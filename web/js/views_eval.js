@@ -755,21 +755,27 @@ window.ViewsEval = (() => {
       <div class="card">
         <div class="card-header">
           <div>
-            <h2 class="card-title">🔒 利益回避与交叉复核待办（表C 终审区 · 仅基地主任与科教科操作）</h2>
-            <p class="card-sub">基地主任本人须由科教科(EDU001)独立复核；其他教管成员须由基地主任(非本人)+科教科联合复核；5位分工录入成员审批将触发 HTTP 403 硬拦截。</p>
+            <h2 class="card-title">🔒 利益回避与联合双签复核待办（表C 终审区 · 仅基地主任与科教科操作）</h2>
+            <p class="card-sub">基地主任本人须由科教科(EDU001)独立复核；其余教管成员强制「基地侧(非本人)+科教科」双签通过方生效；普通师资常规终审即可；5位分工录入成员审批将触发 HTTP 403 硬拦截。</p>
           </div>
         </div>
         ${qRes.table_c.length ? `
           <div class="table-wrap" style="margin-bottom:10px;">
-            <table style="min-width:600px;">
-              <thead><tr><th class="col-faculty">被评师资</th><th class="num">表C总分</th><th>判定与预警</th><th>回避要求</th><th>全组依据(R列)</th><th>交叉复核</th></tr></thead>
+            <table style="min-width:660px;">
+              <thead><tr><th class="col-faculty">被评师资</th><th class="num">表C总分</th><th>判定与预警</th><th>回避与签核进度</th><th>全组依据(R列)</th><th>交叉复核</th></tr></thead>
               <tbody>
-                ${qRes.table_c.map(c => `
+                ${qRes.table_c.map(c => {
+                  const signMeta = c.emp_code === '2000725'
+                    ? `<span class="pill ${c.rev_edu_code ? 'pill-success' : 'pill-muted'}">科教科:${c.rev_edu_code ? '已签' : '待签'}</span>`
+                    : (c.is_teaching_group
+                        ? `<span class="pill ${c.rev_base_code ? 'pill-success' : 'pill-muted'}">基地:${c.rev_base_code || '待签'}</span> <span class="pill ${c.rev_edu_code ? 'pill-success' : 'pill-muted'}">科教科:${c.rev_edu_code || '待签'}</span>`
+                        : '<span class="pill pill-muted">单方终审即可</span>');
+                  return `
                   <tr>
                     <td class="col-faculty"><span class="num" style="color:var(--primary);font-weight:700;">${esc(c.emp_code || '')}</span> <strong>${esc(c.faculty_name)}</strong></td>
                     <td class="num"><strong>${c.mgmt_total}</strong></td>
                     <td><span class="pill ${c.missing_evidence ? 'pill-warning' : 'pill-primary'}">${esc(c.verdict || '')}</span></td>
-                    <td style="font-size:12px;">${esc(c.recusal_req || '')}</td>
+                    <td style="font-size:12px;"><div>${esc(c.recusal_req || '')}</div><div style="margin-top:4px;">${signMeta}</div></td>
                     <td style="font-size:12px;">${esc(c.combined_note || c.evidence_note || '暂无')}</td>
                     <td>
                       <div class="btn-group">
@@ -778,7 +784,7 @@ window.ViewsEval = (() => {
                       </div>
                     </td>
                   </tr>
-                `).join('')}
+                `;}).join('')}
               </tbody>
             </table>
           </div>
@@ -840,11 +846,11 @@ window.ViewsEval = (() => {
     root.querySelectorAll('[data-rev-tc]').forEach(btn => {
       btn.onclick = async () => {
         try {
-          await request(`/api/table-c/${btn.dataset.revTc}/review`, {
+          const res = await request(`/api/table-c/${btn.dataset.revTc}/review`, {
             method: 'POST',
-            json: { decision: btn.dataset.dec, review_note: '交叉复核完成' },
+            json: { decision: btn.dataset.dec, review_note: '交叉复核确认' },
           });
-          toast('表C交叉复核已生效');
+          toast(res.message || '表C复核操作已记录');
           renderTableCView(root, state);
         } catch (_) {}
       };

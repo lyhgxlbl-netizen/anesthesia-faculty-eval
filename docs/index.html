@@ -346,11 +346,86 @@
   <div id="toast-box" class="toast-box" aria-live="polite"></div>
 
   <script>
-    const STORAGE_KEY = 'anesthesia_faculty_eval_wechat_2026_v7';
+    const STORAGE_KEY = 'anesthesia_faculty_eval_wechat_2026_v8';
+    const LEGACY_STORAGE_KEY_V7 = 'anesthesia_faculty_eval_wechat_2026_v7';
     const DEFAULT_INIT_PW = '88888888';
     const WEIGHTS = { resident: 0.40, self: 0.05, peer: 0.15, mgmt: 0.40 };
     const RESIDENT_GUEST = { id: -1, emp_code: '__RESIDENT__', name: '规培学员（匿名填报）', role_label: '17位学员出科免登录通道', system_role: 'resident', is_resident_guest: true, is_teaching_group: false, is_edu_office: false };
     const EDU_ACTOR = { id: 0, emp_code: 'EDU001', name: '科教科复核员', role_label: '医院科教科交叉复核', system_role: 'director', is_teaching_group: false, is_edu_office: true };
+
+    function sha256Hex(asciiStr) {
+      const bytes = new TextEncoder().encode(String(asciiStr));
+      const K = [
+        0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+        0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+        0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+        0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+        0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+        0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+        0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+        0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
+      ];
+      const H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+      const l = bytes.length;
+      const total = Math.ceil((l + 9) / 64) * 64;
+      const buf = new Uint8Array(total);
+      buf.set(bytes);
+      buf[l] = 0x80;
+      const bitLen = l * 8;
+      const dv = new DataView(buf.buffer);
+      dv.setUint32(total - 8, Math.floor(bitLen / 0x100000000), false);
+      dv.setUint32(total - 4, bitLen >>> 0, false);
+      const W = new Uint32Array(64);
+      const rotr = (x, n) => (x >>> n) | (x << (32 - n));
+      for (let off = 0; off < total; off += 64) {
+        for (let i = 0; i < 16; i++) W[i] = dv.getUint32(off + i * 4, false);
+        for (let i = 16; i < 64; i++) {
+          const s0 = rotr(W[i-15], 7) ^ rotr(W[i-15], 18) ^ (W[i-15] >>> 3);
+          const s1 = rotr(W[i-2], 17) ^ rotr(W[i-2], 19) ^ (W[i-2] >>> 10);
+          W[i] = (W[i-16] + s0 + W[i-7] + s1) >>> 0;
+        }
+        let [a, b, c, d, e, f, g, h] = H;
+        for (let i = 0; i < 64; i++) {
+          const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+          const ch = (e & f) ^ ((~e) & g);
+          const t1 = (h + S1 + ch + K[i] + W[i]) >>> 0;
+          const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+          const maj = (a & b) ^ (a & c) ^ (b & c);
+          const t2 = (S0 + maj) >>> 0;
+          h = g; g = f; f = e; e = (d + t1) >>> 0;
+          d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+        }
+        H[0]=(H[0]+a)>>>0; H[1]=(H[1]+b)>>>0; H[2]=(H[2]+c)>>>0; H[3]=(H[3]+d)>>>0;
+        H[4]=(H[4]+e)>>>0; H[5]=(H[5]+f)>>>0; H[6]=(H[6]+g)>>>0; H[7]=(H[7]+h)>>>0;
+      }
+      return H.map(x => x.toString(16).padStart(8, '0')).join('');
+    }
+    function randomSaltHex() {
+      const a = new Uint8Array(8);
+      if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(a);
+      else for (let i = 0; i < 8; i++) a[i] = Math.floor(Math.random() * 256);
+      return Array.from(a, x => x.toString(16).padStart(2, '0')).join('');
+    }
+    function hashPasswordLocal(plain, salt) {
+      const s = salt || randomSaltHex();
+      return `sha256$${s}$${sha256Hex(`${s}:${String(plain)}`)}`;
+    }
+    function verifyPasswordLocal(plain, stored) {
+      if (!stored) return String(plain) === DEFAULT_INIT_PW;
+      const parts = String(stored).split('$');
+      if (parts.length !== 3 || parts[0] !== 'sha256') return String(plain) === String(stored);
+      return sha256Hex(`${parts[1]}:${String(plain)}`) === parts[2];
+    }
+    function buildPasswordHashes(roster, legacyPasswords) {
+      const hashes = {};
+      (roster || []).forEach(f => {
+        const pw = legacyPasswords && legacyPasswords[f.emp_code] ? legacyPasswords[f.emp_code] : DEFAULT_INIT_PW;
+        hashes[f.emp_code] = hashPasswordLocal(pw);
+      });
+      const eduPw = legacyPasswords && legacyPasswords[EDU_ACTOR.emp_code] ? legacyPasswords[EDU_ACTOR.emp_code] : DEFAULT_INIT_PW;
+      hashes[EDU_ACTOR.emp_code] = hashPasswordLocal(eduPw);
+      return hashes;
+    }
 
     const TABLE_C_MODULES = [
       { key: 'ethics', ownerId: 2, tsKey: 'ts_ethics', label: '师德与教学意识(10)' },
@@ -392,19 +467,16 @@
         { id: 15, emp_code: '2012541', name: '吴昭君', title: '主治医师',   teach_years: 4,  role_label: '新增带教(2026)',    system_role: 'teacher',   is_teaching_group: false, active_months: 9,  trainee_months: 6,  status: 'active' },
         { id: 16, emp_code: '2019222', name: '李俊杰', title: '主治医师',   teach_years: 3,  role_label: '新增带教(2026)',    system_role: 'teacher',   is_teaching_group: false, active_months: 5,  trainee_months: 3,  status: 'active' },
       ];
-      const passwords = {};
-      roster.forEach(f => { passwords[f.emp_code] = DEFAULT_INIT_PW; });
-      passwords[EDU_ACTOR.emp_code] = DEFAULT_INIT_PW;
-      return { roster, passwords };
+      return { roster, passwordHashes: buildPasswordHashes(roster, null) };
     }
 
     function defaultDB() {
-      const { roster, passwords } = createInitialRosterAndPasswords();
-      return { roster, tableA: [], tableB: [], tableC: {}, passwords, nextId: 500 };
+      const { roster, passwordHashes } = createInitialRosterAndPasswords();
+      return { roster, tableA: [], tableB: [], tableC: {}, passwordHashes, nextId: 500 };
     }
 
     function demoDB() {
-      const { roster, passwords } = createInitialRosterAndPasswords();
+      const { roster, passwordHashes } = createInitialRosterAndPasswords();
 
       // Table A (Resident 40%): 3 evals each, except id=16 has 2 (<3 -> 数据不足)
       const taSeed = {
@@ -487,7 +559,7 @@
         16: { ethics_deduct:0, ethics_note:'无违规', sched_status:'客观未排课', n_skill:0, n_round:0, n_case:0, n_lecture:0, n_super:0, research_detail:'返岗病例总结汇报', research_score:2, act_note:'进修返岗在岗5月客观未排课按18分计', exam_deduct:0, norm_deduct:2, norm_note:'返岗衔接期病历审核提示扣2分', meeting_attend:'否', meeting_deduct:0, meeting_note:'非教管成员', super_raw:'未评分', super_note:'未在督导轮转周期内按及格分9分兜底', veto:false, status:'approved' },
       };
 
-      return { roster, tableA, tableB, tableC, passwords, nextId: 500 };
+      return { roster, tableA, tableB, tableC, passwordHashes, nextId: 500 };
     }
 
     function normalizeTableCEntry(fid, tc) {
@@ -512,25 +584,42 @@
       };
     }
 
+    function migrateParsedDB(parsed) {
+      if (!parsed || typeof parsed !== 'object') return defaultDB();
+      if (!parsed.passwordHashes || typeof parsed.passwordHashes !== 'object') {
+        parsed.passwordHashes = buildPasswordHashes(parsed.roster || [], parsed.passwords || null);
+      } else if (parsed.passwords && typeof parsed.passwords === 'object') {
+        Object.entries(parsed.passwords).forEach(([k, v]) => {
+          if (v && !parsed.passwordHashes[k]) parsed.passwordHashes[k] = hashPasswordLocal(v);
+        });
+      }
+      delete parsed.passwords;
+      if (parsed.tableC) {
+        Object.keys(parsed.tableC).forEach(k => { parsed.tableC[k] = normalizeTableCEntry(+k, parsed.tableC[k]); });
+      }
+      return parsed;
+    }
+
     function loadDB() {
       try {
-        const raw = localStorage.getItem(STORAGE_KEY);
+        const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY_V7);
         if (raw) {
-          const parsed = JSON.parse(raw);
-          if (!parsed.passwords) {
-            parsed.passwords = {};
-            (parsed.roster || []).forEach(f => { parsed.passwords[f.emp_code] = DEFAULT_INIT_PW; });
-            parsed.passwords[EDU_ACTOR.emp_code] = DEFAULT_INIT_PW;
-          }
-          if (parsed.tableC) {
-            Object.keys(parsed.tableC).forEach(k => { parsed.tableC[k] = normalizeTableCEntry(+k, parsed.tableC[k]); });
-          }
-          return parsed;
+          const migrated = migrateParsedDB(JSON.parse(raw));
+          try { localStorage.setItem(STORAGE_KEY, JSON.stringify(migrated)); } catch (_) {}
+          return migrated;
         }
       } catch (_) {}
       return defaultDB();
     }
-    function saveDB() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(DB)); } catch (_) {} }
+    function saveDB() {
+      try {
+        if (DB.passwords) {
+          DB.passwordHashes = buildPasswordHashes(DB.roster || [], DB.passwords);
+          delete DB.passwords;
+        }
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(DB));
+      } catch (_) {}
+    }
     function fmtFaculty(f) { return f ? `${f.emp_code} ${f.name}` : '-'; }
 
     let DB = loadDB();
@@ -584,7 +673,13 @@
       return Boolean(f && (f.id === 1 || f.emp_code === '2000725' || f.emp_code === 'T001'));
     }
     function isFinalTableCReviewer(actor) {
-      return Boolean(actor && (actor.is_edu_office || actor.id === 1 || actor.id === 8));
+      return Boolean(actor && (actor.is_edu_office || actor.id === 1 || actor.id === 8 || actor.emp_code === '2000725' || actor.emp_code === '2003819'));
+    }
+    function isBaseSideReviewer(actor) {
+      return Boolean(actor && !actor.is_edu_office && (actor.id === 1 || actor.id === 8 || actor.emp_code === '2000725' || actor.emp_code === '2003819'));
+    }
+    function isEduSideReviewer(actor) {
+      return Boolean(actor && actor.is_edu_office);
     }
     function getModuleForActor(actor) {
       if (!actor) return 'ethics';
@@ -598,7 +693,7 @@
       const isDir = isBaseDirector(f);
       const recusalReq = isDir
         ? '须科教科独立复核(基地主任回避)'
-        : (isTg ? '须基地主任(非本人)+科教科联合复核' : '常规审核(基地主任+科教科终审)');
+        : (isTg ? '须基地主任/督导(非本人)+科教科联合双签复核' : '常规终审(基地主任或科教科核准)');
 
       if (!tc) {
         return {
@@ -1008,13 +1103,14 @@
       if (!currentActor || currentActor.is_resident_guest || currentActor.is_edu_office) return;
       const oldPw = prompt('请输入当前密码（初始密码 88888888）：');
       if (oldPw === null) return;
-      const curPw = DB.passwords[currentActor.emp_code] || DEFAULT_INIT_PW;
-      if (oldPw.trim() !== curPw) return toast('原密码不正确', 'err');
+      const stored = (DB.passwordHashes && DB.passwordHashes[currentActor.emp_code]) || '';
+      if (!verifyPasswordLocal(oldPw.trim(), stored)) return toast('原密码不正确', 'err');
       const newPw = prompt('请输入新密码（至少 6 位）：');
       if (!newPw || newPw.trim().length < 6) return toast('新密码长度至少为 6 位', 'warn');
-      DB.passwords[currentActor.emp_code] = newPw.trim();
+      if (!DB.passwordHashes) DB.passwordHashes = {};
+      DB.passwordHashes[currentActor.emp_code] = hashPasswordLocal(newPw.trim());
       saveDB();
-      toast('个人登录密码已修改并保存！');
+      toast('个人登录密码已加密修改并保存！');
     }
 
     function renderLoginGate() {
@@ -1074,8 +1170,8 @@
         const pwd = String(fd.get('password') || '').trim();
         let actor = emp === EDU_ACTOR.emp_code ? EDU_ACTOR : DB.roster.find(f => f.emp_code === emp && f.status === 'active');
         if (!actor) return toast('工号不存在或已停用，请核对工号', 'err');
-        const expected = DB.passwords[actor.emp_code] || DEFAULT_INIT_PW;
-        if (pwd !== expected) return toast('密码错误（初始密码为 88888888）', 'err');
+        const stored = (DB.passwordHashes && DB.passwordHashes[actor.emp_code]) || '';
+        if (!verifyPasswordLocal(pwd, stored)) return toast('密码错误（初始密码为 88888888）', 'err');
         currentActor = actor;
         tcActiveModule = getModuleForActor(actor);
         const tabs = getTabs();
@@ -1159,11 +1255,12 @@
           <div class="card-hdr">
             <div>
               <h2 class="card-title">${ICO.chart} 2026 年度师资评价汇总表（${ev.all.length}位）</h2>
-              <p class="card-sub">点击「工号 姓名」看个人诊断；本机填报实时保存，多终端可用「同步与导出」JSON 合并。</p>
+              <p class="card-sub">点击「工号 姓名」看个人诊断；本机填报实时保存，多终端可用「同步与导出」安全 JSON 合并（不含密码）。</p>
             </div>
             <div class="btn-row">
-              <button onclick="downloadCsv(false)" class="btn btn-sm">导出年度汇总CSV</button>
-              <button onclick="downloadCsv(true)" class="btn btn-sm">导出公示脱敏CSV</button>
+              <button onclick="downloadCsv('full')" class="btn btn-sm">导出年度汇总CSV</button>
+              <button onclick="downloadCsv('honor_roll')" class="btn btn-sm">导出科内评优公示CSV</button>
+              <button onclick="downloadCsv('anonymized')" class="btn btn-sm">导出完全脱敏CSV</button>
               <button onclick="downloadMd()" class="btn btn-sm btn-primary">导出AKB脱敏MD</button>
             </div>
           </div>
@@ -2030,43 +2127,54 @@
           ${tcActiveViewTab === 'review' ? `
             <div style="margin-bottom:14px;">
               <p class="card-sub" style="margin-bottom:10px;">
-                利益回避硬锁：涉及<strong>基地主任本人</strong>须由<strong>科教科复核员(EDU001)</strong>独立复核；<strong>其余教管成员</strong>须由基地主任(非本人)+科教科联合复核；<strong>5位分工录入成员</strong>严禁审批/否决；总分≥85或&lt;70缺依据禁止归档。
+                利益回避硬锁：涉及<strong>基地主任本人</strong>须由<strong>科教科复核员(EDU001)</strong>独立复核；<strong>其余教管成员</strong>强制须由<strong>基地主任/督导(非本人) + 科教科(EDU001)</strong>双方联合签核方生效（缺一方不入总榜）；<strong>普通非教管师资</strong>常规单方终审即可；<strong>5位分工录入成员</strong>严禁审批/否决；总分≥85或&lt;70缺依据禁止归档。
               </p>
               ${pending.length ? pending.map(([fid, tc]) => {
                 const f = DB.roster.find(x => x.id === +fid);
                 const comp = computeTableC(+fid, tc);
+                const signHtml = isBaseDirector(f)
+                  ? `<span class="pill ${tc.rev_edu_code ? 'pill-success' : 'pill-muted'}">科教科:${tc.rev_edu_code ? '已签' : '待签'}</span>`
+                  : (f?.is_teaching_group
+                      ? `<span class="pill ${tc.rev_base_code ? 'pill-success' : 'pill-muted'}">基地:${esc(tc.rev_base_code || '待签')}</span> <span class="pill ${tc.rev_edu_code ? 'pill-success' : 'pill-muted'}">科教科:${esc(tc.rev_edu_code || '待签')}</span>`
+                      : '<span class="pill pill-muted">单方终审即可</span>');
                 return `
                   <div class="item-box row-between">
                     <div style="max-width:720px;">
                       <strong class="col-faculty">${esc(fmtFaculty(f))}</strong>
                       <span class="pill pill-muted">${esc(comp.recusalReq)}</span>
                       <span class="pill ${comp.missingEvidence?'pill-warning':'pill-primary'}">拟计 ${comp.total.toFixed(1)} 分（${esc(comp.verdict)}）</span>
+                      <div style="margin-top:5px;">${signHtml}</div>
                       <div style="font-size:12px;color:var(--muted);margin-top:4px;">全组依据(R列)：${esc(comp.combinedNote || '⚠️ 暂缺依据')}</div>
                     </div>
                     <div class="btn-row">
-                      <button onclick="reviewTableC(${fid}, 'approved')" class="btn btn-sm btn-success">通过</button>
+                      <button onclick="reviewTableC(${fid}, 'approved')" class="btn btn-sm btn-success">签核通过</button>
                       <button onclick="reviewTableC(${fid}, 'rejected')" class="btn btn-sm btn-danger">退回</button>
                     </div>
                   </div>
                 `;
-              }).join('') : `<p class="card-sub" style="font-weight:600;color:${Object.keys(DB.tableC).length ? 'var(--success)' : 'var(--muted)'};">${Object.keys(DB.tableC).length ? '当前所有已录入的表C记录均已复核通过。' : '当前暂无表C录入记录，请在「分工录入与汇总」录入评分后再执行交叉复核。'}</p>`}
+              }).join('') : `<p class="card-sub" style="font-weight:600;color:${Object.keys(DB.tableC).length ? 'var(--success)' : 'var(--muted)'};">${Object.keys(DB.tableC).length ? '当前所有已录入的表C记录均已完成复核。' : '当前暂无表C录入记录，请在「分工录入与汇总」录入评分后再执行交叉复核。'}</p>`}
             </div>
 
             <div class="table-wrap">
               <table>
-                <thead><tr><th class="col-faculty">工号 姓名</th><th>回避要求</th><th class="num">总分</th><th>判定</th><th>一票否决（仅基地主任/科教科）</th><th>操作</th></tr></thead>
+                <thead><tr><th class="col-faculty">工号 姓名</th><th>回避与签核进度</th><th class="num">总分</th><th>判定</th><th>一票否决（仅基地主任/科教科）</th><th>操作</th></tr></thead>
                 <tbody>
                   ${active.map(f => {
                     const tc = DB.tableC[f.id];
                     const comp = computeTableC(f.id, tc);
                     const veto = Boolean(tc && tc.veto);
+                    const signMini = !tc ? '' : (isBaseDirector(f)
+                      ? `<div style="margin-top:3px;"><span class="pill ${tc.rev_edu_code?'pill-success':'pill-muted'}" style="font-size:11px;">科教科:${tc.rev_edu_code?'已签':'待签'}</span></div>`
+                      : (f.is_teaching_group
+                          ? `<div style="margin-top:3px;"><span class="pill ${tc.rev_base_code?'pill-success':'pill-muted'}" style="font-size:11px;">基地:${esc(tc.rev_base_code||'待签')}</span> <span class="pill ${tc.rev_edu_code?'pill-success':'pill-muted'}" style="font-size:11px;">科教科:${esc(tc.rev_edu_code||'待签')}</span></div>`
+                          : ''));
                     return `<tr>
                       <td class="col-faculty"><strong>${esc(fmtFaculty(f))}</strong></td>
-                      <td style="font-size:12px;">${esc(comp.recusalReq)}</td>
+                      <td style="font-size:12px;"><div>${esc(comp.recusalReq)}</div>${signMini}</td>
                       <td class="num"><strong>${comp.total.toFixed(1)}</strong></td>
                       <td><span class="pill ${veto?'pill-danger':comp.missingEvidence?'pill-warning':'pill-primary'}">${esc(comp.verdict)}</span></td>
                       <td><button onclick="toggleVetoTableC(${f.id})" class="btn btn-sm ${veto?'btn-danger':'btn-soft'}" ${isFinalRev && f.id!==currentActor.id?'':'disabled'}>${veto?'是（点击撤销）':'否（触发否决）'}</button></td>
-                      <td class="btn-row"><button onclick="reviewTableC(${f.id}, 'approved')" class="btn btn-sm btn-success" ${isFinalRev && f.id!==currentActor.id?'':'disabled'}>终审通过</button></td>
+                      <td class="btn-row"><button onclick="reviewTableC(${f.id}, 'approved')" class="btn btn-sm btn-success" ${isFinalRev && f.id!==currentActor.id?'':'disabled'}>签核通过</button></td>
                     </tr>`;
                   }).join('')}
                 </tbody>
@@ -2113,7 +2221,8 @@
                 ${active.map(f => {
                   const tc = DB.tableC[f.id];
                   const c = computeTableC(f.id, tc);
-                  const stLbl = !tc ? '待录入' : tc.status === 'approved' ? '已通过' : tc.status === 'rejected' ? '已退回' : '待复核';
+                  const partialSign = tc && tc.status !== 'approved' && tc.status !== 'rejected' && f.is_teaching_group && !isBaseDirector(f) && (tc.rev_base_code || tc.rev_edu_code);
+                  const stLbl = !tc ? '待录入' : tc.status === 'approved' ? '已生效' : tc.status === 'rejected' ? '已退回' : (partialSign ? (tc.rev_base_code ? '待科教科复核' : '待基地复核') : '待复核');
                   const stCls = !tc ? 'pill-muted' : tc.status === 'approved' ? 'pill-success' : tc.status === 'rejected' ? 'pill-danger' : 'pill-warning';
                   const vCls = (tc && tc.veto) ? 'pill-danger' : c.missingEvidence ? 'pill-warning' : c.total >= 90 ? 'pill-success' : 'pill-primary';
                   return `
@@ -2202,16 +2311,19 @@
           cur.emp_code = tgt.emp_code;
           cur.is_user_entry = true;
 
-          // Keep Checker Fix #4/#5: non-final reviewers revert status to pending/pending_cross_review; base director must be reviewed by EDU001
+          // 模块任何改动均重置既有的复核签核，待交叉/终审确认后方能生效
           const comp = computeTableC(tcSelectedFid, cur);
-          if (!isFinalRev || (isBaseDirector(tgt) && !currentActor.is_edu_office) || comp.missingEvidence) {
-            cur.status = tgt.is_teaching_group ? 'pending_cross_review' : 'pending';
-            cur.reviewedByRole = null;
-            cur.reviewedByCode = null;
-          }
+          cur.status = tgt.is_teaching_group ? 'pending_cross_review' : 'pending';
+          cur.reviewedByRole = null;
+          cur.reviewedByCode = null;
+          cur.rev_base_code = '';
+          cur.rev_base_at = '';
+          cur.rev_edu_code = '';
+          cur.rev_edu_at = '';
+
           DB.tableC[tcSelectedFid] = cur;
           saveDB();
-          toast(`已保存「${fmtFaculty(tgt)}」的 ${curModMeta.label}（总计 ${comp.total.toFixed(1)}分，状态：${cur.status==='approved'?'已生效':'待交叉复核'}）`);
+          toast(`已保存「${fmtFaculty(tgt)}」的 ${curModMeta.label}（总计 ${comp.total.toFixed(1)}分，状态：待交叉/终审复核）`);
           renderAll();
         };
       }
@@ -2227,11 +2339,21 @@
       if (!isFinalTableCReviewer(currentActor)) return toast('🔒 分工与权限隔离：一票否决仅限基地主任及科教科执行！', 'warn');
       const cur = DB.tableC[fid];
       if (!cur) return toast('请先录入该师资表C数据', 'warn');
+      const nowIso = new Date().toISOString();
       cur.veto = !cur.veto;
-      cur.updatedAt = new Date().toISOString();
-      cur.ts_review = cur.updatedAt;
+      cur.updatedAt = nowIso;
+      cur.ts_review = nowIso;
+      if (tgt.is_teaching_group && !isBaseDirector(tgt)) {
+        cur.status = 'pending_cross_review';
+        cur.rev_base_code = isBaseSideReviewer(currentActor) ? currentActor.emp_code : '';
+        cur.rev_base_at = cur.rev_base_code ? nowIso : '';
+        cur.rev_edu_code = isEduSideReviewer(currentActor) ? currentActor.emp_code : '';
+        cur.rev_edu_at = cur.rev_edu_code ? nowIso : '';
+        cur.reviewedByRole = null;
+        cur.reviewedByCode = null;
+      }
       saveDB();
-      toast(`已${cur.veto ? '触发' : '解除'}「${fmtFaculty(tgt)}」一票否决`);
+      toast(`已${cur.veto ? '触发' : '解除'}「${fmtFaculty(tgt)}」一票否决${tgt.is_teaching_group && !isBaseDirector(tgt) ? '（教管成员须完成双签复核后生效）' : ''}`);
       renderAll();
     }
 
@@ -2242,19 +2364,67 @@
       if (!isFinalTableCReviewer(currentActor)) return toast(`🔒 利益回避硬拦截：仅基地主任或科教科复核员可审批终审！`, 'warn');
       const cur = DB.tableC[fid];
       if (!cur) return toast('表C记录不存在', 'err');
+      const nowIso = new Date().toISOString();
+
+      if (dec === 'rejected') {
+        cur.status = 'rejected';
+        cur.emp_code = tgt.emp_code;
+        cur.updatedAt = nowIso;
+        cur.ts_review = nowIso;
+        cur.reviewedByRole = currentActor.system_role;
+        cur.reviewedByCode = currentActor.emp_code;
+        cur.rev_base_code = '';
+        cur.rev_base_at = '';
+        cur.rev_edu_code = '';
+        cur.rev_edu_at = '';
+        cur.is_user_entry = true;
+        saveDB();
+        toast(`已由 ${fmtFaculty(currentActor)} 退回重评（既往签核已清零）`, 'warn');
+        renderAll();
+        return;
+      }
+
       const comp = computeTableC(fid, cur);
-      if (dec === 'approved' && comp.missingEvidence) {
+      if (comp.missingEvidence) {
         return toast('⚠️缺督导/扣分依据：总分≥85或<70须补充客观依据后方可归档通过', 'err');
       }
-      cur.status = dec;
+
+      if (isEduSideReviewer(currentActor)) {
+        cur.rev_edu_code = currentActor.emp_code;
+        cur.rev_edu_at = nowIso;
+      } else if (isBaseSideReviewer(currentActor)) {
+        cur.rev_base_code = currentActor.emp_code;
+        cur.rev_base_at = nowIso;
+      }
+
+      let toastMsg;
+      if (isBaseDirector(tgt)) {
+        cur.status = 'approved';
+        toastMsg = `已由 ${fmtFaculty(currentActor)} 独立复核「通过」`;
+      } else if (tgt.is_teaching_group) {
+        const hasBase = Boolean(cur.rev_base_code && cur.rev_base_code !== tgt.emp_code && ['2000725', '2003819'].includes(cur.rev_base_code));
+        const hasEdu = cur.rev_edu_code === EDU_ACTOR.emp_code;
+        if (hasBase && hasEdu) {
+          cur.status = 'approved';
+          toastMsg = `联合双签完成（基地 ${cur.rev_base_code} + 科教科 ${cur.rev_edu_code}），交叉复核「通过」生效`;
+        } else {
+          cur.status = 'pending_cross_review';
+          const waiting = hasBase ? '科教科复核员(EDU001)' : '基地主任/非本人督导';
+          toastMsg = `已记录${isEduSideReviewer(currentActor) ? '科教科' : '基地侧'}签核，仍待${waiting}联合复核后方可生效`;
+        }
+      } else {
+        cur.status = 'approved';
+        toastMsg = `已由 ${fmtFaculty(currentActor)} 常规终审「通过」`;
+      }
+
       cur.emp_code = tgt.emp_code;
-      cur.updatedAt = new Date().toISOString();
-      cur.ts_review = cur.updatedAt;
+      cur.updatedAt = nowIso;
+      cur.ts_review = nowIso;
       cur.reviewedByRole = currentActor.system_role;
       cur.reviewedByCode = currentActor.emp_code;
       cur.is_user_entry = true;
       saveDB();
-      toast(`已由 ${fmtFaculty(currentActor)} 交叉复核「${dec === 'approved' ? '通过' : '退回'}」`);
+      toast(toastMsg, cur.status === 'approved' ? 'ok' : 'warn');
       renderAll();
     }
 
@@ -2298,7 +2468,8 @@
         const emp = fd.get('emp_code').trim();
         if (DB.roster.some(r => r.emp_code === emp)) return toast('工号已存在', 'err');
         DB.roster.push({ id: ++DB.nextId, emp_code: emp, name: fd.get('name').trim(), title: fd.get('title') || '主治医师', teach_years: 3, role_label: '新增带教', system_role: 'teacher', is_teaching_group: false, active_months: clamp(+fd.get('months'),1,12), trainee_months: 4, status: 'active' });
-        DB.passwords[emp] = DEFAULT_INIT_PW;
+        if (!DB.passwordHashes) DB.passwordHashes = {};
+        DB.passwordHashes[emp] = hashPasswordLocal(DEFAULT_INIT_PW);
         saveDB(); toast('已新增师资（初始密码 88888888）'); renderAll();
       };
     }
@@ -2308,16 +2479,18 @@
       if (!val || !val.trim()) return;
       const nc = val.trim();
       if (nc !== f.emp_code && DB.roster.some(x => x.emp_code === nc)) return toast('该工号已存在', 'err');
-      const oldPw = DB.passwords[f.emp_code] || DEFAULT_INIT_PW;
-      delete DB.passwords[f.emp_code];
+      if (!DB.passwordHashes) DB.passwordHashes = {};
+      const oldHash = DB.passwordHashes[f.emp_code] || hashPasswordLocal(DEFAULT_INIT_PW);
+      delete DB.passwordHashes[f.emp_code];
       f.emp_code = nc;
-      DB.passwords[nc] = oldPw;
+      DB.passwordHashes[nc] = oldHash;
       saveDB(); toast(`工号已更新为 ${nc}`); renderAll();
     }
     function resetFacultyPw(id) {
       const f = DB.roster.find(x => x.id === id);
       if (!confirm(`确认将「${fmtFaculty(f)}」的密码重置为初始密码 88888888？`)) return;
-      DB.passwords[f.emp_code] = DEFAULT_INIT_PW;
+      if (!DB.passwordHashes) DB.passwordHashes = {};
+      DB.passwordHashes[f.emp_code] = hashPasswordLocal(DEFAULT_INIT_PW);
       saveDB(); toast(`已将 ${fmtFaculty(f)} 的密码重置为 88888888`);
     }
     function cycleMonths(id) { const f = DB.roster.find(x=>x.id===id); f.active_months = f.active_months===12?9:f.active_months===9?5:12; saveDB(); renderAll(); }
@@ -2368,13 +2541,14 @@
     function renderSyncView(root) {
       root.innerHTML = `
         <div class="card">
-          <div class="card-hdr"><div><h2 class="card-title">${ICO.sync} 多端同步与归档导出（仅全权限教管可见）</h2><p class="card-sub">本机编辑自动保存到当前设备；手机端与电脑端可通过「导出 JSON 同步包」+「合并导入」按工号与模块时间戳增量同步，不互相覆盖表C不同分工成员的评分。</p></div></div>
+          <div class="card-hdr"><div><h2 class="card-title">${ICO.sync} 多端同步与归档导出（仅全权限教管可见）</h2><p class="card-sub">本机编辑自动保存到当前设备；导出同步包已自动剥离账号密码字段，导入不会覆盖本机密码，且表C联合双签记录（基地+科教科）支持分别导出后再合并生效。</p></div></div>
           <div class="btn-row" style="margin-bottom:12px;">
-            <button onclick="downloadJson()" class="btn btn-primary">导出 JSON 同步包</button>
+            <button onclick="downloadJson()" class="btn btn-primary">导出安全 JSON 同步包（不含密码）</button>
             <label class="btn btn-success">合并导入多端填报包(JSON)<input type="file" accept=".json" multiple onchange="mergeJsonFiles(event)" class="hidden"/></label>
             <label class="btn">整库覆盖导入 JSON<input type="file" accept=".json" onchange="importJson(event)" class="hidden"/></label>
-            <button onclick="downloadCsv(false)" class="btn">导出年度汇总 CSV</button>
-            <button onclick="downloadCsv(true)" class="btn">导出公示脱敏 CSV</button>
+            <button onclick="downloadCsv('full')" class="btn">导出年度汇总 CSV</button>
+            <button onclick="downloadCsv('honor_roll')" class="btn">导出科内评优公示 CSV</button>
+            <button onclick="downloadCsv('anonymized')" class="btn">导出完全脱敏 CSV</button>
             <button onclick="downloadMd()" class="btn">导出 AKB 脱敏 MD</button>
           </div>
           <div class="btn-row" style="padding-top:10px;border-top:1px solid var(--border-soft);">
@@ -2399,7 +2573,9 @@
       Object.entries(DB.tableC).forEach(([fid, tc]) => {
         tableC[fid] = { ...tc, emp_code: tc.emp_code || idToCode[+fid] || '' };
       });
-      return { ...DB, tableA, tableB, tableC, exportedAt: new Date().toISOString() };
+      // Fix #3 (ChatGPT Audit): 严禁在同步包中导出明文密码或密码哈希
+      const { passwords: _pw, passwordHashes: _pwh, ...safeDb } = DB;
+      return { ...safeDb, tableA, tableB, tableC, schemaVersion: 8, exportedAt: new Date().toISOString() };
     }
     function downloadJson() { saveFile(`麻醉师资三方评价同步包_${new Date().toISOString().slice(0,10)}.json`, JSON.stringify(buildExportPayload(), null, 2), 'application/json'); }
 
@@ -2409,13 +2585,49 @@
       return Number.isFinite(t) ? t : 0;
     }
 
+    function reconcileTableCSignatures(tgt, tc) {
+      if (!tc || typeof tc !== 'object') return tc;
+      const isTg = Boolean(tgt && tgt.is_teaching_group);
+      const isDir = isBaseDirector(tgt);
+      const validBase = (tc.rev_base_code && ['2000725', '2003819'].includes(tc.rev_base_code) && tc.rev_base_code !== tgt?.emp_code && !isDir)
+        ? tc.rev_base_code : '';
+      const validEdu = tc.rev_edu_code === EDU_ACTOR.emp_code ? EDU_ACTOR.emp_code : '';
+      tc.rev_base_code = validBase;
+      if (!validBase) tc.rev_base_at = '';
+      tc.rev_edu_code = validEdu;
+      if (!validEdu) tc.rev_edu_at = '';
+
+      if (tc.status === 'rejected') {
+        tc.rev_base_code = ''; tc.rev_base_at = ''; tc.rev_edu_code = ''; tc.rev_edu_at = '';
+        return tc;
+      }
+      if (isDir) {
+        tc.status = validEdu ? 'approved' : 'pending_cross_review';
+      } else if (isTg) {
+        tc.status = (validBase && validEdu) ? 'approved' : 'pending_cross_review';
+      } else {
+        const legacyOrdAuth = Boolean(
+          tc.status === 'approved' && (
+            tc.reviewedByCode === EDU_ACTOR.emp_code
+            || (['2000725', '2003819'].includes(tc.reviewedByCode) && tc.reviewedByCode !== tgt?.emp_code)
+          )
+        );
+        tc.status = (validBase || validEdu || legacyOrdAuth) ? 'approved' : 'pending';
+      }
+      return tc;
+    }
+
     function mergeJsonData(snap, d) {
       if (!d || typeof d !== 'object') throw new Error('无效JSON对象');
       const stats = { addedRoster: 0, addedA: 0, addedB: 0, updatedB: 0, addedC: 0, updatedC: 0, skippedUnmapped: 0, blockedEscalation: 0 };
       const localCodeToId = Object.fromEntries(snap.roster.map(r => [r.emp_code, r.id]));
       const incIdToCode = {};
+      if (!snap.passwordHashes || typeof snap.passwordHashes !== 'object') {
+        snap.passwordHashes = buildPasswordHashes(snap.roster, snap.passwords || null);
+      }
+      delete snap.passwords;
 
-      // Fix #7: block privilege escalation on imported new roster entries
+      // Fix #7: block privilege escalation on imported new roster entries; never ingest external passwords
       if (Array.isArray(d.roster)) {
         d.roster.forEach(r => {
           if (!r || !r.emp_code) return;
@@ -2438,7 +2650,7 @@
               status: r.status === 'inactive' ? 'inactive' : 'active',
             });
             localCodeToId[r.emp_code] = newId;
-            if (snap.passwords) snap.passwords[r.emp_code] = DEFAULT_INIT_PW;
+            snap.passwordHashes[r.emp_code] = hashPasswordLocal(DEFAULT_INIT_PW);
             stats.addedRoster++;
           }
         });
@@ -2492,7 +2704,7 @@
         });
       }
 
-      // Per-module Table C timestamp merge + Fix #5/#7 authorization guard
+      // Per-module Table C timestamp merge + dual-sign reconciliation
       const modGroups = [
         { tsKey: 'ts_ethics', fields: ['ethics_deduct', 'ethics_note'] },
         { tsKey: 'ts_act', fields: ['sched_status', 'n_skill', 'n_round', 'n_case', 'n_lecture', 'n_super', 'research_detail', 'research_score', 'act_note'] },
@@ -2507,47 +2719,62 @@
           if (!fid) { stats.skippedUnmapped++; return; }
           const tgt = snap.roster.find(r => r.id === fid);
           const cur = snap.tableC[fid];
-          const incClean = { ...normalizeTableCEntry(fid, rawInc), emp_code: tgt?.emp_code || '' };
-          const isFinalRevAuth = (
-            incClean.reviewedByCode === EDU_ACTOR.emp_code
-            || (incClean.reviewedByRole === 'director' && incClean.reviewedByCode !== tgt?.emp_code && !isBaseDirector(tgt))
-          );
-          if ((tgt?.is_teaching_group || isBaseDirector(tgt)) && incClean.status === 'approved' && !isFinalRevAuth) {
-            incClean.status = 'pending_cross_review';
-          }
+          const incClean = reconcileTableCSignatures(tgt, { ...normalizeTableCEntry(fid, rawInc), emp_code: tgt?.emp_code || '' });
+
           if (!cur) {
             snap.tableC[fid] = incClean;
             stats.addedC++;
           } else {
             let changed = false;
-            const curNorm = normalizeTableCEntry(fid, cur);
+            const curNorm = reconcileTableCSignatures(tgt, normalizeTableCEntry(fid, cur));
             const merged = { ...curNorm };
             const incHasPerMod = modGroups.some(mg => Boolean(incClean[mg.tsKey]));
             const curHasPerMod = modGroups.some(mg => Boolean(curNorm[mg.tsKey]));
+            let newestChangedModTs = 0;
             modGroups.forEach(mg => {
               const incRawTs = incHasPerMod ? incClean[mg.tsKey] : incClean.updatedAt;
               const curRawTs = curHasPerMod ? curNorm[mg.tsKey] : curNorm.updatedAt;
               const incTs = parseTs(incRawTs);
               const curTs = parseTs(curRawTs);
-              if (incTs > curTs) {
+              const anyDiff = mg.fields.some(fn => incClean[fn] !== undefined && incClean[fn] !== merged[fn]);
+              if (incTs > curTs && anyDiff) {
                 mg.fields.forEach(fn => { if (incClean[fn] !== undefined) merged[fn] = incClean[fn]; });
-                if (incRawTs) merged[mg.tsKey] = incRawTs;
+                if (incHasPerMod && incRawTs) merged[mg.tsKey] = incRawTs;
+                newestChangedModTs = Math.max(newestChangedModTs, incTs);
                 changed = true;
               }
             });
+
+            if (incClean.rev_base_code && parseTs(incClean.rev_base_at) > parseTs(merged.rev_base_at)) {
+              merged.rev_base_code = incClean.rev_base_code;
+              merged.rev_base_at = incClean.rev_base_at || incClean.ts_review || incClean.updatedAt;
+              changed = true;
+            }
+            if (incClean.rev_edu_code && parseTs(incClean.rev_edu_at) > parseTs(merged.rev_edu_at)) {
+              merged.rev_edu_code = incClean.rev_edu_code;
+              merged.rev_edu_at = incClean.rev_edu_at || incClean.ts_review || incClean.updatedAt;
+              changed = true;
+            }
             const curRevTs = parseTs(curNorm.ts_review || (!curHasPerMod ? curNorm.updatedAt : 0));
-            const incRevTs = parseTs(incClean.ts_review || ((!incHasPerMod || isFinalRevAuth) ? incClean.updatedAt : 0));
-            const isPromotion = curNorm.status === 'pending_cross_review' && (incClean.status === 'approved' || incClean.status === 'rejected');
-            const authorized = (!tgt?.is_teaching_group && !isBaseDirector(tgt)) || isFinalRevAuth || incClean.status === 'pending_cross_review';
-            const blocksDowngrade = tgt?.is_teaching_group && curNorm.status === 'approved' && incClean.status !== 'approved' && !isFinalRevAuth;
-            if (!blocksDowngrade && authorized && ((isPromotion && incRevTs >= curRevTs) || (incRevTs > curRevTs))) {
-              merged.status = incClean.status;
+            const incRevTs = parseTs(incClean.ts_review || (!incHasPerMod ? incClean.updatedAt : 0));
+            const isExplicitRevAuth = Boolean(
+              incClean.reviewedByCode === EDU_ACTOR.emp_code
+              || (['2000725', '2003819'].includes(incClean.reviewedByCode) && incClean.reviewedByCode !== tgt?.emp_code && !isBaseDirector(tgt))
+            );
+            if (isExplicitRevAuth && incRevTs > curRevTs) {
               merged.veto = incClean.veto;
               merged.reviewedByRole = incClean.reviewedByRole;
               merged.reviewedByCode = incClean.reviewedByCode;
-              if (incClean.ts_review || incClean.updatedAt) merged.ts_review = incClean.ts_review || incClean.updatedAt;
+              merged.ts_review = incClean.ts_review || incClean.updatedAt;
+              if (incClean.status === 'rejected') merged.status = 'rejected';
+              else if (merged.status === 'rejected') merged.status = tgt?.is_teaching_group ? 'pending_cross_review' : 'pending';
               changed = true;
             }
+            if (newestChangedModTs > 0) {
+              if (merged.rev_base_at && parseTs(merged.rev_base_at) < newestChangedModTs) { merged.rev_base_code = ''; merged.rev_base_at = ''; }
+              if (merged.rev_edu_at && parseTs(merged.rev_edu_at) < newestChangedModTs) { merged.rev_edu_code = ''; merged.rev_edu_at = ''; }
+            }
+            reconcileTableCSignatures(tgt, merged);
             if (changed) {
               merged.updatedAt = new Date(Math.max(parseTs(curNorm.updatedAt), parseTs(incClean.updatedAt))).toISOString();
               snap.tableC[fid] = merged;
@@ -2581,10 +2808,23 @@
         try {
           const d = JSON.parse(rd.result);
           if (!Array.isArray(d.roster)) throw new Error('无效格式');
-          if (d.tableC) Object.keys(d.tableC).forEach(k => { d.tableC[k] = normalizeTableCEntry(+k, d.tableC[k]); });
+          const preservedHashes = (DB.passwordHashes && typeof DB.passwordHashes === 'object')
+            ? { ...DB.passwordHashes }
+            : buildPasswordHashes(d.roster, null);
+          d.roster.forEach(r => {
+            if (r && r.emp_code && !preservedHashes[r.emp_code]) preservedHashes[r.emp_code] = hashPasswordLocal(DEFAULT_INIT_PW);
+          });
+          if (!preservedHashes[EDU_ACTOR.emp_code]) preservedHashes[EDU_ACTOR.emp_code] = hashPasswordLocal(DEFAULT_INIT_PW);
+          if (d.tableC) {
+            Object.keys(d.tableC).forEach(k => {
+              const tgt = d.roster.find(r => r.id === +k);
+              d.tableC[k] = reconcileTableCSignatures(tgt, normalizeTableCEntry(+k, d.tableC[k]));
+            });
+          }
+          delete d.passwords;
+          d.passwordHashes = preservedHashes;
           DB = d;
-          if (!DB.passwords) { DB.passwords = {}; DB.roster.forEach(r => DB.passwords[r.emp_code] = DEFAULT_INIT_PW); }
-          saveDB(); toast('整库导入成功'); renderAll();
+          saveDB(); toast('整库导入成功（已保留本机登录密码）'); renderAll();
         } catch(err) { toast('导入失败：'+err.message,'err'); }
       };
       rd.readAsText(f);
@@ -2595,7 +2835,10 @@
     }
     function resetDemoData() {
       if (!confirm('将清空当前数据并载入 16 位师资演练示例数据（仅用于规则试算），确定继续？')) return;
-      DB = demoDB(); saveDB(); toast('已载入演练示例数据'); renderAll();
+      const curHashes = DB.passwordHashes;
+      DB = demoDB();
+      if (curHashes) DB.passwordHashes = { ...DB.passwordHashes, ...curHashes };
+      saveDB(); toast('已载入演练示例数据'); renderAll();
     }
 
     // Fix #8: OWASP CSV Formula Injection Defense
@@ -2619,23 +2862,32 @@
       return arr;
     }
 
-    function buildCsvContent(redacted) {
+    function buildCsvContent(mode) {
+      const effMode = mode === true ? 'anonymized' : (mode === false || !mode ? 'full' : mode);
       const ev = evaluateAll();
       let lines;
-      if (redacted) {
-        const buckets = { '优秀': [], '良好': [], '已反馈本人(非公示)': [] };
+      if (effMode === 'honor_roll') {
+        const buckets = { '优秀': [], '良好': [] };
         ev.all.forEach(r => {
-          const pubGrade = ['优秀', '良好'].includes(r.grade) ? r.grade : '已反馈本人(非公示)';
-          buckets[pubGrade].push({ label: fmtFaculty(r), title: r.title, pubGrade, action: r.grade === '优秀' ? '表彰奖励' : '-' });
+          if (r.grade === '优秀' || r.grade === '良好') {
+            buckets[r.grade].push({ name: r.name, title: r.title, grade: r.grade, note: r.grade === '优秀' ? '年度表彰奖励' : '年度良好保持' });
+          }
         });
-        const ordered = [
-          ...shuffleInPlace(buckets['优秀']),
-          ...shuffleInPlace(buckets['良好']),
-          ...shuffleInPlace(buckets['已反馈本人(非公示)']),
-        ];
+        const ordered = [...shuffleInPlace(buckets['优秀']), ...shuffleInPlace(buckets['良好'])];
+        lines = ordered.length
+          ? [['公示序号', '师资姓名', '职称', '评价等级', '表彰说明'], ...ordered.map((x, i) => [i + 1, x.name, x.title, x.grade, x.note])]
+          : [['公示序号', '师资姓名', '职称', '评价等级', '表彰说明'], ['-', '暂无已定档优秀/良好公示人选', '-', '-', '-']];
+      } else if (effMode === 'anonymized') {
+        const rowsAnon = ev.all.map(r => ({
+          title: r.title,
+          group: r.is_teaching_group ? '教管成员' : '普通带教',
+          pubGrade: ['优秀', '良好'].includes(r.grade) ? r.grade : '已反馈本人(非公示)',
+          action: r.grade === '优秀' ? '表彰奖励' : '-',
+        }));
+        shuffleInPlace(rowsAnon);
         lines = [
-          ['公示序号', '工号 姓名', '职称', '评价等级', '处理建议'],
-          ...ordered.map((x, i) => [i + 1, x.label, x.title, x.pubGrade, x.action]),
+          ['脱敏序号', '匿名师资代号', '职称', '岗位类别', '评价等级', '处理建议'],
+          ...rowsAnon.map((x, i) => [i + 1, `匿名师资-${String(i + 1).padStart(2, '0')}`, x.title, x.group, x.pubGrade, x.action]),
         ];
       } else {
         lines = [
@@ -2646,8 +2898,14 @@
       return '\ufeff' + lines.map(row => row.map(formatCsvCell).join(',')).join('\r\n');
     }
 
-    function downloadCsv(redacted) {
-      saveFile(redacted ? '麻醉基地师资评价_公示脱敏版.csv' : '麻醉基地师资年度评价汇总.csv', buildCsvContent(redacted), 'text/csv;charset=utf-8');
+    function downloadCsv(mode) {
+      const effMode = mode === true ? 'anonymized' : (mode === false || !mode ? 'full' : mode);
+      const fnameMap = {
+        full: '麻醉基地师资年度评价汇总.csv',
+        honor_roll: '麻醉基地师资评优公示名单_科内张贴.csv',
+        anonymized: '麻醉基地师资评价_完全脱敏归档.csv',
+      };
+      saveFile(fnameMap[effMode] || fnameMap.full, buildCsvContent(effMode), 'text/csv;charset=utf-8');
     }
     function downloadMd() {
       const ev = evaluateAll();
@@ -2663,7 +2921,7 @@
       saveFile('2026_麻醉基地师资评价结果分析_脱敏归档.md', md, 'text/markdown;charset=utf-8');
     }
 
-    window.__AEVAL__ = { evaluateAll, mergeJsonData, buildCsvContent, formatCsvCell, computeTableC, getDB: () => DB, setDB: (v) => { DB = v; }, defaultDB, demoDB };
+    window.__AEVAL__ = { evaluateAll, mergeJsonData, buildExportPayload, buildCsvContent, formatCsvCell, computeTableC, hashPasswordLocal, verifyPasswordLocal, getDB: () => DB, setDB: (v) => { DB = v; }, defaultDB, demoDB };
 
     if (new URLSearchParams(window.location.search).get('mode') === 'resident') {
       enterResidentMode();

@@ -182,15 +182,24 @@ async def upload_ledger_file(
 def download_leaderboard_csv(
     cycle_id: int,
     redacted: bool = False,
+    mode: str | None = None,
     token: str | None = None,
     header_token: str | None = Depends(get_token_header),
 ) -> Response:
     with get_conn() as conn:
         actor = resolve_actor(conn, header_token or token)
         require_roles(actor, {"secretary", "director"})
+        if mode is not None and mode not in {"full", "honor_roll", "anonymized"}:
+            raise HTTPException(status_code=400, detail="导出模式仅支持 full / honor_roll / anonymized")
+        eff_mode = mode or ("anonymized" if redacted else "full")
         data = evaluate_cycle(conn, cycle_id)
-        csv_text = export_leaderboard_csv(data, redacted=redacted)
-        fname = f"麻醉基地师资年度评价_{'科室公示脱敏版' if redacted else '年度汇总完整版'}.csv"
+        csv_text = export_leaderboard_csv(data, redacted=redacted, mode=eff_mode)
+        label_map = {
+            "full": "年度汇总完整版",
+            "honor_roll": "科内评优公示名单",
+            "anonymized": "完全脱敏归档版",
+        }
+        fname = f"麻醉基地师资年度评价_{label_map[eff_mode]}.csv"
         return Response(
             content=csv_text.encode("utf-8"),
             media_type="text/csv; charset=utf-8",

@@ -125,9 +125,9 @@ def compute_table_c_modules(
     if is_base_director:
         recusal_req = "须科教科独立复核(基地主任回避)"
     elif is_teaching_group:
-        recusal_req = "须基地主任(非本人)+科教科联合复核"
+        recusal_req = "须基地主任/督导(非本人)+科教科联合双签复核"
     else:
-        recusal_req = "常规审核(基地主任+科教科终审)"
+        recusal_req = "常规终审(基地主任或科教科核准)"
 
     return {
         "ethics_awareness": c1,
@@ -506,7 +506,7 @@ def evaluate_cycle(conn: sqlite3.Connection, cycle_id: int) -> dict[str, Any]:
                     "missing_evidence": tc_comp["missing_evidence"] if tc_comp else False,
                     "verdict": tc_comp["verdict"] if tc_comp else "待录入",
                     "recusal_req": tc_comp["recusal_req"] if tc_comp else (
-                        "须科教科独立复核(基地主任回避)" if is_dir else ("须基地主任(非本人)+科教科联合复核" if bool(f["is_teaching_group"]) else "常规审核(基地主任+科教科终审)")
+                        "须科教科独立复核(基地主任回避)" if is_dir else ("须基地主任/督导(非本人)+科教科联合双签复核" if bool(f["is_teaching_group"]) else "常规终审(基地主任或科教科核准)")
                     ),
                     "dims": tc_dims,
                     "supervision_count": len([s for s in sup_by_f[fid] if not bool(s["is_remedial_followup"])]),

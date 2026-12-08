@@ -218,5 +218,13 @@ def assert_can_final_review_table_c(
         )
 
 
+def is_base_side_reviewer(actor: Actor) -> bool:
+    return (not actor.is_edu_office) and (actor.emp_code in {"2000725", "2003819"})
+
+
+def is_edu_side_reviewer(actor: Actor) -> bool:
+    return bool(actor.is_edu_office)
+
+
 def get_token_header(x_eval_token: str | None = Header(default=None)) -> str | None:
     return x_eval_token

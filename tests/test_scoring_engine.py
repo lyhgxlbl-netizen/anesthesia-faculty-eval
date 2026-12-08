@@ -352,7 +352,18 @@ class TestScoringEngineV2(unittest.TestCase):
         self.assertEqual(res1["mgmt_total"], 66.0)
         self.assertTrue(res1["missing_evidence"])
         self.assertEqual(res1["verdict"], "⚠️缺督导/扣分依据")
-        self.assertEqual(res1["recusal_req"], "常规审核(基地主任+科教科终审)")
+        self.assertEqual(res1["recusal_req"], "常规终审(基地主任或科教科核准)")
+
+        res_tg = compute_table_c_modules(
+            {
+                "ethics_deduct": 0, "sched_status": "正常排课", "n_skill": 5,
+                "exam_deduct": 0, "norm_deduct": 0, "meeting_attend": "是",
+                "super_raw": "14", "research_score": 10, "ethics_note": "依据完整",
+            },
+            is_teaching_group=True,
+            is_base_director=False,
+        )
+        self.assertEqual(res_tg["recusal_req"], "须基地主任/督导(非本人)+科教科联合双签复核")
 
         # 2. Percentage super_raw conversion + base director recusal
         res2 = compute_table_c_modules(

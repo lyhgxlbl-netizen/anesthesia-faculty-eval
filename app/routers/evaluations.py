@@ -30,6 +30,8 @@ from app.recusal import (
     assert_not_self_eval,
     get_token_header,
     initial_review_status_for_target,
+    is_base_side_reviewer,
+    is_edu_side_reviewer,
     require_roles,
     resolve_actor,
 )
@@ -239,6 +241,10 @@ def _save_table_c_row(
     review_status: str,
     submitted_by_id: int | None,
     approved_by_id: int | None,
+    rev_base_code: str = "",
+    rev_base_at: str = "",
+    rev_edu_code: str = "",
+    rev_edu_at: str = "",
 ) -> tuple[int, dict[str, Any]]:
     comp = compute_table_c_modules(
         {**raw_fields, "veto_flag": int(veto_flag)},
@@ -258,8 +264,10 @@ def _save_table_c_row(
             exam_deduct, norm_deduct, norm_note,
             meeting_attend, meeting_deduct, meeting_note,
             super_raw, super_note,
-            review_status, submitted_by_id, approved_by_id, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            review_status, submitted_by_id, approved_by_id,
+            rev_base_code, rev_base_at, rev_edu_code, rev_edu_at,
+            updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(cycle_id, faculty_id) DO UPDATE SET
             ethics_awareness = excluded.ethics_awareness,
             teaching_activity = excluded.teaching_activity,
@@ -294,6 +302,10 @@ def _save_table_c_row(
             review_status = excluded.review_status,
             submitted_by_id = excluded.submitted_by_id,
             approved_by_id = excluded.approved_by_id,
+            rev_base_code = excluded.rev_base_code,
+            rev_base_at = excluded.rev_base_at,
+            rev_edu_code = excluded.rev_edu_code,
+            rev_edu_at = excluded.rev_edu_at,
             updated_at = excluded.updated_at
         """,
         (
@@ -323,6 +335,10 @@ def _save_table_c_row(
             review_status,
             submitted_by_id,
             approved_by_id,
+            rev_base_code,
+            rev_base_at,
+            rev_edu_code,
+            rev_edu_at,
             ts,
         ),
     )
@@ -362,12 +378,30 @@ def upsert_table_c(
         if comp["mgmt_total"] < 70.0 and not comp["combined_note"]:
             raise HTTPException(status_code=422, detail="表C得分低于70分时，须在依据说明中填写明确扣分依据")
 
-        if is_dir and not actor.is_edu_office:
+        ts_now = now_iso()
+        rev_base_code, rev_base_at, rev_edu_code, rev_edu_at = "", "", "", ""
+        if is_dir:
+            if actor.is_edu_office and not comp["missing_evidence"]:
+                review_status = "approved"
+                rev_edu_code, rev_edu_at = actor.emp_code, ts_now
+            else:
+                review_status = "pending_cross_review"
+        elif is_tg:
+            # 其余教管成员强制基地侧 + 科教科联合双签，单次整表提交最多只记操作方半签，不可一步生效
             review_status = "pending_cross_review"
+            if not comp["missing_evidence"]:
+                if is_edu_side_reviewer(actor):
+                    rev_edu_code, rev_edu_at = actor.emp_code, ts_now
+                elif is_base_side_reviewer(actor):
+                    rev_base_code, rev_base_at = actor.emp_code, ts_now
         elif comp["missing_evidence"]:
-            review_status = "pending_cross_review" if is_tg else "pending"
+            review_status = "pending"
         else:
             review_status = "approved"
+            if is_edu_side_reviewer(actor):
+                rev_edu_code, rev_edu_at = actor.emp_code, ts_now
+            elif is_base_side_reviewer(actor):
+                rev_base_code, rev_base_at = actor.emp_code, ts_now
 
         cid, comp = _save_table_c_row(
             conn,
@@ -380,6 +414,10 @@ def upsert_table_c(
             review_status,
             None if actor.is_edu_office else actor.id,
             (None if actor.is_edu_office else actor.id) if review_status == "approved" else None,
+            rev_base_code,
+            rev_base_at,
+            rev_edu_code,
+            rev_edu_at,
         )
         write_audit(
             conn, actor.emp_code, actor.system_role, "upsert_table_c", "table_c", cid,
@@ -390,6 +428,8 @@ def upsert_table_c(
             "base_score": comp["mgmt_total"],
             "mgmt_total": comp["mgmt_total"],
             "review_status": review_status,
+            "rev_base_code": rev_base_code,
+            "rev_edu_code": rev_edu_code,
             **comp,
         }
 
@@ -445,15 +485,8 @@ def patch_table_c_module(
                 merged[field_name] = payload[field_name]
 
         veto_flag = bool(merged.get("veto_flag", 0))
+        # 模块改动后一律回退待复核状态并清空既往双签，确保复核双方看到的是最新分数
         review_status = "pending_cross_review" if is_tg else "pending"
-        approved_by_id = None
-        if actor.emp_code in TABLE_C_FINAL_REVIEWERS and not (is_dir and not actor.is_edu_office):
-            prev_st = str(merged.get("review_status", ""))
-            comp_chk = compute_table_c_modules(merged, is_tg, is_dir)
-            if prev_st == "approved" and not comp_chk["missing_evidence"]:
-                review_status = "approved"
-                approved_by_id = existing["approved_by_id"] if existing else None
-
         cid, comp = _save_table_c_row(
             conn,
             req.cycle_id,
@@ -464,7 +497,11 @@ def patch_table_c_module(
             veto_flag,
             review_status,
             None if actor.is_edu_office else actor.id,
-            approved_by_id,
+            None,
+            "",
+            "",
+            "",
+            "",
         )
         write_audit(
             conn, actor.emp_code, actor.system_role, f"patch_table_c_{req.module}", "table_c", cid,
@@ -485,18 +522,92 @@ def review_table_c(
         assert_cycle_mutable(conn, int(row["cycle_id"]))
         assert_can_final_review_table_c(conn, actor, int(row["faculty_id"]), "表C教管年度考核评分复核")
         tgt = conn.execute("SELECT emp_code, is_teaching_group FROM faculty_roster WHERE id = ?", (int(row["faculty_id"]),)).fetchone()
-        comp = compute_table_c_modules(dict(row), bool(tgt["is_teaching_group"]), str(tgt["emp_code"]) == BASE_DIRECTOR_EMP_CODE)
-        if req.decision == "approved" and comp["missing_evidence"]:
+        is_tg = bool(tgt["is_teaching_group"])
+        tgt_code = str(tgt["emp_code"])
+        is_dir = tgt_code == BASE_DIRECTOR_EMP_CODE
+        comp = compute_table_c_modules(dict(row), is_tg, is_dir)
+
+        ts_now = now_iso()
+        if req.decision == "rejected":
+            conn.execute(
+                """
+                UPDATE table_c_mgmt_evals
+                SET review_status = 'rejected', approved_by_id = NULL,
+                    rev_base_code = '', rev_base_at = '', rev_edu_code = '', rev_edu_at = '',
+                    updated_at = ?
+                WHERE id = ?
+                """,
+                (ts_now, record_id),
+            )
+            write_audit(conn, actor.emp_code, actor.system_role, "review_table_c_rejected", "table_c", record_id, {"note": req.review_note})
+            return {"id": record_id, "review_status": "rejected", "reviewer": actor.name, "message": "表C已退回重评，既有的复核签核已清零"}
+
+        if comp["missing_evidence"]:
             raise HTTPException(
                 status_code=422,
                 detail="⚠️缺督导/扣分依据：总分≥85或<70须补充客观依据后方可归档通过",
             )
+
+        rev_base_code = str(row["rev_base_code"] or "")
+        rev_base_at = str(row["rev_base_at"] or "")
+        rev_edu_code = str(row["rev_edu_code"] or "")
+        rev_edu_at = str(row["rev_edu_at"] or "")
+
+        if is_edu_side_reviewer(actor):
+            rev_edu_code, rev_edu_at = actor.emp_code, ts_now
+        elif is_base_side_reviewer(actor):
+            rev_base_code, rev_base_at = actor.emp_code, ts_now
+
+        if is_dir:
+            # 基地主任仅限 EDU001 独立复核
+            new_status = "approved"
+            msg = "已由科教科(EDU001)独立复核通过"
+        elif is_tg:
+            # 其余教管成员强制 基地侧(非本人) + 科教科(EDU001) 双签齐备方生效
+            has_base = bool(rev_base_code and rev_base_code != tgt_code)
+            has_edu = bool(rev_edu_code)
+            if has_base and has_edu:
+                new_status = "approved"
+                msg = f"联合双签完成（基地 {rev_base_code} + 科教科 {rev_edu_code}），表C已正式生效"
+            else:
+                new_status = "pending_cross_review"
+                waiting = "科教科(EDU001)" if has_base else "基地主任/非本人督导"
+                msg = f"已记录{'科教科' if actor.is_edu_office else '基地侧'}签核，仍须{waiting}联合复核通过后方可生效"
+        else:
+            new_status = "approved"
+            msg = f"已由 {actor.name} 常规终审通过"
+
         conn.execute(
-            "UPDATE table_c_mgmt_evals SET review_status = ?, approved_by_id = ?, updated_at = ? WHERE id = ?",
-            (req.decision, None if actor.is_edu_office else actor.id, now_iso(), record_id),
+            """
+            UPDATE table_c_mgmt_evals
+            SET review_status = ?, approved_by_id = ?,
+                rev_base_code = ?, rev_base_at = ?, rev_edu_code = ?, rev_edu_at = ?,
+                updated_at = ?
+            WHERE id = ?
+            """,
+            (
+                new_status,
+                (None if actor.is_edu_office else actor.id) if new_status == "approved" else None,
+                rev_base_code,
+                rev_base_at,
+                rev_edu_code,
+                rev_edu_at,
+                ts_now,
+                record_id,
+            ),
         )
-        write_audit(conn, actor.emp_code, actor.system_role, f"review_table_c_{req.decision}", "table_c", record_id, {"note": req.review_note})
-        return {"id": record_id, "review_status": req.decision, "reviewer": actor.name}
+        write_audit(
+            conn, actor.emp_code, actor.system_role, f"review_table_c_{new_status}", "table_c", record_id,
+            {"note": req.review_note, "rev_base_code": rev_base_code, "rev_edu_code": rev_edu_code},
+        )
+        return {
+            "id": record_id,
+            "review_status": new_status,
+            "reviewer": actor.name,
+            "rev_base_code": rev_base_code,
+            "rev_edu_code": rev_edu_code,
+            "message": msg,
+        }
 
 
 @router.post("/table-c/{record_id}/veto")
@@ -510,12 +621,34 @@ def toggle_veto_table_c(
             raise HTTPException(status_code=404, detail="表C评分记录不存在")
         assert_cycle_mutable(conn, int(row["cycle_id"]))
         assert_can_final_review_table_c(conn, actor, int(row["faculty_id"]), "表C一票否决判定")
-        conn.execute(
-            "UPDATE table_c_mgmt_evals SET veto_flag = ?, updated_at = ? WHERE id = ?",
-            (int(req.veto_flag), now_iso(), record_id),
-        )
-        write_audit(conn, actor.emp_code, actor.system_role, "veto_table_c", "table_c", record_id, {"veto_flag": req.veto_flag})
-        return {"id": record_id, "veto_flag": req.veto_flag}
+        tgt = conn.execute("SELECT emp_code, is_teaching_group FROM faculty_roster WHERE id = ?", (int(row["faculty_id"]),)).fetchone()
+        is_tg = bool(tgt["is_teaching_group"])
+        is_dir = str(tgt["emp_code"]) == BASE_DIRECTOR_EMP_CODE
+        ts_now = now_iso()
+        if is_tg and not is_dir:
+            # 教管成员触发/解除一票否决也须走双签确认
+            rev_base_code = actor.emp_code if is_base_side_reviewer(actor) else ""
+            rev_base_at = ts_now if rev_base_code else ""
+            rev_edu_code = actor.emp_code if is_edu_side_reviewer(actor) else ""
+            rev_edu_at = ts_now if rev_edu_code else ""
+            conn.execute(
+                """
+                UPDATE table_c_mgmt_evals
+                SET veto_flag = ?, review_status = 'pending_cross_review', approved_by_id = NULL,
+                    rev_base_code = ?, rev_base_at = ?, rev_edu_code = ?, rev_edu_at = ?, updated_at = ?
+                WHERE id = ?
+                """,
+                (int(req.veto_flag), rev_base_code, rev_base_at, rev_edu_code, rev_edu_at, ts_now, record_id),
+            )
+            st_out = "pending_cross_review"
+        else:
+            conn.execute(
+                "UPDATE table_c_mgmt_evals SET veto_flag = ?, updated_at = ? WHERE id = ?",
+                (int(req.veto_flag), ts_now, record_id),
+            )
+            st_out = str(row["review_status"])
+        write_audit(conn, actor.emp_code, actor.system_role, "veto_table_c", "table_c", record_id, {"veto_flag": req.veto_flag, "review_status": st_out})
+        return {"id": record_id, "veto_flag": req.veto_flag, "review_status": st_out}
 
 
 # =============================================================================

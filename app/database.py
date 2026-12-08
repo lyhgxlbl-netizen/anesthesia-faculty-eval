@@ -160,6 +160,10 @@ CREATE TABLE IF NOT EXISTS table_c_mgmt_evals (
     review_status TEXT NOT NULL DEFAULT 'approved' CHECK (review_status IN ('pending', 'pending_cross_review', 'approved', 'rejected')),
     submitted_by_id INTEGER REFERENCES faculty_roster(id),
     approved_by_id INTEGER REFERENCES faculty_roster(id),
+    rev_base_code TEXT NOT NULL DEFAULT '',
+    rev_base_at TEXT NOT NULL DEFAULT '',
+    rev_edu_code TEXT NOT NULL DEFAULT '',
+    rev_edu_at TEXT NOT NULL DEFAULT '',
     updated_at TEXT NOT NULL,
     UNIQUE(cycle_id, faculty_id)
 );
@@ -272,6 +276,10 @@ def init_db(db_path: Path | None = None) -> Path:
             ("meeting_note", "TEXT NOT NULL DEFAULT ''"),
             ("super_raw", "TEXT NOT NULL DEFAULT '未评分'"),
             ("super_note", "TEXT NOT NULL DEFAULT ''"),
+            ("rev_base_code", "TEXT NOT NULL DEFAULT ''"),
+            ("rev_base_at", "TEXT NOT NULL DEFAULT ''"),
+            ("rev_edu_code", "TEXT NOT NULL DEFAULT ''"),
+            ("rev_edu_at", "TEXT NOT NULL DEFAULT ''"),
         ]
         for col_name, col_def in migrations:
             if col_name not in tc_cols:
