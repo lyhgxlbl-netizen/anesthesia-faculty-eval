@@ -3,7 +3,7 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const { createLocalStore } = require('./storage');
+const { createLocalStore, resolveCloudBaseInitOptions } = require('./storage');
 const { createHandler, TABLE_C_MODULES, computeTableC, createInitialRosterAndPasswords } = require('./core');
 const { createServer, main } = require('./index');
 
@@ -300,6 +300,141 @@ async function runTests() {
     headers: {},
   });
   assert.strictEqual(scfEventResp.statusCode, 200);
+
+  // HTTP 访问：GET + query action=health，path 被折成 /
+  const getQueryHealth = await main({
+    httpMethod: 'GET',
+    path: '/',
+    queryStringParameters: { action: 'health' },
+    headers: { host: 'aeval.example' },
+  });
+  assert.strictEqual(getQueryHealth.statusCode, 200);
+  assert.strictEqual(jsonBody(getQueryHealth).ok, true);
+  assert.strictEqual(jsonBody(getQueryHealth).service, 'aeval-api');
+
+  // query 只出现在 multiValueQueryStringParameters，且 path 不是健康检查路由
+  const multiValueHealth = await main({
+    httpMethod: 'GET',
+    path: '/gateway-collapsed',
+    queryStringParameters: null,
+    multiValueQueryStringParameters: { action: ['health'] },
+    headers: {},
+  });
+  assert.strictEqual(multiValueHealth.statusCode, 200);
+  assert.strictEqual(jsonBody(multiValueHealth).ok, true);
+
+  // 缺 httpMethod 时不得把 query/path 清成空 POST（否则会 404「未识别接口动作: /」）
+  const preservedQuery = await main({
+    path: '/',
+    queryStringParameters: { action: 'public_roster' },
+    headers: { host: 'aeval.example' },
+    requestContext: { requestId: 'req-synthetic', path: '/' },
+  });
+  assert.strictEqual(preservedQuery.statusCode, 200, jsonBody(preservedQuery).error || '');
+  assert.strictEqual(jsonBody(preservedQuery).roster.length, 16);
+  assert.notStrictEqual(jsonBody(preservedQuery).error, '未识别接口动作: /');
+
+  const preservedPath = await main({ path: '/health', headers: {} });
+  assert.strictEqual(preservedPath.statusCode, 200);
+  assert.strictEqual(jsonBody(preservedPath).service, 'aeval-api');
+
+  // API 网关把 query 放在 queryString 对象，method 只放在 requestContext.httpMethod
+  const queryStringObject = await main({
+    path: '/',
+    queryStringParameters: null,
+    queryString: { action: 'public_roster' },
+    requestContext: { httpMethod: 'GET', path: '/' },
+    headers: {},
+  });
+  assert.strictEqual(queryStringObject.statusCode, 200);
+  assert.strictEqual(jsonBody(queryStringObject).roster.length, 16);
+
+  // 函数 URL：rawQueryString，且 queryStringParameters 为空
+  const rawQuery = await main({
+    rawPath: '/',
+    rawQueryString: 'action=public_roster',
+    queryStringParameters: null,
+    requestContext: { http: { method: 'GET', path: '/' } },
+    headers: {},
+  });
+  assert.strictEqual(rawQuery.statusCode, 200);
+  assert.strictEqual(jsonBody(rawQuery).roster.length, 16);
+
+  // 动作在 body / 事件字段里，path 仍是 /
+  const bodyAction = await main({
+    path: '/',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ action: 'health' }),
+    isBase64Encoded: false,
+  });
+  assert.strictEqual(bodyAction.statusCode, 200);
+  assert.strictEqual(jsonBody(bodyAction).ok, true);
+
+  const eventAction = await main({
+    path: '/',
+    headers: { host: 'aeval.example' },
+    action: 'public_roster',
+  });
+  assert.strictEqual(eventAction.statusCode, 200);
+  assert.strictEqual(jsonBody(eventAction).roster.length, 16);
+
+  // 真正的 callFunction 入参没有 HTTP 字段，仍按 POST + body 处理
+  const directCall = await main({
+    action: 'auth_login',
+    payload: { emp_code: '2007112', password: '88888888' },
+  });
+  assert.strictEqual(directCall.statusCode, 200);
+  assert.strictEqual(jsonBody(directCall).actor.id, 5);
+
+  // 读接口在页面里改为 POST，避免网关丢 GET query
+  assert.match(
+    pagesHtml,
+    /if \(action === 'health' \|\| action === 'public_roster' \|\| action === 'sync_state'\) method = 'POST'/,
+  );
+
+  // AEVAL_SECRET_* 是可写别名；TCB_SECRET_* 保留名留空时不得挡住它。值均为合成串。
+  const aevalSecrets = resolveCloudBaseInitOptions({
+    SCF_NAMESPACE: 'ns-synthetic',
+    TCB_SECRET_ID: '',
+    TCB_SECRET_KEY: '',
+    AEVAL_SECRET_ID: ' SID_SYNTHETIC ',
+    AEVAL_SECRET_KEY: ' SKEY_SYNTHETIC ',
+  });
+  assert.strictEqual(aevalSecrets.env, 'ns-synthetic');
+  assert.strictEqual(aevalSecrets.secretId, 'SID_SYNTHETIC');
+  assert.strictEqual(aevalSecrets.secretKey, 'SKEY_SYNTHETIC');
+  assert.strictEqual(aevalSecrets.accessKey, undefined);
+
+  const apiKeyWins = resolveCloudBaseInitOptions({
+    TCB_ENV_ID: 'env-synthetic',
+    CLOUDBASE_APIKEY: 'apikey-synthetic',
+    AEVAL_SECRET_ID: 'SID_SYNTHETIC',
+    AEVAL_SECRET_KEY: 'SKEY_SYNTHETIC',
+  });
+  assert.strictEqual(apiKeyWins.accessKey, 'apikey-synthetic');
+  assert.strictEqual(apiKeyWins.secretId, undefined);
+
+  const tencentCloudWins = resolveCloudBaseInitOptions({
+    TCB_ENV: 'env-synthetic',
+    TENCENTCLOUD_SECRETID: 'tc-sid-synthetic',
+    TENCENTCLOUD_SECRETKEY: 'tc-skey-synthetic',
+    TENCENTCLOUD_SESSIONTOKEN: 'tc-token-synthetic',
+    AEVAL_SECRET_ID: 'SID_SYNTHETIC',
+    AEVAL_SECRET_KEY: 'SKEY_SYNTHETIC',
+  });
+  assert.strictEqual(tencentCloudWins.secretId, 'tc-sid-synthetic');
+  assert.strictEqual(tencentCloudWins.secretKey, 'tc-skey-synthetic');
+  assert.strictEqual(tencentCloudWins.sessionToken, 'tc-token-synthetic');
+
+  const tcbPairWins = resolveCloudBaseInitOptions({
+    TCB_ENV_ID: 'env-synthetic',
+    TCB_SECRET_ID: 'tcb-sid-synthetic',
+    TCB_SECRET_KEY: 'tcb-skey-synthetic',
+    AEVAL_SECRET_ID: 'SID_SYNTHETIC',
+    AEVAL_SECRET_KEY: 'SKEY_SYNTHETIC',
+  });
+  assert.strictEqual(tcbPairWins.secretId, 'tcb-sid-synthetic');
+  assert.strictEqual(tcbPairWins.secretKey, 'tcb-skey-synthetic');
 
   console.log('ALL CLOUDBASE AEVAL-API CORE TESTS PASSED');
 }

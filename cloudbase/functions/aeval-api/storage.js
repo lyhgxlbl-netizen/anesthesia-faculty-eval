@@ -6,6 +6,48 @@ const path = require('path');
 const COLLECTION_NAME = process.env.AEVAL_COLLECTION || 'aeval_kv';
 const DOC_ID = process.env.AEVAL_DOC_ID || 'main_state_v8';
 
+function readEnv(env, key) {
+  const value = env && env[key];
+  return typeof value === 'string' && value.trim() ? value.trim() : '';
+}
+
+/**
+ * 组装 tcb.init 参数。只读环境变量，不在代码里写密钥。
+ * TCB_SECRET_ID / TCB_SECRET_KEY 是平台保留名，控制台无法保存；
+ * 部署时用 AEVAL_SECRET_ID / AEVAL_SECRET_KEY 作为可写别名。
+ */
+function resolveCloudBaseInitOptions(env = process.env) {
+  const envId = readEnv(env, 'TCB_ENV') || readEnv(env, 'TCB_ENV_ID') || readEnv(env, 'SCF_NAMESPACE');
+  const opts = {};
+  if (envId) opts.env = envId;
+
+  const apiKey = readEnv(env, 'CLOUDBASE_APIKEY');
+  if (apiKey) {
+    // CloudBase HTTP 云函数不会自动注入临时密钥，按官方规范显式传入 accessKey
+    opts.accessKey = apiKey;
+    return opts;
+  }
+
+  const pairs = [
+    ['TENCENTCLOUD_SECRETID', 'TENCENTCLOUD_SECRETKEY', 'TENCENTCLOUD_SESSIONTOKEN'],
+    ['TCB_SECRET_ID', 'TCB_SECRET_KEY', ''],
+    ['AEVAL_SECRET_ID', 'AEVAL_SECRET_KEY', ''],
+  ];
+  for (const [idKey, keyKey, tokenKey] of pairs) {
+    const secretId = readEnv(env, idKey);
+    const secretKey = readEnv(env, keyKey);
+    if (!secretId || !secretKey) continue;
+    opts.secretId = secretId;
+    opts.secretKey = secretKey;
+    if (tokenKey) {
+      const sessionToken = readEnv(env, tokenKey);
+      if (sessionToken) opts.sessionToken = sessionToken;
+    }
+    return opts;
+  }
+  return opts;
+}
+
 function createCloudBaseStore() {
   let tcb;
   try {
@@ -14,24 +56,9 @@ function createCloudBaseStore() {
     throw new Error('缺少依赖 @cloudbase/node-sdk，请在腾讯云开发开启自动安装依赖或执行 npm install');
   }
 
-  const env = process.env.TCB_ENV || process.env.TCB_ENV_ID || process.env.SCF_NAMESPACE;
-  if (!env) {
+  const opts = resolveCloudBaseInitOptions(process.env);
+  if (!opts.env) {
     throw new Error('缺少环境变量 TCB_ENV / TCB_ENV_ID / SCF_NAMESPACE');
-  }
-
-  const opts = { env };
-  if (process.env.CLOUDBASE_APIKEY) {
-    // CloudBase HTTP 云函数不会自动注入临时密钥，按官方规范显式传入 accessKey
-    opts.accessKey = process.env.CLOUDBASE_APIKEY;
-  } else if (process.env.TENCENTCLOUD_SECRETID && process.env.TENCENTCLOUD_SECRETKEY) {
-    opts.secretId = process.env.TENCENTCLOUD_SECRETID;
-    opts.secretKey = process.env.TENCENTCLOUD_SECRETKEY;
-    if (process.env.TENCENTCLOUD_SESSIONTOKEN) {
-      opts.sessionToken = process.env.TENCENTCLOUD_SESSIONTOKEN;
-    }
-  } else if (process.env.TCB_SECRET_ID && process.env.TCB_SECRET_KEY) {
-    opts.secretId = process.env.TCB_SECRET_ID;
-    opts.secretKey = process.env.TCB_SECRET_KEY;
   }
 
   const app = tcb.init(opts);
@@ -190,6 +217,7 @@ function createAutoStore(options = {}) {
 module.exports = {
   COLLECTION_NAME,
   DOC_ID,
+  resolveCloudBaseInitOptions,
   createCloudBaseStore,
   createLocalStore,
   createAutoStore,

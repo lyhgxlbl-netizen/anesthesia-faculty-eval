@@ -732,6 +732,8 @@
       }
     }
     async function cloudCall(action, payload = {}, method = 'POST', customBaseUrl = null) {
+      // 读接口同样 POST：CloudBase HTTP 网关会把 GET 折成 path=/ 并丢掉 query，动作只放在 JSON body 里才稳定。
+      if (action === 'health' || action === 'public_roster' || action === 'sync_state') method = 'POST';
       const base = sanitizeCloudUrl(customBaseUrl || getCloudUrl());
       if (!base) throw new Error('尚未配置有效的 CloudBase HTTPS 接口地址');
       const sep = base.includes('?') ? '&' : '?';
