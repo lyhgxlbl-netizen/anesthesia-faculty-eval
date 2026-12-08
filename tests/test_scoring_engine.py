@@ -379,6 +379,60 @@ class TestScoringEngineV2(unittest.TestCase):
         self.assertEqual(_safe_csv_cell("-12.5"), "-12.5")
         self.assertEqual(_safe_csv_cell(-3.2), "-3.2")
 
+    def test_clean_initial_state_then_progressive_auto_ranking(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            clean_db = Path(td) / "clean_init.db"
+            init_db(clean_db)
+            with get_conn(clean_db) as conn:
+                sres = seed_database(conn)  # default include_demo_data=False
+                self.assertFalse(sres["demo_data"])
+                cid = int(sres["cycle_id"])
+                data0 = evaluate_cycle(conn, cid)
+                self.assertEqual(data0["summary"]["faculty_count"], 16)
+                self.assertEqual(data0["summary"]["ranked_count"], 0)
+                self.assertEqual(data0["summary"]["excellent_cap"], 0)
+                self.assertEqual(data0["summary"]["valid_resident_eval_total"], 0)
+                self.assertEqual(data0["summary"]["data_insufficient_count"], 0)
+                self.assertEqual(data0["summary"]["avg_weighted_total"], 0.0)
+                self.assertIsNone(data0["summary"]["dept_resident_median"])
+                self.assertTrue(all(r["grade"] == "待评" and r["rank"] is None and r["weighted_total"] is None for r in data0["leaderboard"]))
+
+                # After 3 Table A + Table B + approved Table C for 黄晓敏 (id=8 in DB order -> pick by emp_code)
+                fid = int(conn.execute("SELECT id FROM faculty_roster WHERE emp_code = '2007112'").fetchone()["id"])
+                for idx in range(3):
+                    conn.execute(
+                        """
+                        INSERT INTO table_a_resident_evals (
+                            cycle_id, faculty_id, rater_code, rotation_month,
+                            attitude_score, content_score, method_score, effect_score,
+                            total_score, is_valid, invalid_reason, comments, created_at
+                        ) VALUES (?, ?, ?, '2026-12', 23, 23, 23, 23, 92, 1, '', '', '2026-12-08T00:00:00Z')
+                        """,
+                        (cid, fid, f"X2026-90{idx}"),
+                    )
+                conn.execute(
+                    """
+                    INSERT INTO table_c_mgmt_evals (
+                        cycle_id, faculty_id, ethics_awareness, teaching_activity, teaching_norm,
+                        meeting_coop, supervision_cap, research_dev, base_score, bonus_score,
+                        mgmt_total, veto_flag, evidence_note,
+                        ethics_deduct, ethics_note, sched_status, n_skill, research_score,
+                        exam_deduct, norm_deduct, meeting_attend, meeting_deduct, super_raw,
+                        review_status, updated_at
+                    ) VALUES (?, ?, 10, 30, 30, 0, 14, 8, 92, 0, 92, 0, '现场督导依据',
+                              0, '现场督导依据', '正常排课', 5, 8, 0, 0, '否', 0, '14',
+                              'approved', '2026-12-08T00:00:00Z')
+                    """,
+                    (cid, fid),
+                )
+                data1 = evaluate_cycle(conn, cid)
+                self.assertEqual(data1["summary"]["ranked_count"], 1)
+                self.assertEqual(data1["summary"]["excellent_cap"], 1)
+                row = next(r for r in data1["leaderboard"] if r["faculty_id"] == fid)
+                self.assertEqual(row["rank"], 1)
+                self.assertAlmostEqual(row["weighted_total"], 92.0, places=1)
+                self.assertEqual(row["grade"], "优秀")
+
 
 if __name__ == "__main__":
     unittest.main()

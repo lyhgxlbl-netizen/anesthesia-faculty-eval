@@ -1,6 +1,7 @@
 """FastAPI application entrypoint for the Anesthesiology Residency Faculty Evaluation System (2026 3-Party Weighted Edition)."""
 from __future__ import annotations
 
+import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -18,8 +19,9 @@ WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     init_db()
+    include_demo = os.environ.get("EVAL_SEED_DEMO", "").strip().lower() in {"1", "true", "yes"}
     with get_conn() as conn:
-        seed_database(conn, include_demo_data=True)
+        seed_database(conn, include_demo_data=include_demo)
     yield
 
 

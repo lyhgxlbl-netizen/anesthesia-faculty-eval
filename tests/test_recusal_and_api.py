@@ -53,6 +53,7 @@ class TestRecusalAndAPIV3(unittest.TestCase):
         cls.base_url = f"http://127.0.0.1:{cls.port}"
         env = os.environ.copy()
         env["EVAL_DB_PATH"] = str(cls.db_path)
+        env["EVAL_SEED_DEMO"] = "1"
 
         cls.proc = subprocess.Popen(
             [sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", str(cls.port)],
@@ -389,6 +390,94 @@ class TestRecusalAndAPIV3(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertIn("review: pending", md)
         self.assertIn("10 项核心维度均分", md)
+
+
+class TestCleanInitialBootAPI(unittest.TestCase):
+    def test_clean_default_startup_and_auto_ranking_on_submit(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            db_path = Path(td) / "clean_api.db"
+            port = _free_port()
+            base_url = f"http://127.0.0.1:{port}"
+            env = os.environ.copy()
+            env["EVAL_DB_PATH"] = str(db_path)
+            env.pop("EVAL_SEED_DEMO", None)
+
+            proc = subprocess.Popen(
+                [sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", str(port)],
+                cwd=str(Path(__file__).resolve().parent.parent),
+                env=env,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            try:
+                deadline = time.time() + 15
+                while time.time() < deadline:
+                    try:
+                        with urllib.request.urlopen(f"{base_url}/api/health", timeout=1) as resp:
+                            if resp.status == 200:
+                                break
+                    except Exception:
+                        time.sleep(0.2)
+                else:
+                    raise RuntimeError("Clean API server failed to start")
+
+                def req(method: str, path: str, payload: dict | None = None, token: str | None = None):
+                    data = json.dumps(payload).encode("utf-8") if payload is not None else None
+                    headers = {"Content-Type": "application/json"}
+                    if token:
+                        headers["X-Eval-Token"] = token
+                    r = urllib.request.Request(f"{base_url}{path}", data=data, headers=headers, method=method)
+                    with urllib.request.urlopen(r, timeout=10) as resp:
+                        return resp.status, json.loads(resp.read().decode("utf-8"))
+
+                _, login_dir = req("POST", "/api/auth/login", {"emp_code": "2000725", "password": "88888888"})
+                dir_tok = login_dir["token"]
+                _, cyc = req("GET", "/api/cycles", token=dir_tok)
+                cid = cyc["cycles"][0]["id"]
+
+                # Clean initial state: 16 faculty, 0 ranked, 0 Table A, all 待评
+                _, ev0 = req("GET", f"/api/evaluation?cycle_id={cid}", token=dir_tok)
+                self.assertEqual(ev0["summary"]["faculty_count"], 16)
+                self.assertEqual(ev0["summary"]["ranked_count"], 0)
+                self.assertEqual(ev0["summary"]["valid_resident_eval_total"], 0)
+                self.assertEqual(ev0["summary"]["data_insufficient_count"], 0)
+                self.assertTrue(all(r["grade"] == "待评" and r["rank"] is None and r["weighted_total"] is None for r in ev0["leaderboard"]))
+
+                # Resident submits Table A + teacher submits Table B self + admin submits Table C for 黄晓敏 (2007112)
+                _, pub = req("GET", "/api/public/roster-for-resident")
+                hx = next(f for f in pub["faculty"] if f["emp_code"] == "2007112")
+                for i in range(3):
+                    req("POST", "/api/public/resident-eval", {
+                        "cycle_id": cid, "faculty_id": hx["id"], "rater_code": f"X2026-10{i}",
+                        "rotation_month": "2026-12", "attitude_score": 23, "content_score": 23,
+                        "method_score": 23, "effect_score": 23, "comments": "",
+                    })
+                _, login_hx = req("POST", "/api/auth/login", {"emp_code": "2007112", "password": "88888888"})
+                req("POST", "/api/table-b", {
+                    "cycle_id": cid, "faculty_id": hx["id"], "eval_type": "self",
+                    "investment_score": 27, "ability_score": 37, "research_collab_score": 18, "ethics_score": 10, "comments": "",
+                }, token=login_hx["token"])
+                req("POST", "/api/table-c", {
+                    "cycle_id": cid, "faculty_id": hx["id"],
+                    "ethics_deduct": 0, "ethics_note": "无违规",
+                    "sched_status": "正常排课", "n_skill": 5, "research_score": 10,
+                    "exam_deduct": 0, "norm_deduct": 0, "meeting_attend": "否",
+                    "super_raw": "14", "veto_flag": False, "evidence_note": "现场督导依据",
+                }, token=dir_tok)
+
+                _, ev1 = req("GET", f"/api/evaluation?cycle_id={cid}", token=dir_tok)
+                self.assertEqual(ev1["summary"]["ranked_count"], 1)
+                self.assertEqual(ev1["summary"]["excellent_cap"], 1)
+                hx_row = next(r for r in ev1["leaderboard"] if r["faculty_id"] == hx["id"])
+                self.assertEqual(hx_row["rank"], 1)
+                self.assertIsNotNone(hx_row["weighted_total"])
+                self.assertEqual(hx_row["grade"], "优秀")
+            finally:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=5)
+                except Exception:
+                    proc.kill()
 
 
 if __name__ == "__main__":

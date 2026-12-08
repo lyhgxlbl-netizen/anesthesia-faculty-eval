@@ -125,7 +125,7 @@ window.ViewsEval = (() => {
             <table>
               <thead><tr><th>匿名编号</th><th class="col-faculty">被评师资</th><th>月份</th><th class="num">态度(25)</th><th class="num">内容(25)</th><th class="num">方法(25)</th><th class="num">效果(25)</th><th class="num">总分</th><th>有效性</th><th>操作</th></tr></thead>
               <tbody>
-                ${aRes.records.slice(0, 30).map(r => `
+                ${aRes.records.length ? aRes.records.slice(0, 30).map(r => `
                   <tr>
                     <td class="num">${esc(r.rater_code)}</td>
                     <td class="col-faculty"><span class="num" style="color:var(--primary);font-weight:700;">${esc(r.emp_code)}</span> <strong>${esc(r.faculty_name)}</strong></td>
@@ -142,7 +142,7 @@ window.ViewsEval = (() => {
                       </button>
                     </td>
                   </tr>
-                `).join('')}
+                `).join('') : '<tr><td colspan="10" style="text-align:center;color:var(--muted);padding:18px;">暂无规培学员表A提交记录，学员扫码填报后将自动汇总至此。</td></tr>'}
               </tbody>
             </table>
           </div>
@@ -540,7 +540,7 @@ window.ViewsEval = (() => {
           <table>
             <thead><tr><th>类型</th><th class="col-faculty">被评师资</th><th>评价人工号</th><th class="num">投入(30)</th><th class="num">能力(40)</th><th class="num">协作(20)</th><th class="num">师德(10)</th><th class="num">总分</th></tr></thead>
             <tbody>
-              ${tbRes.records.slice(0, 25).map(r => `
+              ${tbRes.records.length ? tbRes.records.slice(0, 25).map(r => `
                 <tr>
                   <td><span class="pill ${r.eval_type === 'self' ? 'pill-muted' : 'pill-primary'}">${r.eval_type === 'self' ? '自评(5%)' : '互评(15%)'}</span></td>
                   <td class="col-faculty"><span class="num" style="color:var(--primary);font-weight:700;">${esc(r.emp_code)}</span> <strong>${esc(r.faculty_name)}</strong></td>
@@ -551,7 +551,7 @@ window.ViewsEval = (() => {
                   <td class="num">${r.ethics_score}</td>
                   <td class="num"><strong>${r.total_score}</strong></td>
                 </tr>
-              `).join('')}
+              `).join('') : '<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:18px;">暂无表B评分记录，请使用上方滑块完成自评或同行互评并提交。</td></tr>'}
             </tbody>
           </table>
         </div>
@@ -782,7 +782,7 @@ window.ViewsEval = (() => {
               </tbody>
             </table>
           </div>
-        ` : '<p class="card-sub">✅ 当前无待交叉复核的表C记录。</p>'}
+        ` : `<p class="card-sub">${tcRes.records.length ? '✅ 当前所有已录入表C记录均已交叉复核完成。' : '⏳ 当前暂无表C录入记录，请在下方按分工录入后再执行交叉复核。'}</p>`}
       </div>
 
       <div class="card">
@@ -798,7 +798,7 @@ window.ViewsEval = (() => {
             return `<button type="button" class="seg-pill ${tcActiveMod === m.key ? 'active' : ''}" data-tcmod="${m.key}">${esc(m.label)} · ${esc(own ? own.name : '')}</button>`;
           }).join('')}
         </div>
-        <form id="form-table-c-mod" class="form-grid">
+        <form id="form-table-c-mod" data-fid="${tcSelectedFid}" class="form-grid">
           <div class="field" style="grid-column:1/-1;"><label>被评师资（排除本人）*</label><select id="tc-fid-sel" name="faculty_id">${facultyOptions(active, state.actor.id, tcSelectedFid)}</select></div>
           ${modInputsHtml}
           <div class="field" style="grid-column:1/-1;"><button type="submit" class="btn btn-primary" ${canEditMod ? '' : 'disabled'}>${canEditMod ? '保存本模块客观数据' : '只读预览（仅该模块责任人或基地主任/科教科可修改）'}</button></div>
@@ -811,7 +811,7 @@ window.ViewsEval = (() => {
           <table>
             <thead><tr><th class="col-faculty">工号 姓名</th><th class="num">师德(10)</th><th class="num">活动(30)</th><th class="num">规范考(30)</th><th class="num">会议(5)</th><th class="num">督导(15)</th><th class="num">教研(10)</th><th class="num">表C总分</th><th>判定预警</th><th>否决/状态</th></tr></thead>
             <tbody>
-              ${tcRes.records.map(r => `
+              ${tcRes.records.length ? tcRes.records.map(r => `
                 <tr>
                   <td class="col-faculty"><span class="num" style="color:var(--primary);font-weight:700;">${esc(r.emp_code)}</span> <strong>${esc(r.faculty_name)}</strong></td>
                   <td class="num">${r.ethics_awareness}</td>
@@ -824,7 +824,7 @@ window.ViewsEval = (() => {
                   <td><span class="pill ${r.veto_flag ? 'pill-danger' : r.missing_evidence ? 'pill-warning' : 'pill-primary'}">${esc(r.verdict || '')}</span></td>
                   <td>${r.veto_flag ? '<span class="pill pill-danger">一票否决</span>' : `<span class="pill ${r.review_status === 'approved' ? 'pill-success' : 'pill-warning'}">${esc(r.review_status)}</span>`}</td>
                 </tr>
-              `).join('')}
+              `).join('') : '<tr><td colspan="10" style="text-align:center;color:var(--muted);padding:18px;">暂无表C考核录入记录，分工录入后自动汇总。</td></tr>'}
             </tbody>
           </table>
         </div>

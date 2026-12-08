@@ -247,7 +247,7 @@ def export_vault_markdown(eval_data: dict[str, Any]) -> str:
         "## 1. 整体统计概况",
         "",
         f"- **在岗参评师资**：{s['faculty_count']} 位（完整排名 {s['ranked_count']} 位，优秀名额上限 `ROUNDUP(N×20%)` = {s['excellent_cap']} 位）",
-        f"- **有效学员评价总份数**：{s['valid_resident_eval_total']} 份（科室学员均分中位数：{s['dept_resident_median']} 分；数据不足 <3 份：{s['data_insufficient_count']} 位）",
+        f"- **有效学员评价总份数**：{s['valid_resident_eval_total']} 份（科室学员均分中位数：{s['dept_resident_median'] if s['dept_resident_median'] is not None else '-'} 分；数据不足 <3 份：{s['data_insufficient_count']} 位）",
         f"- **各主体均分**：学员 {s['avg_resident']} · 自评 {s['avg_self']} · 同行 {s['avg_peer']} · 教管 {s['avg_mgmt']} → **加权总均分 {s['avg_weighted_total']}**",
         f"- **一票否决事件**：{s['veto_count']} 例",
         "",

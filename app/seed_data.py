@@ -31,7 +31,7 @@ FACULTY_16: list[dict[str, Any]] = [
 ]
 
 
-def seed_database(conn: sqlite3.Connection, include_demo_data: bool = True) -> dict[str, Any]:
+def seed_database(conn: sqlite3.Connection, include_demo_data: bool = False) -> dict[str, Any]:
     existing_cycle = conn.execute("SELECT id FROM evaluation_cycles WHERE year = 2026").fetchone()
     ts = now_iso()
     if existing_cycle:

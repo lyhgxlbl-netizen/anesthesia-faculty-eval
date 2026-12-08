@@ -346,7 +346,7 @@
   <div id="toast-box" class="toast-box" aria-live="polite"></div>
 
   <script>
-    const STORAGE_KEY = 'anesthesia_faculty_eval_wechat_2026_v6';
+    const STORAGE_KEY = 'anesthesia_faculty_eval_wechat_2026_v7';
     const DEFAULT_INIT_PW = '88888888';
     const WEIGHTS = { resident: 0.40, self: 0.05, peer: 0.15, mgmt: 0.40 };
     const RESIDENT_GUEST = { id: -1, emp_code: '__RESIDENT__', name: '规培学员（匿名填报）', role_label: '17位学员出科免登录通道', system_role: 'resident', is_resident_guest: true, is_teaching_group: false, is_edu_office: false };
@@ -372,7 +372,7 @@
       warn:  '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
     };
 
-    function defaultDB() {
+    function createInitialRosterAndPasswords() {
       // 仅 7 位拥有所有权限（基地主任/教管督导/5位分工教管）；其余 9 位严格为带教老师权限
       const roster = [
         { id: 1,  emp_code: '2000725', name: '李宇',   title: '主任医师',   teach_years: 15, role_label: '基地主任(全权限)',  system_role: 'director',  is_teaching_group: true,  active_months: 12, trainee_months: 10, status: 'active' },
@@ -392,6 +392,19 @@
         { id: 15, emp_code: '2012541', name: '吴昭君', title: '主治医师',   teach_years: 4,  role_label: '新增带教(2026)',    system_role: 'teacher',   is_teaching_group: false, active_months: 9,  trainee_months: 6,  status: 'active' },
         { id: 16, emp_code: '2019222', name: '李俊杰', title: '主治医师',   teach_years: 3,  role_label: '新增带教(2026)',    system_role: 'teacher',   is_teaching_group: false, active_months: 5,  trainee_months: 3,  status: 'active' },
       ];
+      const passwords = {};
+      roster.forEach(f => { passwords[f.emp_code] = DEFAULT_INIT_PW; });
+      passwords[EDU_ACTOR.emp_code] = DEFAULT_INIT_PW;
+      return { roster, passwords };
+    }
+
+    function defaultDB() {
+      const { roster, passwords } = createInitialRosterAndPasswords();
+      return { roster, tableA: [], tableB: [], tableC: {}, passwords, nextId: 500 };
+    }
+
+    function demoDB() {
+      const { roster, passwords } = createInitialRosterAndPasswords();
 
       // Table A (Resident 40%): 3 evals each, except id=16 has 2 (<3 -> 数据不足)
       const taSeed = {
@@ -473,10 +486,6 @@
         14: { ethics_deduct:2, ethics_note:'带教规范通报整改扣2分', sched_status:'正常排课', n_skill:0, n_round:1, n_case:1, n_lecture:1, n_super:0, research_detail:'无', research_score:0, act_note:'授课与查房次数不足', exam_deduct:10, norm_deduct:5, norm_note:'出科考核及轮转手册滞后扣分', meeting_attend:'否', meeting_deduct:0, meeting_note:'非教管成员', super_raw:'9.5', super_note:'Q2查房做成小讲课触发附件8，已安排改善辅导', veto:false, status:'approved' },
         16: { ethics_deduct:0, ethics_note:'无违规', sched_status:'客观未排课', n_skill:0, n_round:0, n_case:0, n_lecture:0, n_super:0, research_detail:'返岗病例总结汇报', research_score:2, act_note:'进修返岗在岗5月客观未排课按18分计', exam_deduct:0, norm_deduct:2, norm_note:'返岗衔接期病历审核提示扣2分', meeting_attend:'否', meeting_deduct:0, meeting_note:'非教管成员', super_raw:'未评分', super_note:'未在督导轮转周期内按及格分9分兜底', veto:false, status:'approved' },
       };
-
-      const passwords = {};
-      roster.forEach(f => { passwords[f.emp_code] = DEFAULT_INIT_PW; });
-      passwords[EDU_ACTOR.emp_code] = DEFAULT_INIT_PW;
 
       return { roster, tableA, tableB, tableC, passwords, nextId: 500 };
     }
@@ -707,9 +716,9 @@
         const va = DB.tableA.filter(x => x.fid === fid && x.valid);
         const hasAnyRawEval = va.length > 0 || selfArr.length > 0 || peerArr.length > 0 || mgmtScore !== null;
         const rawA = va.length ? +(va.reduce((s,x)=>s+x.total,0)/va.length).toFixed(1) : null;
-        const dataInsuff = va.length < 3;
+        const dataInsuff = hasAnyRawEval && va.length < 3;
         const effA = !hasAnyRawEval ? null : (dataInsuff ? (deptMedian ?? rawA) : rawA);
-        if (hasAnyRawEval && dataInsuff) warns.push(`数据不足(${va.length}<3份，中位数${effA ?? '-'}替代且不得评优)`);
+        if (dataInsuff) warns.push(`数据不足(${va.length}<3份，中位数${effA ?? '-'}替代且不得评优)`);
 
         const comps = [[effA, WEIGHTS.resident], [selfScore, WEIGHTS.self], [peerScore, WEIGHTS.peer], [mgmtScore, WEIGHTS.mgmt]];
         const pw = comps.reduce((s, [v, w]) => s + (v !== null ? w : 0), 0);
@@ -852,7 +861,7 @@
 
     function totalBarSvg(rows) {
       const list = (rows || []).filter(r => r.total !== null && r.total !== undefined);
-      if (!list.length) return '<p class="card-sub">暂无加权总分数据</p>';
+      if (!list.length) return '<p class="card-sub">当前处于初始待评状态：规培学员、带教老师与教管小组提交评分后，此处将自动绘制加权总分柱状图与排名。</p>';
       const W = 660, H = 232, padL = 36, padR = 12, padT = 22, padB = 44;
       const plotW = W - padL - padR, plotH = H - padT - padB;
       const yOf = v => padT + plotH - ((clamp(v, 50, 100) - 50) / 50) * plotH;
@@ -878,7 +887,7 @@
       const colors = { '优秀':'#059669', '良好':'#0891B2', '合格':'#D97706', '不合格':'#DC2626' };
       const entries = Object.entries(gCounts || {});
       const total = entries.reduce((s, [, c]) => s + c, 0);
-      if (!total) return '<p class="card-sub">暂无等级分布</p>';
+      if (!total) return '<p class="card-sub">当前全员均处于「待评」状态，齐备表A与表C核心维度后将自动统计等级占比。</p>';
       const cx = 88, cy = 88, r = 68;
       let acc = -Math.PI / 2;
       const slices = entries.filter(([, c]) => c > 0).map(([g, c]) => {
@@ -1131,10 +1140,17 @@
     function renderDashboard(root, ev) {
       const f1 = v => v === null || v === undefined ? '-' : Number(v).toFixed(1);
       const recentTwo = DB.roster.filter(f => f.active_months < 12).map(f => f.name).join('、') || '全员满周期';
+      const isBlankState = DB.tableA.length === 0 && DB.tableB.length === 0 && Object.keys(DB.tableC).length === 0;
       root.innerHTML = `
+        ${isBlankState ? `
+          <div class="banner-info" style="margin-bottom:14px;">
+            ${ICO.shield}
+            <span><strong>系统处于初始待评状态（已保留 ${ev.all.length} 位在岗师资名册）：</strong>当前暂无评分流水；当规培学员扫码提交表A（40%）、师资登录提交自评/互评表B（5%+15%）及教管录入复核表C（40%）后，系统将实时自动计算加权总分与动态排名。</span>
+          </div>
+        ` : ''}
         <div class="kpi-grid">
           <div class="kpi"><div class="kpi-lbl">在岗参评师资</div><div class="kpi-val">${ev.all.length} 位</div><div class="kpi-meta">含 ${esc(recentTwo)}</div></div>
-          <div class="kpi"><div class="kpi-lbl">年度加权总均分</div><div class="kpi-val" style="color:var(--primary);">${ev.avgTotal}</div><div class="kpi-meta">40%学员+5%自评+15%同行+40%教管</div></div>
+          <div class="kpi"><div class="kpi-lbl">年度加权总均分</div><div class="kpi-val" style="color:var(--primary);">${ev.ranked.length ? ev.avgTotal : '待评价'}</div><div class="kpi-meta">${ev.ranked.length ? '40%学员+5%自评+15%同行+40%教管' : '暂无已齐备核心维度的师资'}</div></div>
           <div class="kpi"><div class="kpi-lbl">优秀名额(ROUNDUP 20%)</div><div class="kpi-val" style="color:var(--success);">${ev.excCount} / ${ev.excCap}</div><div class="kpi-meta">总分≥90且学员≥85且n≥3</div></div>
           <div class="kpi"><div class="kpi-lbl">学员中位数 / 数据不足</div><div class="kpi-val" style="color:var(--teal);">${ev.deptMedian ?? '-'} <span style="font-size:13px;color:var(--warning);">/ ${ev.dataInsuffCount}人</span></div><div class="kpi-meta">有效表A共 ${ev.validResTotal} 份</div></div>
         </div>
@@ -1184,7 +1200,7 @@
                     <td class="num">${f1(r.effA)}</td>
                     <td class="num">${f1(r.selfScore)}</td>
                     <td class="num">${f1(r.peerScore)}</td>
-                    <td class="num">${r.mgmtScore !== null ? r.mgmtScore.toFixed(1) : '<span class="pill pill-warning">'+(r.tcStatus==='rejected'?'已退回':'待复核')+'</span>'}</td>
+                    <td class="num">${r.mgmtScore !== null ? r.mgmtScore.toFixed(1) : (r.tcStatus==='missing' ? '<span class="pill pill-muted">待录入</span>' : '<span class="pill pill-warning">'+(r.tcStatus==='rejected'?'已退回':'待复核')+'</span>')}</td>
                     <td class="num"><strong>${f1(r.total)}</strong></td>
                     <td class="num">${r.gpaReviewProtected ? '<span class="pill pill-warning">'+esc(r.gpaDisplay)+'</span>' : esc(r.gpaDisplay)}</td>
                     <td style="white-space:nowrap;">${gradeBadge(r.grade)} <span style="font-size:12px;color:var(--muted);margin-left:4px;">${esc(r.action)}</span></td>
@@ -1217,12 +1233,12 @@
               </div>
             `).join('')}
             <div style="font-size:12px;font-weight:700;color:var(--muted);margin:12px 0 6px;">同行互评宽严度监测</div>
-            ${ev.peerDiag.map(d => `
+            ${ev.peerDiag.length ? ev.peerDiag.map(d => `
               <div class="item-box row-between">
                 <span><strong>${esc(d.name)}</strong> <span class="num" style="color:var(--muted);">n=${d.n} 均${d.mean.toFixed(1)} σ=${d.sd.toFixed(1)}</span></span>
                 <span class="pill ${d.zActive?'pill-success':(d.lowVar?'pill-danger':'pill-muted')}">${esc(d.label)}</span>
               </div>
-            `).join('')}
+            `).join('') : '<p class="card-sub">暂无同行互评记录（收到评分后自动监测方差与 Z-score 区分度）。</p>'}
           </div>
 
           <div class="card">
@@ -1488,10 +1504,10 @@
             <table>
               <thead><tr><th>匿名编号</th><th class="col-faculty">被评师资</th><th>月份</th><th class="num">态度</th><th class="num">内容</th><th class="num">方法</th><th class="num">效果</th><th class="num">总分</th><th>状态</th></tr></thead>
               <tbody>
-                ${DB.tableA.slice().reverse().slice(0,25).map(x => {
+                ${DB.tableA.length ? DB.tableA.slice().reverse().slice(0,25).map(x => {
                   const f = DB.roster.find(r=>r.id===x.fid);
                   return `<tr><td class="num">${esc(x.rater_code)}</td><td class="col-faculty"><strong>${esc(fmtFaculty(f))}</strong></td><td class="num">${esc(x.month)}</td><td class="num">${x.a1}</td><td class="num">${x.a2}</td><td class="num">${x.a3}</td><td class="num">${x.a4}</td><td class="num"><strong>${x.total}</strong></td><td><button onclick="toggleValidA(${x.id})" class="btn btn-sm ${x.valid?'btn-success':'btn-danger'}">${x.valid?'有效':'已剔除'}</button></td></tr>`;
-                }).join('')}
+                }).join('') : '<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:18px;">暂无规培学员表A提交记录，学员扫码填报后将自动汇总至此。</td></tr>'}
               </tbody>
             </table>
           </div>
@@ -1781,10 +1797,10 @@
             <table>
               <thead><tr><th>类型</th><th class="col-faculty">被评师资</th><th class="num">投入(30)</th><th class="num">能力(40)</th><th class="num">协作(20)</th><th class="num">师德(10)</th><th class="num">总分</th></tr></thead>
               <tbody>
-                ${myRecords.map(x => {
+                ${myRecords.length ? myRecords.map(x => {
                   const f = DB.roster.find(r => r.id === x.fid);
                   return `<tr><td><span class="pill ${x.type==='self'?'pill-muted':'pill-primary'}">${x.type==='self'?'自评(5%)':'互评(15%)'}</span></td><td class="col-faculty"><strong>${esc(fmtFaculty(f))}</strong></td><td class="num">${x.b1}</td><td class="num">${x.b2}</td><td class="num">${x.b3}</td><td class="num">${x.b4}</td><td class="num"><strong>${x.total}</strong></td></tr>`;
-                }).join('')}
+                }).join('') : '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:18px;">暂无表B评分记录，请使用上方滑块完成自评或同行互评并提交。</td></tr>'}
               </tbody>
             </table>
           </div>
@@ -2033,7 +2049,7 @@
                     </div>
                   </div>
                 `;
-              }).join('') : '<p class="card-sub" style="color:var(--success);font-weight:600;">当前所有表C记录均已复核通过。</p>'}
+              }).join('') : `<p class="card-sub" style="font-weight:600;color:${Object.keys(DB.tableC).length ? 'var(--success)' : 'var(--muted)'};">${Object.keys(DB.tableC).length ? '当前所有已录入的表C记录均已复核通过。' : '当前暂无表C录入记录，请在「分工录入与汇总」录入评分后再执行交叉复核。'}</p>`}
             </div>
 
             <div class="table-wrap">
@@ -2331,7 +2347,7 @@
               <div class="item-box"><strong>表B · 教师自评 (5%)</strong>：<strong class="num">${f1(r.selfScore)}</strong>${r.selfGap !== null ? `（与同行差值 ${r.selfGap>0?'+':''}${r.selfGap}）` : ''}</div>
               <div class="item-box"><strong>表B · 同行互评 (15%)</strong>：<strong class="num">${f1(r.peerScore)}</strong>（共 ${r.peerCount} 份同行盲评）</div>
               <div class="item-box">
-                <strong>表C · 教管考核评分 (40%)</strong>：<strong class="num">${f1(r.mgmtScore)}</strong>（状态：${esc(r.tcStatus==='approved'?'已通过':r.tcStatus==='rejected'?'已退回':'待交叉复核')} · 否决：${r.veto ? '是' : '否'}）
+                <strong>表C · 教管考核评分 (40%)</strong>：<strong class="num">${f1(r.mgmtScore)}</strong>（状态：${esc(r.tcStatus==='approved'?'已通过':r.tcStatus==='rejected'?'已退回':r.tcStatus==='missing'?'待录入':'待交叉复核')} · 否决：${r.veto ? '是' : '否'}）
                 <div style="font-size:12px;color:var(--muted);margin-top:4px;">师德 ${tc.c1}/10 · 活动 ${tc.c2}/30 · 规范考 ${tc.c3}/30 · 会议 ${tc.c4}/5 · 督导 ${tc.c5}/15 · 教研 ${tc.c6}/10</div>
               </div>
             </div>
@@ -2362,8 +2378,8 @@
             <button onclick="downloadMd()" class="btn">导出 AKB 脱敏 MD</button>
           </div>
           <div class="btn-row" style="padding-top:10px;border-top:1px solid var(--border-soft);">
-            <button onclick="clearDemoData()" class="btn btn-sm btn-danger">清空演示流水（保留16位名册）</button>
-            <button onclick="resetDemoData()" class="btn btn-sm">恢复演示数据</button>
+            <button onclick="clearDemoData()" class="btn btn-sm btn-danger">重置为初始状态（清空全部评分 · 保留16位名册）</button>
+            <button onclick="resetDemoData()" class="btn btn-sm">载入演练示例数据（仅规则试算）</button>
           </div>
         </div>
       `;
@@ -2574,10 +2590,13 @@
       rd.readAsText(f);
     }
     function clearDemoData() {
-      if (!confirm('清空演示数据并保留 16 位在岗师资名册？')) return;
-      DB.tableA = []; DB.tableB = []; DB.tableC = {}; saveDB(); toast('演示流水已清空'); renderAll();
+      if (!confirm('确认重置为初始状态（清空全部评分记录，保留 16 位在岗师资名册与账号）？')) return;
+      DB.tableA = []; DB.tableB = []; DB.tableC = {}; saveDB(); toast('已重置为初始状态，等待学员与老师评分'); renderAll();
     }
-    function resetDemoData() { DB = defaultDB(); saveDB(); toast('已恢复演示数据'); renderAll(); }
+    function resetDemoData() {
+      if (!confirm('将清空当前数据并载入 16 位师资演练示例数据（仅用于规则试算），确定继续？')) return;
+      DB = demoDB(); saveDB(); toast('已载入演练示例数据'); renderAll();
+    }
 
     // Fix #8: OWASP CSV Formula Injection Defense
     function formatCsvCell(val) {
@@ -2638,13 +2657,13 @@
         `updated: "${today}"`,'next_review: "2027-03-01"','tags:','  - 规培/师资管理','  - 质量分析/PDCA','---','',
         '# 2026年度麻醉专业基地师资三方加权评价结果分析（脱敏归档版）','',
         '- 权重结构：规培学员评价 40% + 教师自评 5% + 同行互评 15% + 教管评价 40%（6大模块直合100分，取消独立加分项）',
-        `- 在岗参评师资：${ev.all.length} 位（正式排名 ${ev.ranked.length} 位，优秀 ${ev.excCount}/${ev.excCap}，加权总均分 ${ev.avgTotal}）`,
+        `- 在岗参评师资：${ev.all.length} 位（正式排名 ${ev.ranked.length} 位，优秀 ${ev.excCount}/${ev.excCap}，加权总均分 ${ev.ranked.length ? ev.avgTotal : '-'}）`,
         `- 有效学员评价总份数：${ev.validResTotal} 份（科室中位数 ${ev.deptMedian ?? '-'} 分）`,
       ].join('\n');
       saveFile('2026_麻醉基地师资评价结果分析_脱敏归档.md', md, 'text/markdown;charset=utf-8');
     }
 
-    window.__AEVAL__ = { evaluateAll, mergeJsonData, buildCsvContent, formatCsvCell, computeTableC, getDB: () => DB, setDB: (v) => { DB = v; }, defaultDB };
+    window.__AEVAL__ = { evaluateAll, mergeJsonData, buildCsvContent, formatCsvCell, computeTableC, getDB: () => DB, setDB: (v) => { DB = v; }, defaultDB, demoDB };
 
     if (new URLSearchParams(window.location.search).get('mode') === 'resident') {
       enterResidentMode();

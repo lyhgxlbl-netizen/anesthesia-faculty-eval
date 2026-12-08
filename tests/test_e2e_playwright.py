@@ -74,11 +74,12 @@ def _walk_table_a_6_steps(page, form_sel: str, fid_sel: str, code_sel: str, targ
 
 def run_e2e() -> None:
     with tempfile.TemporaryDirectory() as tmpdir:
-        db_path = Path(tmpdir) / "e2e_v6.db"
+        db_path = Path(tmpdir) / "e2e_v7_clean.db"
         port = _free_port()
         url = f"http://127.0.0.1:{port}"
         env = os.environ.copy()
         env["EVAL_DB_PATH"] = str(db_path)
+        # Deliberately omit EVAL_SEED_DEMO -> verifies true clean initial startup!
 
         proc = subprocess.Popen(
             [sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", str(port)],
@@ -105,7 +106,7 @@ def run_e2e() -> None:
             with sync_playwright() as p:
                 browser = p.chromium.launch(headless=True)
 
-                # ==================== Part 1: Full-Stack App ====================
+                # ==================== Part 1: Full-Stack App (Clean Boot -> Live Scoring -> Auto Ranking) ====================
                 context = browser.new_context(viewport={"width": 1280, "height": 840})
                 page = context.new_page()
                 page.on("console", lambda m: console_errors.append(m.text) if m.type == "error" else None)
@@ -117,17 +118,28 @@ def run_e2e() -> None:
                 gate_text = page.locator("body").inner_text()
                 assert "17位在培规培学员专用" in gate_text and "88888888" in gate_text
 
-                # 2. Resident No-Login 6-Step Table A Flow
+                # 1b. Admin logs in right on boot -> verifies clean initial state (0 scores, 0 ranked, 待评价)
+                page.fill("#inp-emp", "2000725")
+                page.fill("#inp-pwd", "88888888")
+                page.click('#form-login button[type="submit"]')
+                page.wait_for_selector("table tbody tr")
+                init_text = page.locator("body").inner_text()
+                assert "初始待评状态已就绪" in init_text and "待评价" in init_text and "待录入" in init_text
+                for expected in ("2000725 李宇", "2004867 吴柳青", "2011437 任晓听", "1998665 刘中砥", "2012541 吴昭君", "2019222 李俊杰"):
+                    assert expected in init_text, f"Missing '{expected}' in initial dashboard"
+                page.click("#btn-logout")
+                page.wait_for_selector("#form-login")
+
+                # 2. Resident No-Login 6-Step Table A Flow -> scores 吴昭君 (2012541)
                 page.click("#btn-enter-resident")
                 assert page.locator("#nav-strip").is_hidden(), "Residents must not see admin nav tabs"
                 _walk_table_a_6_steps(page, "#form-table-a", "#ta-fid", "#ta-code", "2012541 吴昭君")
                 page.click('#form-table-a-submit button[type="submit"]')
-                page.wait_for_selector(".toast.ok")
-                assert "匿名入库" in page.locator(".toast.ok").first.inner_text()
+                page.locator(".toast.ok", has_text="匿名入库").wait_for()
                 page.click("#btn-logout")
                 page.wait_for_selector("#form-login")
 
-                # 3. Regular Teacher 林峥 (1991427) -> strictly 2 tabs ONLY + Table B slider/no-default/variance warning
+                # 3. Regular Teacher 林峥 (1991427) -> strictly 2 tabs + Table B no defaults + identical peer variance hint
                 page.fill("#inp-emp", "1991427")
                 page.fill("#inp-pwd", "88888888")
                 page.click('#form-login button[type="submit"]')
@@ -137,55 +149,78 @@ def run_e2e() -> None:
                 page.click('[data-tab="table_b"]')
                 page.wait_for_selector("#pb-submit-btn")
                 assert page.locator("#pb-submit-btn").is_disabled(), "Table B must have no defaults and start disabled"
+                # Submit two identical peer scores -> triggers #peer-var-hint
+                for target_txt, expect_n in [("2012541 吴昭君", "1"), ("2007112 黄晓敏", "2")]:
+                    opt_val = page.locator("#pb-fid option", has_text=target_txt).get_attribute("value")
+                    page.select_option("#pb-fid", opt_val)
+                    for k, v in [("investment_score", "25"), ("ability_score", "34"), ("research_collab_score", "16"), ("ethics_score", "8")]:
+                        page.fill(f"#pb-{k}-num", v)
+                    assert not page.locator("#pb-submit-btn").is_disabled()
+                    page.click("#pb-submit-btn")
+                    page.locator(".card-title", has_text=f"表B 已录入记录（共 {expect_n} 条）").wait_for()
                 page.wait_for_selector("#peer-var-hint")
                 assert "完全一致" in page.locator("#peer-var-hint").inner_text()
-                # Set all 4 peer inputs via stepper/num -> enables submit
-                for k, v in [("investment_score", "25"), ("ability_score", "34"), ("research_collab_score", "16"), ("ethics_score", "8")]:
-                    page.fill(f"#pb-{k}-num", v)
-                assert not page.locator("#pb-submit-btn").is_disabled()
                 page.click("#btn-logout")
                 page.wait_for_selector("#form-login")
 
-                # 3b. Regular Teacher 黄晓敏 (2007112) personal PDCA screenshot
-                page.fill("#inp-emp", "2007112")
-                page.fill("#inp-pwd", "88888888")
-                page.click('#form-login button[type="submit"]')
-                page.wait_for_selector('svg[aria-label="三方评价雷达图"]')
-                assert "2007112 黄晓敏" in page.locator("body").inner_text()
-                ARTIFACT_DIR.mkdir(parents=True, exist_ok=True)
-                page.screenshot(path=str(ARTIFACT_DIR / "e2e_personal_pdca.png"), full_page=False)
-                page.click("#btn-logout")
-                page.wait_for_selector("#form-login")
-
-                # 4. Login as Full Admin 王静 (2004868) -> Table C recusal HTTP 403
-                page.fill("#inp-emp", "2004868")
-                page.fill("#inp-pwd", "88888888")
-                page.click('#form-login button[type="submit"]')
-                page.wait_for_selector("table tbody tr")
-                page.click('[data-tab="table_c"]')
-                page.wait_for_selector('[data-rev-tc]')
-                page.locator('[data-rev-tc][data-dec="approved"]').first.click()
-                page.wait_for_selector(".toast.warn")
-                assert "利益回避" in page.locator(".toast.warn").last.inner_text()
-                page.click("#btn-logout")
-                page.wait_for_selector("#form-login")
-
-                # 5. Login as Full Admin 李宇 (2000725) -> Dashboard 16 faculty, single-line names, approves Table C
+                # 4. Admin 李宇 (2000725) enters & approves Table C for 吴昭君 (2012541) -> auto-ranks #1 on Dashboard!
                 page.fill("#inp-emp", "2000725")
                 page.fill("#inp-pwd", "88888888")
                 page.click('#form-login button[type="submit"]')
                 page.wait_for_selector("table tbody tr")
-                dash_text = page.locator("body").inner_text()
-                for expected in ("2000725 李宇", "2004867 吴柳青", "2011437 任晓听", "1998665 刘中砥", "2012541 吴昭君", "2019222 李俊杰"):
-                    assert expected in dash_text, f"Missing '{expected}' in dashboard"
-                page.screenshot(path=str(ARTIFACT_DIR / "e2e_desktop_dashboard.png"), full_page=False)
+                page.click('[data-tab="table_c"]')
+                page.wait_for_selector("#tc-fid-sel")
+                wu_tc_val = page.locator("#tc-fid-sel option", has_text="吴昭君").get_attribute("value")
+                page.select_option("#tc-fid-sel", wu_tc_val)
+                page.wait_for_selector(f'#form-table-c-mod[data-fid="{wu_tc_val}"]')
+                page.fill('input[name="ethics_note"]', "现场教学积极")
+                page.click('#form-table-c-mod button[type="submit"]')
+                page.locator("tbody").first.locator("tr", has_text="吴昭君").wait_for()
+                # Also submit & test recusal on 王静 (2004868): 李宇 creates module for 王静 -> 王静 blocked HTTP 403 -> 李宇 approves
+                wj_tc_val = page.locator("#tc-fid-sel option", has_text="王静").get_attribute("value")
+                page.select_option("#tc-fid-sel", wj_tc_val)
+                page.wait_for_selector(f'#form-table-c-mod[data-fid="{wj_tc_val}"]')
+                page.fill('input[name="ethics_note"]', "交叉复核演示依据")
+                page.click('#form-table-c-mod button[type="submit"]')
+                page.locator("tbody").first.locator("tr", has_text="王静").wait_for()
+                page.click("#btn-logout")
+                page.wait_for_selector("#form-login")
 
+                page.fill("#inp-emp", "2004868")
+                page.fill("#inp-pwd", "88888888")
+                page.click('#form-login button[type="submit"]')
                 page.click('[data-tab="table_c"]')
                 page.wait_for_selector('[data-rev-tc]')
                 page.locator('[data-rev-tc][data-dec="approved"]').first.click()
-                page.wait_for_selector(".toast.ok")
+                page.locator(".toast.warn", has_text="利益回避").wait_for()
+                page.click("#btn-logout")
+                page.wait_for_selector("#form-login")
 
-                # ==================== Part 2: Zero-CDN WeChat GitHub Pages SPA ====================
+                # 5. Back to 李宇 (2000725): approve 吴昭君 & verify 吴昭君 auto-ranked #1 with bar chart
+                page.fill("#inp-emp", "2000725")
+                page.fill("#inp-pwd", "88888888")
+                page.click('#form-login button[type="submit"]')
+                page.click('[data-tab="table_c"]')
+                page.wait_for_selector('[data-rev-tc]')
+                page.locator('tr:has-text("吴昭君") [data-rev-tc][data-dec="approved"]').click()
+                page.locator(".toast.ok", has_text="表C交叉复核已生效").wait_for()
+                page.click('[data-tab="dashboard"]')
+                page.wait_for_selector('svg[aria-label="教师年度加权总分柱状图"]')
+                first_row_txt = page.locator("#dash-tbody tr").first.inner_text()
+                assert "2012541 吴昭君" in first_row_txt and first_row_txt.strip().startswith("1"), f"Expected ranked #1 吴昭君, got: {first_row_txt}"
+                ARTIFACT_DIR.mkdir(parents=True, exist_ok=True)
+                page.screenshot(path=str(ARTIFACT_DIR / "e2e_desktop_dashboard.png"), full_page=False)
+                page.click("#btn-logout")
+
+                # 5b. 吴昭君 logs in to verify Personal PDCA renders automatically after scores submitted
+                page.fill("#inp-emp", "2012541")
+                page.fill("#inp-pwd", "88888888")
+                page.click('#form-login button[type="submit"]')
+                page.wait_for_selector('svg[aria-label="三方评价雷达图"]')
+                assert "2012541 吴昭君" in page.locator("body").inner_text()
+                page.screenshot(path=str(ARTIFACT_DIR / "e2e_personal_pdca.png"), full_page=False)
+
+                # ==================== Part 2: Zero-CDN WeChat GitHub Pages SPA (Clean Init -> Auto Ranking) ====================
                 docs_file = (ROOT_DIR / "docs" / "index.html").resolve().as_uri()
                 ext_reqs: list[str] = []
                 wctx = browser.new_context(viewport={"width": 375, "height": 812})
@@ -200,15 +235,27 @@ def run_e2e() -> None:
                 assert w_overflow <= 2, f"WeChat Login Gate mobile overflow: {w_overflow}px"
                 assert ext_reqs == [], f"Zero-CDN violation in docs/index.html: {ext_reqs}"
 
-                # Test 17-resident no-login 6-step Table A submit in WeChat SPA
-                wpage.click("#btn-enter-resident")
-                _walk_table_a_6_steps(wpage, "#f-ta-step1", "#ta-fid", "#ta-code", "2004867 吴柳青")
-                wpage.click('#f-ta-submit button[type="submit"]')
-                wpage.wait_for_selector(".toast.pill-success")
+                # Verify clean initial state when admin logs in first (all 16 待评, single-line names at 375px)
+                wpage.fill("#inp-emp", "2000725")
+                wpage.fill("#inp-pwd", "88888888")
+                wpage.click('#f-login button[type="submit"]')
+                wpage.wait_for_selector("table tbody tr")
+                init_spa_txt = wpage.locator("body").inner_text()
+                assert "系统处于初始待评状态" in init_spa_txt and "待评价" in init_spa_txt and "待录入" in init_spa_txt
+                name_heights = wpage.evaluate("""() => Array.from(document.querySelectorAll('#dash-tbody .col-faculty .link-btn')).map(el => el.getBoundingClientRect().height)""")
+                assert len(name_heights) == 16 and max(name_heights) <= 24, f"Faculty name wrapped on mobile: {name_heights}"
                 wpage.click("#btn-logout")
                 wpage.wait_for_selector("#f-login")
 
-                # Test regular teacher 1991427 林峥 on 375px mobile: Table B no defaults + variance warning
+                # Resident no-login 6-step Table A submit for 2004867 吴柳青
+                wpage.click("#btn-enter-resident")
+                _walk_table_a_6_steps(wpage, "#f-ta-step1", "#ta-fid", "#ta-code", "2004867 吴柳青")
+                wpage.click('#f-ta-submit button[type="submit"]')
+                wpage.locator(".toast.pill-success", has_text="匿名提交").wait_for()
+                wpage.click("#btn-logout")
+                wpage.wait_for_selector("#f-login")
+
+                # Regular teacher 1991427 林峥 -> 2 tabs, Table B sliders with no defaults + variance warning after 2 identical peers
                 wpage.fill("#inp-emp", "1991427")
                 wpage.fill("#inp-pwd", "88888888")
                 wpage.click('#f-login button[type="submit"]')
@@ -217,23 +264,54 @@ def run_e2e() -> None:
                 wpage.locator("#nav-tabs button", has_text="自评").click()
                 wpage.wait_for_selector("#pb-submit-btn")
                 assert wpage.locator("#pb-submit-btn").is_disabled()
+                for target_txt in ("2004867 吴柳青", "2007112 黄晓敏"):
+                    opt_v = wpage.locator("#pb-fid option", has_text=target_txt).get_attribute("value")
+                    wpage.select_option("#pb-fid", opt_v)
+                    for k, v in [("b1", "26"), ("b2", "35"), ("b3", "18"), ("b4", "9")]:
+                        wpage.fill(f"#pb-{k}-num", v)
+                    assert not wpage.locator("#pb-submit-btn").is_disabled()
+                    wpage.click("#pb-submit-btn")
+                    wpage.locator("table tbody", has_text=target_txt).first.wait_for()
+                wpage.wait_for_selector("#peer-var-hint")
                 assert "完全一致" in wpage.locator("#peer-var-hint").inner_text()
                 wpage.click("#btn-logout")
                 wpage.wait_for_selector("#f-login")
 
-                # Test full admin 2004868 王静 -> recusal block on Table C cross-review + single-line faculty names at 375px
+                # Admin 2000725 李宇 enters Table C for 2004867 吴柳青 and 2004868 王静, approves 吴柳青 -> 吴柳青 auto-ranks #1
+                wpage.fill("#inp-emp", "2000725")
+                wpage.fill("#inp-pwd", "88888888")
+                wpage.click('#f-login button[type="submit"]')
+                wpage.locator("#nav-tabs button", has_text="表C").click()
+                wu_lq_val = wpage.locator("#tc-target-fid option", has_text="吴柳青").get_attribute("value")
+                wpage.select_option("#tc-target-fid", wu_lq_val)
+                wpage.fill('input[name="ethics_note"]', "现场教学积极")
+                wpage.click('#f-tc-mod button[type="submit"]')
+                wpage.locator(".toast.pill-success", has_text="2004867 吴柳青").wait_for()
+                wj_s_val = wpage.locator("#tc-target-fid option", has_text="王静").get_attribute("value")
+                wpage.select_option("#tc-target-fid", wj_s_val)
+                wpage.fill('input[name="ethics_note"]', "交叉复核依据")
+                wpage.click('#f-tc-mod button[type="submit"]')
+                wpage.locator(".toast.pill-success", has_text="2004868 王静").wait_for()
+                wpage.locator("button", has_text="交叉复核与红线").click()
+                wpage.locator('.item-box:has-text("吴柳青") button:has-text("通过")').click()
+                wpage.locator(".toast.pill-success", has_text="交叉复核「通过」").wait_for()
+
+                # Switch to Dashboard on 375px mobile -> verify 吴柳青 is auto-ranked #1 & chart rendered!
+                wpage.locator("#nav-tabs button", has_text="年度汇总").click()
+                wpage.wait_for_selector('svg[aria-label="教师年度加权总分柱状图"]')
+                first_spa_row = wpage.locator("#dash-tbody tr").first.inner_text()
+                assert "2004867 吴柳青" in first_spa_row and first_spa_row.strip().startswith("1"), f"Expected #1 吴柳青 on SPA dashboard, got: {first_spa_row}"
+                dash_ov = wpage.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+                assert dash_ov <= 2, f"WeChat Dashboard 375px overflow: {dash_ov}px"
+                wpage.screenshot(path=str(ARTIFACT_DIR / "e2e_mobile_dashboard.png"), full_page=False)
+                wpage.click("#btn-logout")
+                wpage.wait_for_selector("#f-login")
+
+                # Admin 2004868 王静 -> recusal block on her own Table C cross-review
                 wpage.fill("#inp-emp", "2004868")
                 wpage.fill("#inp-pwd", "88888888")
                 wpage.click('#f-login button[type="submit"]')
-                wpage.wait_for_selector("table tbody tr")
-                wpage.screenshot(path=str(ARTIFACT_DIR / "e2e_mobile_dashboard.png"), full_page=False)
-                # Verify 375px overflow & single-line faculty names
-                dash_ov = wpage.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
-                assert dash_ov <= 2, f"WeChat Dashboard 375px overflow: {dash_ov}px"
-                name_heights = wpage.evaluate("""() => Array.from(document.querySelectorAll('#dash-tbody .col-faculty .link-btn')).map(el => el.getBoundingClientRect().height)""")
-                assert len(name_heights) == 16 and max(name_heights) <= 24, f"Faculty name wrapped on mobile: {name_heights}"
                 assert wpage.locator("#nav-tabs .tab-btn").count() == 7
-
                 wpage.locator("#nav-tabs button", has_text="表C").click()
                 wpage.locator("button", has_text="交叉复核与红线").click()
                 wpage.wait_for_selector('button:has-text("通过")')
@@ -246,7 +324,7 @@ def run_e2e() -> None:
             unexpected_console = [e for e in console_errors if "403" not in e and "401" not in e]
             assert not unexpected_console, f"Unexpected console errors: {unexpected_console}"
             assert not page_errors, f"Uncaught page errors: {page_errors}"
-            print("ALL V6 PLAYWRIGHT E2E CHECKS PASSED (6-Step Table A + Table B Sliders/Variance + Table C Division/Recusal + 375px Single-Line Mobile + Zero-CDN)!")
+            print("ALL CLEAN-BOOT V7 PLAYWRIGHT E2E CHECKS PASSED (Clean Init -> Live Scoring -> Auto Ranking + Recusal + 375px Mobile + Zero-CDN)!")
         finally:
             proc.terminate()
             try:

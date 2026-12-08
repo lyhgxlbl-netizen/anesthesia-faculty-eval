@@ -19,7 +19,14 @@ window.ViewsAdmin = (() => {
          </button>`
       : '';
 
+    const isBlankState = rows.every(r => r.weighted_total === null && r.table_a.valid_count === 0 && r.table_c.review_status === 'missing');
+
     root.innerHTML = `
+      ${isBlankState ? `
+        <div class="banner-info" style="margin-bottom:14px;">
+          <span><strong>初始待评状态已就绪（已预置 ${s.faculty_count} 位在岗师资名册）：</strong>当前暂无评分记录；规培学员扫码提交表A（40%）、带教老师登录完成自评/互评表B（5%+15%）、教管小组成员分工录入复核表C（40%）后，系统将自动计算加权总分与动态排名。</span>
+        </div>
+      ` : ''}
       <div class="kpi-grid">
         <div class="kpi-box">
           <div class="kpi-label">在岗动态师资</div>
@@ -28,8 +35,8 @@ window.ViewsAdmin = (() => {
         </div>
         <div class="kpi-box">
           <div class="kpi-label">年度加权总均分</div>
-          <div class="kpi-value" style="color:var(--primary);">${s.avg_weighted_total.toFixed(1)}</div>
-          <div class="kpi-meta">学员${s.avg_resident} · 自评${s.avg_self} · 同行${s.avg_peer} · 教管${s.avg_mgmt}</div>
+          <div class="kpi-value" style="color:var(--primary);">${s.ranked_count ? s.avg_weighted_total.toFixed(1) : '待评价'}</div>
+          <div class="kpi-meta">${s.ranked_count ? `学员${s.avg_resident} · 自评${s.avg_self} · 同行${s.avg_peer} · 教管${s.avg_mgmt}` : '暂无已齐备核心维度的师资'}</div>
         </div>
         <div class="kpi-box">
           <div class="kpi-label">优秀名额（ROUNDUP 20%）</div>
@@ -90,6 +97,13 @@ window.ViewsAdmin = (() => {
                 const f1 = v => v === null || v === undefined ? '-' : Number(v).toFixed(1);
                 const printUrl = `/api/reports/personal/${r.faculty_id}/print?cycle_id=${state.cycleId}&token=${tokenQ}`;
                 const allNotes = [...r.notes, ...r.warnings].slice(0, 2).join(' · ') || '正常';
+                const tcDisp = r.table_c.score !== null
+                  ? r.table_c.score.toFixed(1)
+                  : (r.table_c.review_status === 'missing'
+                      ? '<span class="pill pill-muted">待录入</span>'
+                      : (r.table_c.review_status === 'rejected'
+                          ? '<span class="pill pill-danger">已退回</span>'
+                          : '<span class="pill pill-warning">待复核</span>'));
                 return `
                   <tr data-search="${esc((r.emp_code + ' ' + r.name + ' ' + r.title).toLowerCase())}" data-grade="${esc(r.grade)}">
                     <td class="num"><strong>${r.rank ?? '-'}</strong></td>
@@ -102,7 +116,7 @@ window.ViewsAdmin = (() => {
                     <td class="num">${f1(r.table_a.effective_score)}</td>
                     <td class="num">${f1(r.table_b.self_score)}</td>
                     <td class="num">${f1(r.table_b.peer_score)}</td>
-                    <td class="num">${r.table_c.score !== null ? r.table_c.score.toFixed(1) : '<span class="pill pill-warning">待复核</span>'}</td>
+                    <td class="num">${tcDisp}</td>
                     <td class="num"><strong style="color:var(--navy);font-size:14px;">${f1(r.weighted_total)}</strong></td>
                     <td style="white-space:nowrap;">${gradePill(r.grade)} <span style="font-size:12px;color:var(--muted);margin-left:4px;">${esc(r.action_suggestion)}</span></td>
                     <td>
@@ -162,6 +176,7 @@ window.ViewsAdmin = (() => {
             </table>
           </div>
           <div style="font-size:13px;font-weight:700;margin-bottom:6px;">同行互评宽严度监测（n≥3且σ&gt;0激活）</div>
+          ${peerDiag.length ? `
           <div class="table-wrap">
             <table style="min-width:360px;">
               <thead><tr><th>同行评委</th><th class="num">n</th><th class="num">均分</th><th class="num">σ</th><th>状态</th></tr></thead>
@@ -177,7 +192,7 @@ window.ViewsAdmin = (() => {
                 `).join('')}
               </tbody>
             </table>
-          </div>
+          </div>` : '<p class="card-sub">暂无同行互评记录（收到评分后将自动监测方差与 Z-score 区分度）。</p>'}
         </div>
 
         <div class="card">
