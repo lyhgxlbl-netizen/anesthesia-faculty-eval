@@ -56,6 +56,16 @@ chmod +x start.sh
 - **权重结构**：规培学员评价 **40%**（表 A）+ 教师自评 **5%**（表 B）+ 同行互评 **15%**（表 B）+ 教管评价 **40%**（表 C）。
 - **测试命令**：
 ```bash
+node cloudbase/functions/aeval-api/test_core.js
 python3 -m unittest discover -s tests -p "test_*.py" -v
 python3 tests/test_e2e_playwright.py
 ```
+
+---
+
+## 5. 腾讯云开发 CloudBase 实时同步后端（免备案全科手机直连）
+
+- 若需多台手机扫码、各端实时共享提交数据与排名，请按 [cloudbase/DEPLOY_CLOUDBASE.md](cloudbase/DEPLOY_CLOUDBASE.md) 部署免备案云函数 [cloudbase/functions/aeval-api](cloudbase/functions/aeval-api)：
+  - **免域名 / 免备案**：GitHub Pages 静态页面通过 `fetch()` 调用 CloudBase HTTP 访问服务（非浏览器直接打开默认域名，不触发拦截页），国内直连。
+  - **服务端硬隔离**：`passwordHashes` 仅保留在服务端数据库，普通师资有效表 A `< 3` 份时服务端脱敏剥离原话，表 C 联合双签与利益回避在服务端二次强制校验。
+

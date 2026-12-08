@@ -1,0 +1,25 @@
+{
+  "version": "2.0",
+  "$schema": "https://framework-1258016615.tcloudbaseapp.com/schema/latest.json",
+  "envId": "{{env.TCB_ENV_ID}}",
+  "functionRoot": "./functions",
+  "functions": [
+    {
+      "name": "aeval-api",
+      "timeout": 15,
+      "envVariables": {
+        "TCB_ENV_ID": "{{env.TCB_ENV_ID}}",
+        "AEVAL_CORS_ORIGIN": "*"
+      },
+      "runtime": "Nodejs18.15",
+      "memorySize": 256,
+      "handler": "index.main",
+      "installDependency": true,
+      "ignore": [
+        "test_*.js",
+        "*.test.js",
+        ".local-store*.json"
+      ]
+    }
+  ]
+}

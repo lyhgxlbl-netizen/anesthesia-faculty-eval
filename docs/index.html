@@ -314,6 +314,22 @@
       .wrap { padding: 10px 10px 36px; }
       .card { padding: 13px; border-radius: 16px; }
     }
+    .modal-mask {
+      position: fixed; inset: 0; z-index: 90;
+      background: rgba(15, 41, 66, 0.48); backdrop-filter: blur(4px);
+      display: flex; align-items: center; justify-content: center; padding: 14px;
+    }
+    .modal-card {
+      width: 100%; max-width: 520px; background: var(--card); border: 1px solid var(--border);
+      border-radius: 20px; padding: 18px; box-shadow: 0 22px 48px rgba(15, 41, 66, 0.28);
+    }
+    .cloud-pill {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 6px 11px; border-radius: 999px; font-size: 12px; font-weight: 700;
+      border: 1px solid var(--border); cursor: pointer; touch-action: manipulation;
+    }
+    .cloud-pill.is-online { background: #ECFDF5; color: #047857; border-color: #A7F3D0; }
+    .cloud-pill.is-offline { background: var(--surface-2); color: var(--muted); border-color: var(--border); }
   </style>
 </head>
 <body>
@@ -330,10 +346,14 @@
           <p class="hdr-sub">2026 三方加权：学员评价 40%（表A）+ 自评 5% + 同行 15%（表B）+ 教管分工考核 40%（表C）</p>
         </div>
       </div>
-      <div id="user-bar" class="btn-row hidden" style="align-items:center;">
-        <span id="user-badge" style="font-size:12.5px;font-weight:700;color:var(--navy);"></span>
-        <button id="btn-pw" type="button" onclick="changeMyPassword()" class="btn btn-sm btn-soft">改密码</button>
-        <button id="btn-logout" type="button" onclick="logout()" class="btn btn-sm">退出登录</button>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <button id="btn-cloud-cfg" type="button" onclick="openCloudConfigModal()" class="cloud-pill is-offline" title="点击配置腾讯云开发 CloudBase 实时同步">本机离线模式 · 配置云同步</button>
+        <div id="user-bar" class="btn-row hidden" style="align-items:center;">
+          <button id="btn-cloud-sync" type="button" onclick="pullCloudState(true)" class="btn btn-sm hidden">刷新云端</button>
+          <span id="user-badge" style="font-size:12.5px;font-weight:700;color:var(--navy);"></span>
+          <button id="btn-pw" type="button" onclick="changeMyPassword()" class="btn btn-sm btn-soft">改密码</button>
+          <button id="btn-logout" type="button" onclick="logout()" class="btn btn-sm">退出登录</button>
+        </div>
       </div>
     </div>
   </header>
@@ -343,11 +363,38 @@
     <nav id="nav-tabs" class="tabs hidden" role="tablist"></nav>
     <main id="view-root"></main>
   </div>
+  <div id="cloud-modal" class="modal-mask hidden" role="dialog" aria-modal="true" aria-labelledby="cloud-modal-title">
+    <div class="modal-card">
+      <div class="card-hdr" style="margin-bottom:12px;">
+        <div>
+          <h3 id="cloud-modal-title" class="card-title">腾讯云开发 CloudBase 实时同步配置</h3>
+          <p class="card-sub">填入 CloudBase HTTP 云函数地址后，全科手机扫码与电脑端实时读写同一份数据，自动统计总分与排名。</p>
+        </div>
+        <button type="button" onclick="closeCloudConfigModal()" class="btn btn-sm">关闭</button>
+      </div>
+      <div class="field" style="margin-bottom:10px;">
+        <label for="cloud-url-inp">CloudBase HTTP 访问地址（如 https://xxx.service.tcloudbase.com/aeval-api）</label>
+        <input id="cloud-url-inp" type="url" placeholder="https://你的环境域名/aeval-api"/>
+      </div>
+      <div id="cloud-modal-msg" style="font-size:12.5px;color:var(--muted);min-height:20px;margin-bottom:12px;"></div>
+      <div class="btn-row">
+        <button type="button" onclick="testCloudModalConn()" class="btn btn-sm">测试连通</button>
+        <button type="button" onclick="saveCloudModalCfg()" class="btn btn-sm btn-primary">保存并启用云同步</button>
+        <button type="button" onclick="disableCloudModalCfg()" class="btn btn-sm btn-danger">切回本机离线</button>
+      </div>
+      <p style="font-size:11.5px;color:var(--muted);margin:12px 0 0;line-height:1.55;">
+        提示：仅支持个人/单位自建 CloudBase HTTPS 接口（或本地测试 http://127.0.0.1）；安全域名白名单需添加 <code>https://lyhgxlbl-netizen.github.io</code>。未配置时保持零外部请求离线运行。
+      </p>
+    </div>
+  </div>
   <div id="toast-box" class="toast-box" aria-live="polite"></div>
 
   <script>
     const STORAGE_KEY = 'anesthesia_faculty_eval_wechat_2026_v8';
     const LEGACY_STORAGE_KEY_V7 = 'anesthesia_faculty_eval_wechat_2026_v7';
+    const DEFAULT_CLOUD_API_URL = '';
+    const CLOUD_CFG_KEY = 'anesthesia_cloud_cfg_v1';
+    const CLOUD_TOKEN_KEY = 'anesthesia_cloud_token_v1';
     const DEFAULT_INIT_PW = '88888888';
     const WEIGHTS = { resident: 0.40, self: 0.05, peer: 0.15, mgmt: 0.40 };
     const RESIDENT_GUEST = { id: -1, emp_code: '__RESIDENT__', name: '规培学员（匿名填报）', role_label: '17位学员出科免登录通道', system_role: 'resident', is_resident_guest: true, is_teaching_group: false, is_edu_office: false };
@@ -620,6 +667,203 @@
         localStorage.setItem(STORAGE_KEY, JSON.stringify(DB));
       } catch (_) {}
     }
+
+    function sanitizeCloudUrl(raw) {
+      const s = String(raw || '').trim().replace(/\/+$/, '');
+      if (!s) return '';
+      if (/^https:\/\//i.test(s)) return s;
+      if (/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/i.test(s)) return s;
+      return '';
+    }
+    function bootstrapCloudConfigFromQuery() {
+      try {
+        const qp = new URLSearchParams(window.location.search).get('api');
+        if (qp === null) return;
+        const t = qp.trim().toLowerCase();
+        if (t === 'off' || t === 'local' || t === 'none') {
+          localStorage.removeItem(CLOUD_CFG_KEY);
+          sessionStorage.removeItem(CLOUD_TOKEN_KEY);
+          return;
+        }
+        const clean = sanitizeCloudUrl(qp);
+        if (clean) localStorage.setItem(CLOUD_CFG_KEY, JSON.stringify({ url: clean }));
+      } catch (_) {}
+    }
+    function getCloudUrl() {
+      try {
+        const raw = localStorage.getItem(CLOUD_CFG_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          const clean = sanitizeCloudUrl(parsed && parsed.url);
+          if (clean) return clean;
+        }
+      } catch (_) {}
+      return sanitizeCloudUrl(DEFAULT_CLOUD_API_URL);
+    }
+    function setCloudUrl(raw) {
+      const clean = sanitizeCloudUrl(raw);
+      try {
+        if (clean) localStorage.setItem(CLOUD_CFG_KEY, JSON.stringify({ url: clean }));
+        else localStorage.removeItem(CLOUD_CFG_KEY);
+      } catch (_) {}
+      return clean;
+    }
+    function isCloudEnabled() { return Boolean(getCloudUrl()); }
+    function getCloudToken() {
+      try { return sessionStorage.getItem(CLOUD_TOKEN_KEY) || ''; } catch (_) { return ''; }
+    }
+    function setCloudToken(tok) {
+      try {
+        if (tok) sessionStorage.setItem(CLOUD_TOKEN_KEY, tok);
+        else sessionStorage.removeItem(CLOUD_TOKEN_KEY);
+      } catch (_) {}
+    }
+    function refreshCloudBadges() {
+      const btn = document.getElementById('btn-cloud-cfg');
+      const syncBtn = document.getElementById('btn-cloud-sync');
+      const online = isCloudEnabled();
+      if (btn) {
+        btn.className = `cloud-pill ${online ? 'is-online' : 'is-offline'}`;
+        btn.textContent = online ? '☁️ 云端实时同步' : '本机离线模式 · 配置云同步';
+      }
+      if (syncBtn) {
+        if (online && currentActor && !currentActor.is_resident_guest) syncBtn.classList.remove('hidden');
+        else syncBtn.classList.add('hidden');
+      }
+    }
+    async function cloudCall(action, payload = {}, method = 'POST', customBaseUrl = null) {
+      const base = sanitizeCloudUrl(customBaseUrl || getCloudUrl());
+      if (!base) throw new Error('尚未配置有效的 CloudBase HTTPS 接口地址');
+      const sep = base.includes('?') ? '&' : '?';
+      const targetUrl = `${base}${sep}action=${encodeURIComponent(action)}`;
+      const headers = {};
+      const tok = getCloudToken();
+      if (tok) headers['X-Eval-Token'] = tok;
+      const init = { method, headers };
+      if (method !== 'GET') {
+        headers['Content-Type'] = 'application/json';
+        init.body = JSON.stringify({ action, payload });
+      }
+      const resp = await fetch(targetUrl, init);
+      let data = {};
+      try { data = await resp.json(); } catch (_) {}
+      if (!resp.ok || data.ok === false) {
+        if (resp.status === 401 && tok && action !== 'auth_login') {
+          setCloudToken('');
+          currentActor = null;
+          renderAll();
+        }
+        throw new Error(data.error || `云端接口响应异常 (${resp.status})`);
+      }
+      return data;
+    }
+    function applyCloudState(st) {
+      if (!st || !Array.isArray(st.roster)) return;
+      DB.roster = st.roster;
+      DB.tableA = Array.isArray(st.tableA) ? st.tableA : [];
+      DB.tableB = Array.isArray(st.tableB) ? st.tableB : [];
+      DB.tableC = (st.tableC && typeof st.tableC === 'object') ? st.tableC : {};
+      if (st.nextId) DB.nextId = Number(st.nextId);
+      if (st.cloudVersion) DB.cloudVersion = Number(st.cloudVersion);
+      saveDB();
+    }
+    let cloudSyncInFlight = false;
+    async function pullPublicRosterQuiet() {
+      if (!isCloudEnabled()) return;
+      try {
+        const res = await cloudCall('public_roster', {}, 'GET');
+        if (Array.isArray(res.roster) && res.roster.length) {
+          const changed = JSON.stringify(res.roster) !== JSON.stringify(DB.roster);
+          DB.roster = res.roster;
+          saveDB();
+          if (changed && currentActor && currentActor.is_resident_guest && taWizard && taWizard.step === 1 && !taWizard.fid) {
+            renderAll();
+          }
+        }
+      } catch (_) {}
+    }
+    async function pullCloudState(showToastMsg = false) {
+      if (!isCloudEnabled() || !getCloudToken() || !currentActor || currentActor.is_resident_guest) return;
+      if (cloudSyncInFlight) return;
+      cloudSyncInFlight = true;
+      try {
+        const res = await cloudCall('sync_state', {}, 'GET');
+        if (res.actor) currentActor = res.actor;
+        if (res.state) applyCloudState(res.state);
+        renderAll();
+        if (showToastMsg) toast(`已刷新云端最新数据（v${res.version || DB.cloudVersion || 1}）`);
+      } catch (err) {
+        if (showToastMsg) toast('云端刷新失败：' + err.message, 'err');
+      } finally {
+        cloudSyncInFlight = false;
+      }
+    }
+    function mutateCloudOrLocal(action, payload, localApplyFn) {
+      if (!isCloudEnabled()) {
+        localApplyFn();
+        return;
+      }
+      (async () => {
+        try {
+          const res = await cloudCall(action, payload, 'POST');
+          if (res.state) applyCloudState(res.state);
+          if (res.message) toast(res.message, res.status === 'pending_cross_review' ? 'warn' : 'ok');
+          renderAll();
+        } catch (err) {
+          toast('云端提交失败：' + err.message, 'err');
+        }
+      })();
+    }
+    function openCloudConfigModal() {
+      const modal = document.getElementById('cloud-modal');
+      const inp = document.getElementById('cloud-url-inp');
+      const msg = document.getElementById('cloud-modal-msg');
+      if (!modal || !inp) return;
+      inp.value = getCloudUrl();
+      if (msg) msg.textContent = isCloudEnabled() ? `当前已连接：${getCloudUrl()}` : '当前为本机离线模式，仅在当前浏览器保存数据。';
+      modal.classList.remove('hidden');
+    }
+    function closeCloudConfigModal() {
+      document.getElementById('cloud-modal')?.classList.add('hidden');
+    }
+    async function testCloudModalConn() {
+      const inp = document.getElementById('cloud-url-inp');
+      const msg = document.getElementById('cloud-modal-msg');
+      const clean = sanitizeCloudUrl(inp?.value);
+      if (!clean) {
+        if (msg) msg.innerHTML = '<span style="color:var(--danger);">请输入以 https:// 开头的 CloudBase HTTP 地址（或本地 127.0.0.1 测试地址）</span>';
+        return;
+      }
+      if (msg) msg.textContent = '正在测试 CloudBase 接口连通性…';
+      try {
+        const res = await cloudCall('health', {}, 'GET', clean);
+        if (msg) msg.innerHTML = `<span style="color:var(--success);font-weight:700;">✓ 连通成功！在岗师资 ${res.rosterCount} 位 · 表A ${res.tableACount} · 表B ${res.tableBCount} · 表C ${res.tableCCount}</span>`;
+      } catch (err) {
+        if (msg) msg.innerHTML = `<span style="color:var(--danger);">✕ 连接失败：${esc(err.message)}</span>`;
+      }
+    }
+    function saveCloudModalCfg() {
+      const inp = document.getElementById('cloud-url-inp');
+      const clean = setCloudUrl(inp?.value);
+      if (!clean) return toast('请填入以 https:// 开头的有效地址', 'warn');
+      setCloudToken('');
+      currentActor = null;
+      refreshCloudBadges();
+      closeCloudConfigModal();
+      toast('已启用 CloudBase 实时同步，请登录账号或点击学员通道！');
+      pullPublicRosterQuiet();
+      renderAll();
+    }
+    function disableCloudModalCfg() {
+      setCloudUrl('');
+      setCloudToken('');
+      currentActor = null;
+      refreshCloudBadges();
+      closeCloudConfigModal();
+      toast('已切换回本机离线模式');
+      renderAll();
+    }
+
     function fmtFaculty(f) { return f ? `${f.emp_code} ${f.name}` : '-'; }
 
     let DB = loadDB();
@@ -1079,7 +1323,11 @@
       ];
     }
 
-    function switchTab(t) { activeTab = t; renderAll(); }
+    function switchTab(t) {
+      activeTab = t;
+      renderAll();
+      if (isCloudEnabled() && getCloudToken()) pullCloudState(false);
+    }
     function jumpPersonal(id) {
       if (!isFullAdmin(currentActor) && id !== currentActor.id) return toast('权限隔离：仅可查看本人评价', 'warn');
       inspectPersonalId = id; activeTab = 'personal'; renderAll();
@@ -1090,12 +1338,21 @@
       taWizard = newTaWizard();
       activeTab = 'table_a';
       renderAll();
+      if (isCloudEnabled()) pullPublicRosterQuiet();
     }
 
     function logout() {
+      const wasCloud = isCloudEnabled();
+      setCloudToken('');
       currentActor = null;
       inspectPersonalId = null;
       taWizard = null;
+      if (wasCloud) {
+        DB.tableA = [];
+        DB.tableB = [];
+        DB.tableC = {};
+        saveDB();
+      }
       renderAll();
     }
 
@@ -1103,6 +1360,19 @@
       if (!currentActor || currentActor.is_resident_guest || currentActor.is_edu_office) return;
       const oldPw = prompt('请输入当前密码（初始密码 88888888）：');
       if (oldPw === null) return;
+      if (isCloudEnabled()) {
+        const newPw = prompt('请输入新密码（至少 6 位）：');
+        if (!newPw || newPw.trim().length < 6) return toast('新密码长度至少为 6 位', 'warn');
+        (async () => {
+          try {
+            const res = await cloudCall('auth_change_password', { old_password: oldPw.trim(), new_password: newPw.trim() }, 'POST');
+            toast(res.message || '个人登录密码已加密修改并同步云端！');
+          } catch (err) {
+            toast('修改密码失败：' + err.message, 'err');
+          }
+        })();
+        return;
+      }
       const stored = (DB.passwordHashes && DB.passwordHashes[currentActor.emp_code]) || '';
       if (!verifyPasswordLocal(oldPw.trim(), stored)) return toast('原密码不正确', 'err');
       const newPw = prompt('请输入新密码（至少 6 位）：');
@@ -1114,6 +1384,7 @@
     }
 
     function renderLoginGate() {
+      refreshCloudBadges();
       document.getElementById('user-bar').classList.add('hidden');
       document.getElementById('role-banner').classList.add('hidden');
       document.getElementById('nav-tabs').classList.add('hidden');
@@ -1153,11 +1424,13 @@
                   <label>登录密码 *</label>
                   <input id="inp-pwd" name="password" type="password" placeholder="初始密码 88888888" autocomplete="current-password" required/>
                 </div>
-                <button type="submit" class="btn btn-primary" style="width:100%;font-size:15px;">登录系统</button>
+                <button id="btn-login-submit" type="submit" class="btn btn-primary" style="width:100%;font-size:15px;">登录系统</button>
               </form>
             </div>
             <div style="font-size:12px;color:var(--muted);margin-top:14px;padding-top:10px;border-top:1px solid var(--border-soft);">
-              权限分级：仅基地授权教管成员拥有全科管理与表C分工权限；其余师资仅可进行本人自评、同行互评及查看本人评价诊断。
+              ${isCloudEnabled()
+                ? '☁️ 当前已连接腾讯云开发 CloudBase 实时同步：全科手机扫码与电脑端填报自动实时汇总与排名。'
+                : '权限分级：仅基地授权教管成员拥有全科管理与表C分工权限；当前为本机离线模式（可点击右上角配置云端同步）。'}
             </div>
           </div>
         </div>
@@ -1168,6 +1441,33 @@
         const fd = new FormData(e.target);
         const emp = String(fd.get('emp_code') || '').trim();
         const pwd = String(fd.get('password') || '').trim();
+        if (isCloudEnabled()) {
+          const btn = document.getElementById('btn-login-submit');
+          if (btn) { btn.disabled = true; btn.textContent = '正在校验并同步云端数据…'; }
+          (async () => {
+            try {
+              const res = await cloudCall('auth_login', { emp_code: emp, password: pwd }, 'POST');
+              setCloudToken(res.token || '');
+              if (res.state) applyCloudState(res.state);
+              currentActor = res.actor;
+              tcActiveModule = getModuleForActor(currentActor);
+              const tabs = getTabs();
+              activeTab = tabs.length ? tabs[0].id : 'personal';
+              renderAll();
+              if (res.isDefaultPassword) {
+                toast('已连接云端！当前为初始密码 88888888，可点击右上角「改密码」修改', 'warn');
+              } else {
+                toast(`欢迎登录：${fmtFaculty(currentActor)}（已同步云端最新数据）`);
+              }
+            } catch (err) {
+              toast(err.message || '登录失败', 'err');
+            } finally {
+              const b = document.getElementById('btn-login-submit');
+              if (b) { b.disabled = false; b.textContent = '登录系统'; }
+            }
+          })();
+          return;
+        }
         let actor = emp === EDU_ACTOR.emp_code ? EDU_ACTOR : DB.roster.find(f => f.emp_code === emp && f.status === 'active');
         if (!actor) return toast('工号不存在或已停用，请核对工号', 'err');
         const stored = (DB.passwordHashes && DB.passwordHashes[actor.emp_code]) || '';
@@ -1186,6 +1486,7 @@
     }
 
     function renderAll() {
+      refreshCloudBadges();
       if (!currentActor) {
         renderLoginGate();
         return;
@@ -1745,13 +2046,35 @@
           const tgt = DB.roster.find(f => String(f.id) === String(taWizard.fid));
           const [a1, a2, a3, a4] = curStats.dims.map(d => d.sum);
           const total = +(a1 + a2 + a3 + a4).toFixed(1);
-          DB.tableA.push({
-            id: ++DB.nextId, fid: +taWizard.fid, emp_code: tgt?.emp_code || '',
+          const recPayload = {
+            fid: +taWizard.fid, emp_code: tgt?.emp_code || '',
             rater_code: taWizard.code, month: taWizard.month,
             a1, a2, a3, a4, item_scores: { ...taWizard.answers },
             total, valid: true, comments: rawComm,
             updatedAt: new Date().toISOString(), is_user_entry: true,
-          });
+          };
+
+          if (isCloudEnabled()) {
+            const subBtn = fSub.querySelector('button[type="submit"]');
+            const origText = subBtn ? subBtn.textContent : '';
+            if (subBtn) { subBtn.disabled = true; subBtn.textContent = '正在同步至云端…'; }
+            (async () => {
+              try {
+                const res = await cloudCall('resident_table_a', recPayload, 'POST');
+                DB.tableA.push({ ...recPayload, id: res.record?.id || ++DB.nextId });
+                saveDB();
+                taWizard.submittedInfo = { facultyLabel: fmtFaculty(tgt), total, code: taWizard.code, month: taWizard.month };
+                toast(res.message || `已匿名提交并实时同步至云端（总分 ${total}）！`);
+                renderAll();
+              } catch (err) {
+                toast('云端提交失败，请重试：' + err.message, 'err');
+                if (subBtn) { subBtn.disabled = false; subBtn.textContent = origText; }
+              }
+            })();
+            return;
+          }
+
+          DB.tableA.push({ id: ++DB.nextId, ...recPayload });
           saveDB();
           taWizard.submittedInfo = { facultyLabel: fmtFaculty(tgt), total, code: taWizard.code, month: taWizard.month };
           toast(`已匿名提交对「${fmtFaculty(tgt)}」的当月评价（总分 ${total}）！`);
@@ -1815,10 +2138,13 @@
 
     function toggleValidA(id) {
       const r = DB.tableA.find(x => x.id === id);
+      if (!r) return;
       if (!currentActor.is_edu_office && r.fid === currentActor.id) return toast('利益回避拦截：不可修改本人学员评价有效性', 'warn');
-      r.valid = !r.valid;
-      saveDB();
-      renderAll();
+      mutateCloudOrLocal('table_a_toggle_valid', { id }, () => {
+        r.valid = !r.valid;
+        saveDB();
+        renderAll();
+      });
     }
 
     // ==================== Table B: Slider + Ticks + 0.5 Stepper + No Defaults + Variance Hint ====================
@@ -2008,14 +2334,16 @@
         e.preventDefault();
         if (TABLE_B_DIMS.some(d => sbState[d.key] === null)) return toast('请先完成全部 4 项自评打分', 'warn');
         const { b1, b2, b3, b4 } = sbState;
-        DB.tableB = DB.tableB.filter(x => !(x.fid === currentActor.id && x.type === 'self'));
-        DB.tableB.push({
-          id: ++DB.nextId, fid: currentActor.id, emp_code: currentActor.emp_code,
-          type: 'self', evalId: currentActor.id, eval_emp_code: currentActor.emp_code,
-          b1, b2, b3, b4, total: +(b1+b2+b3+b4).toFixed(1),
-          updatedAt: new Date().toISOString(), is_user_entry: true,
+        mutateCloudOrLocal('table_b_save', { type: 'self', b1, b2, b3, b4 }, () => {
+          DB.tableB = DB.tableB.filter(x => !(x.fid === currentActor.id && x.type === 'self'));
+          DB.tableB.push({
+            id: ++DB.nextId, fid: currentActor.id, emp_code: currentActor.emp_code,
+            type: 'self', evalId: currentActor.id, eval_emp_code: currentActor.emp_code,
+            b1, b2, b3, b4, total: +(b1+b2+b3+b4).toFixed(1),
+            updatedAt: new Date().toISOString(), is_user_entry: true,
+          });
+          saveDB(); toast(`表B自评已保存（${(b1+b2+b3+b4).toFixed(1)}分，权重5%）`); renderAll();
         });
-        saveDB(); toast(`表B自评已保存（${(b1+b2+b3+b4).toFixed(1)}分，权重5%）`); renderAll();
       };
       const fp = document.getElementById('f-pb');
       if (fp) fp.onsubmit = (e) => {
@@ -2024,14 +2352,16 @@
         const fid = +document.getElementById('pb-fid').value;
         const tgt = DB.roster.find(f => f.id === fid);
         const { b1, b2, b3, b4 } = pbState;
-        DB.tableB = DB.tableB.filter(x => !(x.fid === fid && x.type === 'peer' && x.evalId === currentActor.id));
-        DB.tableB.push({
-          id: ++DB.nextId, fid, emp_code: tgt?.emp_code || '',
-          type: 'peer', evalId: currentActor.id, eval_emp_code: currentActor.emp_code,
-          b1, b2, b3, b4, total: +(b1+b2+b3+b4).toFixed(1),
-          updatedAt: new Date().toISOString(), is_user_entry: true,
+        mutateCloudOrLocal('table_b_save', { type: 'peer', fid, b1, b2, b3, b4 }, () => {
+          DB.tableB = DB.tableB.filter(x => !(x.fid === fid && x.type === 'peer' && x.evalId === currentActor.id));
+          DB.tableB.push({
+            id: ++DB.nextId, fid, emp_code: tgt?.emp_code || '',
+            type: 'peer', evalId: currentActor.id, eval_emp_code: currentActor.emp_code,
+            b1, b2, b3, b4, total: +(b1+b2+b3+b4).toFixed(1),
+            updatedAt: new Date().toISOString(), is_user_entry: true,
+          });
+          saveDB(); toast(`表B同行互评已保存（${(b1+b2+b3+b4).toFixed(1)}分，权重15%）`); renderAll();
         });
-        saveDB(); toast(`表B同行互评已保存（${(b1+b2+b3+b4).toFixed(1)}分，权重15%）`); renderAll();
       };
     }
 
@@ -2279,52 +2609,56 @@
           for (const v of fd.values()) {
             if (hasPii(String(v))) return toast('触发隐私红线拦截：严禁录入患者信息或手机号', 'err');
           }
-          const nowIso = new Date().toISOString();
-          const cur = { ...(DB.tableC[tcSelectedFid] || existingTc) };
+          const modData = {};
           if (tcActiveModule === 'ethics') {
-            cur.ethics_deduct = clamp(Number(fd.get('ethics_deduct') || 0), 0, 10);
-            cur.ethics_note = String(fd.get('ethics_note') || '').trim();
+            modData.ethics_deduct = clamp(Number(fd.get('ethics_deduct') || 0), 0, 10);
+            modData.ethics_note = String(fd.get('ethics_note') || '').trim();
           } else if (tcActiveModule === 'activity_research') {
-            cur.sched_status = fd.get('sched_status') === '客观未排课' ? '客观未排课' : '正常排课';
-            cur.n_skill = Math.max(0, parseInt(fd.get('n_skill') || '0', 10));
-            cur.n_round = Math.max(0, parseInt(fd.get('n_round') || '0', 10));
-            cur.n_case = Math.max(0, parseInt(fd.get('n_case') || '0', 10));
-            cur.n_lecture = Math.max(0, parseInt(fd.get('n_lecture') || '0', 10));
-            cur.n_super = Math.max(0, parseInt(fd.get('n_super') || '0', 10));
-            cur.research_detail = String(fd.get('research_detail') || '').trim();
-            cur.research_score = clamp(Number(fd.get('research_score') || 0), 0, 10);
-            cur.act_note = String(fd.get('act_note') || '').trim();
+            modData.sched_status = fd.get('sched_status') === '客观未排课' ? '客观未排课' : '正常排课';
+            modData.n_skill = Math.max(0, parseInt(fd.get('n_skill') || '0', 10));
+            modData.n_round = Math.max(0, parseInt(fd.get('n_round') || '0', 10));
+            modData.n_case = Math.max(0, parseInt(fd.get('n_case') || '0', 10));
+            modData.n_lecture = Math.max(0, parseInt(fd.get('n_lecture') || '0', 10));
+            modData.n_super = Math.max(0, parseInt(fd.get('n_super') || '0', 10));
+            modData.research_detail = String(fd.get('research_detail') || '').trim();
+            modData.research_score = clamp(Number(fd.get('research_score') || 0), 0, 10);
+            modData.act_note = String(fd.get('act_note') || '').trim();
           } else if (tcActiveModule === 'norm_exam') {
-            cur.exam_deduct = clamp(Number(fd.get('exam_deduct') || 0), 0, 30);
-            cur.norm_deduct = clamp(Number(fd.get('norm_deduct') || 0), 0, 30);
-            cur.norm_note = String(fd.get('norm_note') || '').trim();
+            modData.exam_deduct = clamp(Number(fd.get('exam_deduct') || 0), 0, 30);
+            modData.norm_deduct = clamp(Number(fd.get('norm_deduct') || 0), 0, 30);
+            modData.norm_note = String(fd.get('norm_note') || '').trim();
           } else if (tcActiveModule === 'meeting') {
-            cur.meeting_attend = tgt?.is_teaching_group ? (fd.get('meeting_attend') === '是' ? '是' : '否') : '否';
-            cur.meeting_deduct = clamp(Number(fd.get('meeting_deduct') || 0), 0, 5);
-            cur.meeting_note = String(fd.get('meeting_note') || '').trim();
+            modData.meeting_attend = tgt?.is_teaching_group ? (fd.get('meeting_attend') === '是' ? '是' : '否') : '否';
+            modData.meeting_deduct = clamp(Number(fd.get('meeting_deduct') || 0), 0, 5);
+            modData.meeting_note = String(fd.get('meeting_note') || '').trim();
           } else if (tcActiveModule === 'supervision') {
-            cur.super_raw = String(fd.get('super_raw') || '未评分').trim() || '未评分';
-            cur.super_note = String(fd.get('super_note') || '').trim();
+            modData.super_raw = String(fd.get('super_raw') || '未评分').trim() || '未评分';
+            modData.super_note = String(fd.get('super_note') || '').trim();
           }
-          cur[curModMeta.tsKey] = nowIso;
-          cur.updatedAt = nowIso;
-          cur.emp_code = tgt.emp_code;
-          cur.is_user_entry = true;
 
-          // 模块任何改动均重置既有的复核签核，待交叉/终审确认后方能生效
-          const comp = computeTableC(tcSelectedFid, cur);
-          cur.status = tgt.is_teaching_group ? 'pending_cross_review' : 'pending';
-          cur.reviewedByRole = null;
-          cur.reviewedByCode = null;
-          cur.rev_base_code = '';
-          cur.rev_base_at = '';
-          cur.rev_edu_code = '';
-          cur.rev_edu_at = '';
+          mutateCloudOrLocal('table_c_module', { fid: tcSelectedFid, module: tcActiveModule, data: modData }, () => {
+            const nowIso = new Date().toISOString();
+            const cur = { ...(DB.tableC[tcSelectedFid] || existingTc), ...modData };
+            cur[curModMeta.tsKey] = nowIso;
+            cur.updatedAt = nowIso;
+            cur.emp_code = tgt.emp_code;
+            cur.is_user_entry = true;
 
-          DB.tableC[tcSelectedFid] = cur;
-          saveDB();
-          toast(`已保存「${fmtFaculty(tgt)}」的 ${curModMeta.label}（总计 ${comp.total.toFixed(1)}分，状态：待交叉/终审复核）`);
-          renderAll();
+            // 模块任何改动均重置既有的复核签核，待交叉/终审确认后方能生效
+            const comp = computeTableC(tcSelectedFid, cur);
+            cur.status = tgt.is_teaching_group ? 'pending_cross_review' : 'pending';
+            cur.reviewedByRole = null;
+            cur.reviewedByCode = null;
+            cur.rev_base_code = '';
+            cur.rev_base_at = '';
+            cur.rev_edu_code = '';
+            cur.rev_edu_at = '';
+
+            DB.tableC[tcSelectedFid] = cur;
+            saveDB();
+            toast(`已保存「${fmtFaculty(tgt)}」的 ${curModMeta.label}（总计 ${comp.total.toFixed(1)}分，状态：待交叉/终审复核）`);
+            renderAll();
+          });
         };
       }
     }
@@ -2339,22 +2673,24 @@
       if (!isFinalTableCReviewer(currentActor)) return toast('🔒 分工与权限隔离：一票否决仅限基地主任及科教科执行！', 'warn');
       const cur = DB.tableC[fid];
       if (!cur) return toast('请先录入该师资表C数据', 'warn');
-      const nowIso = new Date().toISOString();
-      cur.veto = !cur.veto;
-      cur.updatedAt = nowIso;
-      cur.ts_review = nowIso;
-      if (tgt.is_teaching_group && !isBaseDirector(tgt)) {
-        cur.status = 'pending_cross_review';
-        cur.rev_base_code = isBaseSideReviewer(currentActor) ? currentActor.emp_code : '';
-        cur.rev_base_at = cur.rev_base_code ? nowIso : '';
-        cur.rev_edu_code = isEduSideReviewer(currentActor) ? currentActor.emp_code : '';
-        cur.rev_edu_at = cur.rev_edu_code ? nowIso : '';
-        cur.reviewedByRole = null;
-        cur.reviewedByCode = null;
-      }
-      saveDB();
-      toast(`已${cur.veto ? '触发' : '解除'}「${fmtFaculty(tgt)}」一票否决${tgt.is_teaching_group && !isBaseDirector(tgt) ? '（教管成员须完成双签复核后生效）' : ''}`);
-      renderAll();
+      mutateCloudOrLocal('table_c_veto', { fid: +fid }, () => {
+        const nowIso = new Date().toISOString();
+        cur.veto = !cur.veto;
+        cur.updatedAt = nowIso;
+        cur.ts_review = nowIso;
+        if (tgt.is_teaching_group && !isBaseDirector(tgt)) {
+          cur.status = 'pending_cross_review';
+          cur.rev_base_code = isBaseSideReviewer(currentActor) ? currentActor.emp_code : '';
+          cur.rev_base_at = cur.rev_base_code ? nowIso : '';
+          cur.rev_edu_code = isEduSideReviewer(currentActor) ? currentActor.emp_code : '';
+          cur.rev_edu_at = cur.rev_edu_code ? nowIso : '';
+          cur.reviewedByRole = null;
+          cur.reviewedByCode = null;
+        }
+        saveDB();
+        toast(`已${cur.veto ? '触发' : '解除'}「${fmtFaculty(tgt)}」一票否决${tgt.is_teaching_group && !isBaseDirector(tgt) ? '（教管成员须完成双签复核后生效）' : ''}`);
+        renderAll();
+      });
     }
 
     function reviewTableC(fid, dec) {
@@ -2364,68 +2700,71 @@
       if (!isFinalTableCReviewer(currentActor)) return toast(`🔒 利益回避硬拦截：仅基地主任或科教科复核员可审批终审！`, 'warn');
       const cur = DB.tableC[fid];
       if (!cur) return toast('表C记录不存在', 'err');
-      const nowIso = new Date().toISOString();
+      if (dec !== 'rejected') {
+        const comp = computeTableC(fid, cur);
+        if (comp.missingEvidence) {
+          return toast('⚠️缺督导/扣分依据：总分≥85或<70须补充客观依据后方可归档通过', 'err');
+        }
+      }
+      mutateCloudOrLocal('table_c_review', { fid: +fid, decision: dec }, () => {
+        const nowIso = new Date().toISOString();
 
-      if (dec === 'rejected') {
-        cur.status = 'rejected';
+        if (dec === 'rejected') {
+          cur.status = 'rejected';
+          cur.emp_code = tgt.emp_code;
+          cur.updatedAt = nowIso;
+          cur.ts_review = nowIso;
+          cur.reviewedByRole = currentActor.system_role;
+          cur.reviewedByCode = currentActor.emp_code;
+          cur.rev_base_code = '';
+          cur.rev_base_at = '';
+          cur.rev_edu_code = '';
+          cur.rev_edu_at = '';
+          cur.is_user_entry = true;
+          saveDB();
+          toast(`已由 ${fmtFaculty(currentActor)} 退回重评（既往签核已清零）`, 'warn');
+          renderAll();
+          return;
+        }
+
+        if (isEduSideReviewer(currentActor)) {
+          cur.rev_edu_code = currentActor.emp_code;
+          cur.rev_edu_at = nowIso;
+        } else if (isBaseSideReviewer(currentActor)) {
+          cur.rev_base_code = currentActor.emp_code;
+          cur.rev_base_at = nowIso;
+        }
+
+        let toastMsg;
+        if (isBaseDirector(tgt)) {
+          cur.status = 'approved';
+          toastMsg = `已由 ${fmtFaculty(currentActor)} 独立复核「通过」`;
+        } else if (tgt.is_teaching_group) {
+          const hasBase = Boolean(cur.rev_base_code && cur.rev_base_code !== tgt.emp_code && ['2000725', '2003819'].includes(cur.rev_base_code));
+          const hasEdu = cur.rev_edu_code === EDU_ACTOR.emp_code;
+          if (hasBase && hasEdu) {
+            cur.status = 'approved';
+            toastMsg = `联合双签完成（基地 ${cur.rev_base_code} + 科教科 ${cur.rev_edu_code}），交叉复核「通过」生效`;
+          } else {
+            cur.status = 'pending_cross_review';
+            const waiting = hasBase ? '科教科复核员(EDU001)' : '基地主任/非本人督导';
+            toastMsg = `已记录${isEduSideReviewer(currentActor) ? '科教科' : '基地侧'}签核，仍待${waiting}联合复核后方可生效`;
+          }
+        } else {
+          cur.status = 'approved';
+          toastMsg = `已由 ${fmtFaculty(currentActor)} 常规终审「通过」`;
+        }
+
         cur.emp_code = tgt.emp_code;
         cur.updatedAt = nowIso;
         cur.ts_review = nowIso;
         cur.reviewedByRole = currentActor.system_role;
         cur.reviewedByCode = currentActor.emp_code;
-        cur.rev_base_code = '';
-        cur.rev_base_at = '';
-        cur.rev_edu_code = '';
-        cur.rev_edu_at = '';
         cur.is_user_entry = true;
         saveDB();
-        toast(`已由 ${fmtFaculty(currentActor)} 退回重评（既往签核已清零）`, 'warn');
+        toast(toastMsg, cur.status === 'approved' ? 'ok' : 'warn');
         renderAll();
-        return;
-      }
-
-      const comp = computeTableC(fid, cur);
-      if (comp.missingEvidence) {
-        return toast('⚠️缺督导/扣分依据：总分≥85或<70须补充客观依据后方可归档通过', 'err');
-      }
-
-      if (isEduSideReviewer(currentActor)) {
-        cur.rev_edu_code = currentActor.emp_code;
-        cur.rev_edu_at = nowIso;
-      } else if (isBaseSideReviewer(currentActor)) {
-        cur.rev_base_code = currentActor.emp_code;
-        cur.rev_base_at = nowIso;
-      }
-
-      let toastMsg;
-      if (isBaseDirector(tgt)) {
-        cur.status = 'approved';
-        toastMsg = `已由 ${fmtFaculty(currentActor)} 独立复核「通过」`;
-      } else if (tgt.is_teaching_group) {
-        const hasBase = Boolean(cur.rev_base_code && cur.rev_base_code !== tgt.emp_code && ['2000725', '2003819'].includes(cur.rev_base_code));
-        const hasEdu = cur.rev_edu_code === EDU_ACTOR.emp_code;
-        if (hasBase && hasEdu) {
-          cur.status = 'approved';
-          toastMsg = `联合双签完成（基地 ${cur.rev_base_code} + 科教科 ${cur.rev_edu_code}），交叉复核「通过」生效`;
-        } else {
-          cur.status = 'pending_cross_review';
-          const waiting = hasBase ? '科教科复核员(EDU001)' : '基地主任/非本人督导';
-          toastMsg = `已记录${isEduSideReviewer(currentActor) ? '科教科' : '基地侧'}签核，仍待${waiting}联合复核后方可生效`;
-        }
-      } else {
-        cur.status = 'approved';
-        toastMsg = `已由 ${fmtFaculty(currentActor)} 常规终审「通过」`;
-      }
-
-      cur.emp_code = tgt.emp_code;
-      cur.updatedAt = nowIso;
-      cur.ts_review = nowIso;
-      cur.reviewedByRole = currentActor.system_role;
-      cur.reviewedByCode = currentActor.emp_code;
-      cur.is_user_entry = true;
-      saveDB();
-      toast(toastMsg, cur.status === 'approved' ? 'ok' : 'warn');
-      renderAll();
+      });
     }
 
     function renderRosterView(root) {
@@ -2466,11 +2805,16 @@
         e.preventDefault();
         const fd = new FormData(e.target);
         const emp = fd.get('emp_code').trim();
+        const name = fd.get('name').trim();
+        const title = fd.get('title') || '主治医师';
+        const active_months = clamp(+fd.get('months'),1,12);
         if (DB.roster.some(r => r.emp_code === emp)) return toast('工号已存在', 'err');
-        DB.roster.push({ id: ++DB.nextId, emp_code: emp, name: fd.get('name').trim(), title: fd.get('title') || '主治医师', teach_years: 3, role_label: '新增带教', system_role: 'teacher', is_teaching_group: false, active_months: clamp(+fd.get('months'),1,12), trainee_months: 4, status: 'active' });
-        if (!DB.passwordHashes) DB.passwordHashes = {};
-        DB.passwordHashes[emp] = hashPasswordLocal(DEFAULT_INIT_PW);
-        saveDB(); toast('已新增师资（初始密码 88888888）'); renderAll();
+        mutateCloudOrLocal('roster_add', { emp_code: emp, name, title, active_months }, () => {
+          DB.roster.push({ id: ++DB.nextId, emp_code: emp, name, title, teach_years: 3, role_label: '新增带教', system_role: 'teacher', is_teaching_group: false, active_months, trainee_months: 4, status: 'active' });
+          if (!DB.passwordHashes) DB.passwordHashes = {};
+          DB.passwordHashes[emp] = hashPasswordLocal(DEFAULT_INIT_PW);
+          saveDB(); toast('已新增师资（初始密码 88888888）'); renderAll();
+        });
       };
     }
     function editFacultyCode(id) {
@@ -2479,22 +2823,32 @@
       if (!val || !val.trim()) return;
       const nc = val.trim();
       if (nc !== f.emp_code && DB.roster.some(x => x.emp_code === nc)) return toast('该工号已存在', 'err');
-      if (!DB.passwordHashes) DB.passwordHashes = {};
-      const oldHash = DB.passwordHashes[f.emp_code] || hashPasswordLocal(DEFAULT_INIT_PW);
-      delete DB.passwordHashes[f.emp_code];
-      f.emp_code = nc;
-      DB.passwordHashes[nc] = oldHash;
-      saveDB(); toast(`工号已更新为 ${nc}`); renderAll();
+      mutateCloudOrLocal('roster_edit_code', { id, emp_code: nc }, () => {
+        if (!DB.passwordHashes) DB.passwordHashes = {};
+        const oldHash = DB.passwordHashes[f.emp_code] || hashPasswordLocal(DEFAULT_INIT_PW);
+        delete DB.passwordHashes[f.emp_code];
+        f.emp_code = nc;
+        DB.passwordHashes[nc] = oldHash;
+        saveDB(); toast(`工号已更新为 ${nc}`); renderAll();
+      });
     }
     function resetFacultyPw(id) {
       const f = DB.roster.find(x => x.id === id);
       if (!confirm(`确认将「${fmtFaculty(f)}」的密码重置为初始密码 88888888？`)) return;
-      if (!DB.passwordHashes) DB.passwordHashes = {};
-      DB.passwordHashes[f.emp_code] = hashPasswordLocal(DEFAULT_INIT_PW);
-      saveDB(); toast(`已将 ${fmtFaculty(f)} 的密码重置为 88888888`);
+      mutateCloudOrLocal('roster_reset_pw', { id }, () => {
+        if (!DB.passwordHashes) DB.passwordHashes = {};
+        DB.passwordHashes[f.emp_code] = hashPasswordLocal(DEFAULT_INIT_PW);
+        saveDB(); toast(`已将 ${fmtFaculty(f)} 的密码重置为 88888888`);
+      });
     }
-    function cycleMonths(id) { const f = DB.roster.find(x=>x.id===id); f.active_months = f.active_months===12?9:f.active_months===9?5:12; saveDB(); renderAll(); }
-    function toggleStatus(id) { const f = DB.roster.find(x=>x.id===id); f.status = f.status==='active'?'inactive':'active'; saveDB(); renderAll(); }
+    function cycleMonths(id) {
+      const f = DB.roster.find(x=>x.id===id);
+      mutateCloudOrLocal('roster_cycle_months', { id }, () => { f.active_months = f.active_months===12?9:f.active_months===9?5:12; saveDB(); renderAll(); });
+    }
+    function toggleStatus(id) {
+      const f = DB.roster.find(x=>x.id===id);
+      mutateCloudOrLocal('roster_toggle_status', { id }, () => { f.status = f.status==='active'?'inactive':'active'; saveDB(); renderAll(); });
+    }
 
     function renderPersonalView(root, ev) {
       const targetId = isFullAdmin(currentActor)
@@ -2539,9 +2893,17 @@
     }
 
     function renderSyncView(root) {
+      const online = isCloudEnabled();
       root.innerHTML = `
         <div class="card">
-          <div class="card-hdr"><div><h2 class="card-title">${ICO.sync} 多端同步与归档导出（仅全权限教管可见）</h2><p class="card-sub">本机编辑自动保存到当前设备；导出同步包已自动剥离账号密码字段，导入不会覆盖本机密码，且表C联合双签记录（基地+科教科）支持分别导出后再合并生效。</p></div></div>
+          <div class="card-hdr"><div><h2 class="card-title">${ICO.sync} 腾讯云开发 CloudBase 实时同步（免备案全科多端实时汇算）</h2><p class="card-sub">当前状态：${online ? `<strong style="color:var(--success);">已连接实时云端</strong>（<code>${esc(getCloudUrl())}</code>）` : '<strong>本机离线模式</strong>（数据仅保存在当前浏览器）'}</p></div></div>
+          <div class="btn-row" style="margin-bottom:6px;">
+            <button type="button" onclick="openCloudConfigModal()" class="btn btn-primary">${online ? '修改 / 更换 CloudBase 地址' : '配置 CloudBase 实时同步'}</button>
+            ${online ? '<button type="button" onclick="pullCloudState(true)" class="btn btn-success">立即从云端拉取最新全科数据</button>' : ''}
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-hdr"><div><h2 class="card-title">${ICO.sync} 多端同步与归档导出（仅全权限教管可见）</h2><p class="card-sub">导出同步包已自动剥离账号密码字段，导入不会覆盖登录密码，且表C联合双签记录（基地+科教科）支持分别导出后再合并生效。</p></div></div>
           <div class="btn-row" style="margin-bottom:12px;">
             <button onclick="downloadJson()" class="btn btn-primary">导出安全 JSON 同步包（不含密码）</button>
             <label class="btn btn-success">合并导入多端填报包(JSON)<input type="file" accept=".json" multiple onchange="mergeJsonFiles(event)" class="hidden"/></label>
@@ -2789,7 +3151,20 @@
     function mergeJsonFiles(evt) {
       const files = Array.from(evt.target.files || []);
       if (!files.length) return;
-      Promise.all(files.map(f => f.text().then(txt => JSON.parse(txt)))).then(payloads => {
+      Promise.all(files.map(f => f.text().then(txt => JSON.parse(txt)))).then(async payloads => {
+        if (isCloudEnabled()) {
+          let lastState = null;
+          const tot = { addedRoster: 0, addedA: 0, addedB: 0, updatedB: 0, addedC: 0, updatedC: 0, skippedUnmapped: 0 };
+          for (const p of payloads) {
+            const res = await cloudCall('admin_merge_json', { data: p }, 'POST');
+            if (res.state) lastState = res.state;
+            if (res.stats) Object.keys(tot).forEach(k => tot[k] += (res.stats[k] || 0));
+          }
+          if (lastState) applyCloudState(lastState);
+          toast(`云端合并完成：表A+${tot.addedA} 表B+${tot.addedB}(更${tot.updatedB}) 表C+${tot.addedC}(更${tot.updatedC})${tot.skippedUnmapped ? ` 跳过未映射${tot.skippedUnmapped}` : ''}`);
+          renderAll();
+          return;
+        }
         const tot = { addedRoster: 0, addedA: 0, addedB: 0, updatedB: 0, addedC: 0, updatedC: 0, skippedUnmapped: 0 };
         payloads.forEach(p => {
           const s = mergeJsonData(DB, p);
@@ -2808,6 +3183,10 @@
         try {
           const d = JSON.parse(rd.result);
           if (!Array.isArray(d.roster)) throw new Error('无效格式');
+          if (isCloudEnabled()) {
+            mutateCloudOrLocal('admin_import_json', { data: d }, () => {});
+            return;
+          }
           const preservedHashes = (DB.passwordHashes && typeof DB.passwordHashes === 'object')
             ? { ...DB.passwordHashes }
             : buildPasswordHashes(d.roster, null);
@@ -2831,14 +3210,18 @@
     }
     function clearDemoData() {
       if (!confirm('确认重置为初始状态（清空全部评分记录，保留 16 位在岗师资名册与账号）？')) return;
-      DB.tableA = []; DB.tableB = []; DB.tableC = {}; saveDB(); toast('已重置为初始状态，等待学员与老师评分'); renderAll();
+      mutateCloudOrLocal('admin_clear_data', {}, () => {
+        DB.tableA = []; DB.tableB = []; DB.tableC = {}; saveDB(); toast('已重置为初始状态，等待学员与老师评分'); renderAll();
+      });
     }
     function resetDemoData() {
       if (!confirm('将清空当前数据并载入 16 位师资演练示例数据（仅用于规则试算），确定继续？')) return;
-      const curHashes = DB.passwordHashes;
-      DB = demoDB();
-      if (curHashes) DB.passwordHashes = { ...DB.passwordHashes, ...curHashes };
-      saveDB(); toast('已载入演练示例数据'); renderAll();
+      mutateCloudOrLocal('admin_seed_demo', {}, () => {
+        const curHashes = DB.passwordHashes;
+        DB = demoDB();
+        if (curHashes) DB.passwordHashes = { ...DB.passwordHashes, ...curHashes };
+        saveDB(); toast('已载入演练示例数据'); renderAll();
+      });
     }
 
     // Fix #8: OWASP CSV Formula Injection Defense
@@ -2921,13 +3304,48 @@
       saveFile('2026_麻醉基地师资评价结果分析_脱敏归档.md', md, 'text/markdown;charset=utf-8');
     }
 
-    window.__AEVAL__ = { evaluateAll, mergeJsonData, buildExportPayload, buildCsvContent, formatCsvCell, computeTableC, hashPasswordLocal, verifyPasswordLocal, getDB: () => DB, setDB: (v) => { DB = v; }, defaultDB, demoDB };
+    window.__AEVAL__ = {
+      evaluateAll, mergeJsonData, buildExportPayload, buildCsvContent, formatCsvCell,
+      computeTableC, hashPasswordLocal, verifyPasswordLocal,
+      getDB: () => DB, setDB: (v) => { DB = v; }, defaultDB, demoDB,
+      getCloudUrl, setCloudUrl, isCloudEnabled, pullCloudState,
+    };
 
-    if (new URLSearchParams(window.location.search).get('mode') === 'resident') {
-      enterResidentMode();
-    } else {
+    bootstrapCloudConfigFromQuery();
+    refreshCloudBadges();
+
+    setInterval(() => {
+      if (!isCloudEnabled() || !getCloudToken() || !currentActor || currentActor.is_resident_guest) return;
+      if (document.visibilityState !== 'visible') return;
+      const modalOpen = !document.getElementById('cloud-modal')?.classList.contains('hidden');
+      if (modalOpen) return;
+      if (!['dashboard', 'personal', 'table_a'].includes(activeTab)) return;
+      const tag = (document.activeElement && document.activeElement.tagName) || '';
+      if (['INPUT', 'SELECT', 'TEXTAREA'].includes(tag)) return;
+      pullCloudState(false);
+    }, 20000);
+
+    (async () => {
+      const sp = new URLSearchParams(window.location.search);
+      if (sp.get('mode') === 'resident') {
+        enterResidentMode();
+        return;
+      }
+      if (isCloudEnabled()) {
+        if (getCloudToken()) {
+          try {
+            const res = await cloudCall('sync_state', {}, 'GET');
+            if (res.actor) currentActor = res.actor;
+            if (res.state) applyCloudState(res.state);
+          } catch (_) {
+            setCloudToken('');
+          }
+        } else {
+          await pullPublicRosterQuiet();
+        }
+      }
       renderAll();
-    }
+    })();
   </script>
 </body>
 </html>

@@ -1,0 +1,214 @@
+import functools
+import http.server
+import json
+import os
+import shutil
+import socketserver
+import subprocess
+import tempfile
+import threading
+import time
+import unittest
+import urllib.request
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parent.parent
+DOCS_DIR = ROOT / 'docs'
+CLOUDBASE_ENTRY = ROOT / 'cloudbase' / 'functions' / 'aeval-api' / 'index.js'
+
+
+class QuietHandler(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, fmt, *args):
+        pass
+
+
+class ThreadingHTTPServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
+    daemon_threads = True
+
+
+def wait_http_ok(url: str, timeout: float = 10.0):
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        try:
+            with urllib.request.urlopen(url, timeout=1.5) as resp:
+                if resp.status == 200:
+                    return json.loads(resp.read().decode('utf-8'))
+        except Exception:
+            time.sleep(0.15)
+    raise RuntimeError(f'Timed out waiting for {url}')
+
+
+class CloudBaseSyncE2ETests(unittest.TestCase):
+    def setUp(self):
+        self.tmpdir = tempfile.mkdtemp(prefix='aeval_cloud_e2e_')
+        self.state_file = os.path.join(self.tmpdir, 'cloud_state.json')
+
+        handler = functools.partial(QuietHandler, directory=str(DOCS_DIR))
+        self.web_srv = ThreadingHTTPServer(('127.0.0.1', 0), handler)
+        self.web_port = self.web_srv.server_address[1]
+        self.web_thread = threading.Thread(target=self.web_srv.serve_forever, daemon=True)
+        self.web_thread.start()
+
+        # Bind free port first, close, then start CloudBase Node server on that port
+        import socket
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            s.bind(('127.0.0.1', 0))
+            self.api_port = s.getsockname()[1]
+
+        env = os.environ.copy()
+        env['HOST'] = '127.0.0.1'
+        env['PORT'] = str(self.api_port)
+        env['AEVAL_STORAGE'] = 'file'
+        env['AEVAL_DATA_FILE'] = self.state_file
+        self.api_proc = subprocess.Popen(
+            ['node', str(CLOUDBASE_ENTRY)],
+            cwd=str(CLOUDBASE_ENTRY.parent),
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+        health = wait_http_ok(f'http://127.0.0.1:{self.api_port}/?action=health')
+        self.assertTrue(health['ok'])
+        self.assertEqual(health['rosterCount'], 16)
+
+    def tearDown(self):
+        try:
+            if self.api_proc.poll() is None:
+                self.api_proc.terminate()
+                self.api_proc.wait(timeout=5)
+        except Exception:
+            self.api_proc.kill()
+        self.web_srv.shutdown()
+        self.web_srv.server_close()
+        shutil.rmtree(self.tmpdir, ignore_errors=True)
+
+    def test_cross_device_cloudbase_realtime_sync(self):
+        web_base = f'http://127.0.0.1:{self.web_port}/index.html'
+        api_base = f'http://127.0.0.1:{self.api_port}'
+        cloud_url = f'{web_base}?api={api_base}'
+
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            try:
+                # 0. Offline zero-external-request check when no ?api= configured
+                ctx_off = browser.new_context(viewport={'width': 1280, 'height': 800})
+                page_off = ctx_off.new_page()
+                ext_reqs = []
+                page_off.on('request', lambda req: ext_reqs.append(req.url) if not req.url.startswith(f'http://127.0.0.1:{self.web_port}') else None)
+                page_off.goto(web_base, wait_until='networkidle')
+                self.assertEqual(ext_reqs, [], f'Offline mode made unexpected external requests: {ext_reqs}')
+                self.assertIn('本机离线模式', page_off.locator('#btn-cloud-cfg').inner_text())
+                ctx_off.close()
+
+                # 1. Device 1 (Resident Phone): Submit anonymous Table A directly to CloudBase
+                ctx_res = browser.new_context(viewport={'width': 390, 'height': 844})
+                page_res = ctx_res.new_page()
+                page_res.goto(cloud_url, wait_until='networkidle')
+                self.assertIn('云端实时同步', page_res.locator('#btn-cloud-cfg').inner_text())
+                page_res.locator('#btn-enter-resident').click()
+                page_res.locator('#ta-fid').select_option('5')  # 2007112 黄晓敏
+                page_res.locator('#f-ta-step1 button[type="submit"]').click()
+                for s_idx in range(4):
+                    for q_idx in range(5):
+                        page_res.locator(f'button[data-q="{s_idx}_{q_idx}"][data-val="5"]').click()
+                    page_res.locator('#ta-next-btn').click()
+                page_res.locator('#ta-comm').fill('床旁带教耐心细致')
+                with page_res.expect_response(lambda r: 'action=resident_table_a' in r.url and r.status == 200):
+                    page_res.locator('#f-ta-submit button[type="submit"]').click()
+                page_res.wait_for_selector('text=已匿名提交并实时同步至云端', timeout=5000)
+
+                # 2. Device 2 (Teacher 2007112 Phone): Login -> <3 Table A comments MUST be masked in network payload -> Submit Table B Self
+                ctx_tea = browser.new_context(viewport={'width': 390, 'height': 844})
+                page_tea = ctx_tea.new_page()
+                page_tea.goto(cloud_url, wait_until='networkidle')
+                page_tea.locator('#inp-emp').fill('2007112')
+                page_tea.locator('#inp-pwd').fill('88888888')
+                with page_tea.expect_response(lambda r: 'action=auth_login' in r.url) as login_resp_info:
+                    page_tea.locator('#btn-login-submit').click()
+                login_json = login_resp_info.value.json()
+                self.assertNotIn('passwordHashes', login_json['state'])
+                self.assertEqual(login_json['state']['cloudScoped'], 'teacher')
+                self.assertEqual(len(login_json['state']['tableA']), 1)
+                self.assertEqual(login_json['state']['tableA'][0]['comments'], '')
+                self.assertEqual(login_json['state']['tableA'][0]['rater_code'], 'ANON')
+                page_tea.wait_for_selector('#user-badge')
+                self.assertIn('黄晓敏', page_tea.locator('#user-badge').inner_text())
+
+                # Navigate to Table B and submit self score (28+38+19+10 = 95)
+                page_tea.locator('.tab-btn:has-text("同行互评")').click()
+                page_tea.locator('#sb-b1-num').fill('28')
+                page_tea.locator('#sb-b1-num').dispatch_event('input')
+                page_tea.locator('#sb-b2-num').fill('38')
+                page_tea.locator('#sb-b2-num').dispatch_event('input')
+                page_tea.locator('#sb-b3-num').fill('19')
+                page_tea.locator('#sb-b3-num').dispatch_event('input')
+                page_tea.locator('#sb-b4-num').fill('10')
+                page_tea.locator('#sb-b4-num').dispatch_event('input')
+                with page_tea.expect_response(lambda r: 'action=table_b_save' in r.url and r.status == 200):
+                    page_tea.locator('#sb-submit-btn').click()
+
+                # 3. Device 3 (Director 2000725 Desktop): Login sees Resident A (100.0) + Teacher B (95.0) live!
+                ctx_dir = browser.new_context(viewport={'width': 1280, 'height': 800})
+                page_dir = ctx_dir.new_page()
+                page_dir.goto(cloud_url, wait_until='networkidle')
+                page_dir.locator('#inp-emp').fill('2000725')
+                page_dir.locator('#inp-pwd').fill('88888888')
+                with page_dir.expect_response(lambda r: 'action=auth_login' in r.url and r.status == 200):
+                    page_dir.locator('#btn-login-submit').click()
+                page_dir.wait_for_selector('text=2007112 黄晓敏')
+                row_text = page_dir.locator('tr:has-text("2007112 黄晓敏")').inner_text()
+                self.assertIn('100.0', row_text)
+                self.assertIn('95.0', row_text)
+
+                # Director saves Table C for teaching-group member id=3 王静 & gives first base-side signature
+                page_dir.locator('.tab-btn:has-text("表C")').click()
+                page_dir.locator('#tc-target-fid').select_option('3')
+                page_dir.locator('input[name="ethics_note"]').fill('师德规范达标')
+                with page_dir.expect_response(lambda r: 'action=table_c_module' in r.url and r.status == 200):
+                    page_dir.locator('#f-tc-mod button[type="submit"]').click()
+                page_dir.wait_for_selector('button:has-text("交叉复核与红线")')
+                page_dir.locator('button:has-text("交叉复核与红线")').click()
+                with page_dir.expect_response(lambda r: 'action=table_c_review' in r.url and r.status == 200):
+                    page_dir.locator('.item-box:has-text("2004868 王静") button:has-text("签核通过")').click()
+                # Must remain pending EDU001 countersign
+                page_dir.wait_for_selector('text=基地:2000725')
+                self.assertIn('科教科:待签', page_dir.locator('#view-root').inner_text())
+
+                # 4. Device 4 (EDU001 Desktop): Configure URL via UI modal (no ?api=), login, countersign 王静
+                ctx_edu = browser.new_context(viewport={'width': 1280, 'height': 800})
+                page_edu = ctx_edu.new_page()
+                page_edu.goto(web_base, wait_until='networkidle')
+                page_edu.locator('#btn-cloud-cfg').click()
+                page_edu.locator('#cloud-url-inp').fill(api_base)
+                with page_edu.expect_response(lambda r: 'action=health' in r.url and r.status == 200):
+                    page_edu.locator('#cloud-modal button:has-text("测试连通")').click()
+                page_edu.wait_for_selector('text=连通成功')
+                page_edu.locator('#cloud-modal button:has-text("保存并启用云同步")').click()
+                page_edu.locator('#inp-emp').fill('EDU001')
+                page_edu.locator('#inp-pwd').fill('88888888')
+                with page_edu.expect_response(lambda r: 'action=auth_login' in r.url and r.status == 200):
+                    page_edu.locator('#btn-login-submit').click()
+                page_edu.locator('.tab-btn:has-text("表C")').click()
+                page_edu.locator('button:has-text("交叉复核与红线")').click()
+                with page_edu.expect_response(lambda r: 'action=table_c_review' in r.url and r.status == 200) as rev2_info:
+                    page_edu.locator('.item-box:has-text("2004868 王静") button:has-text("签核通过")').click()
+                self.assertEqual(rev2_info.value.json()['status'], 'approved')
+
+                # 5. Director refreshes page -> session restores cleanly & sees 王静 approved!
+                page_dir.reload(wait_until='networkidle')
+                page_dir.locator('.tab-btn:has-text("表C")').click()
+                page_dir.locator('button:has-text("分工录入与汇总")').click()
+                self.assertIn('已生效', page_dir.locator('tr:has-text("2004868 王静")').inner_text())
+
+                ctx_res.close()
+                ctx_tea.close()
+                ctx_dir.close()
+                ctx_edu.close()
+            finally:
+                browser.close()
+
+
+if __name__ == '__main__':
+    unittest.main(verbosity=2)

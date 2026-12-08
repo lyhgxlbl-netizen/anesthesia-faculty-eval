@@ -1,0 +1,16 @@
+{
+  "name": "aeval-api",
+  "version": "8.0.0",
+  "description": "温州市中心医院麻醉专业基地师资年度客观评价系统 · Tencent CloudBase 实时同步后端",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "test": "node test_core.js"
+  },
+  "dependencies": {
+    "@cloudbase/node-sdk": "^2.9.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
