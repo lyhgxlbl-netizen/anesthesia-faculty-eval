@@ -6,7 +6,7 @@ import math
 import sqlite3
 import statistics
 from collections import defaultdict
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from typing import Any
 
 from app.database import DEFAULT_RULE_CONFIG
@@ -79,17 +79,20 @@ def compute_table_c_modules(
 
     super_raw = str(tc.get("super_raw", "") or "").strip()
     if super_raw in {"", "未评分", "未抽检"}:
-        c5 = 9.0
+        c5 = 9
     else:
         try:
-            x = float(super_raw)
-        except ValueError:
-            c5 = 9.0
+            dec = Decimal(super_raw)
+        except (InvalidOperation, ValueError):
+            c5 = 9
         else:
-            if x > 15.0:
-                c5 = min(15.0, float((Decimal(str(x)) * Decimal("0.15")).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)))
+            # Percent (>15) converts to a 15-point integer: round(x * 15 / 100).
+            # A direct 0–15 entry is kept and rounded to the nearest integer.
+            if dec > 15:
+                scaled = (dec * Decimal(15) / Decimal(100)).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
             else:
-                c5 = round(min(15.0, max(0.0, x)), 1)
+                scaled = dec.quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+            c5 = int(min(15, max(0, int(scaled))))
 
     research_score = float(tc.get("research_score", 0.0) or 0.0)
     c6 = round(min(10.0, max(0.0, research_score)), 1)

@@ -241,7 +241,7 @@ def export_personal_pdca_html(
           <tr><td>表A · 规培学员评价</td><td>40%</td><td>{ta:.1f}</td><td>有效 {r['table_a']['valid_count']} 份{'（数据不足·中位数替代）' if r['table_a']['data_insufficient'] else ''}</td></tr>
           <tr><td>表B · 教师自评</td><td>5%</td><td>{tself:.1f}</td><td>差值 {f"{r['table_b']['self_gap']:+.1f}" if r['table_b']['self_gap'] is not None else '-'}</td></tr>
           <tr><td>表B · 同行互评</td><td>15%</td><td>{tpeer:.1f}</td><td>共 {r['table_b']['peer_count']} 份同行盲评</td></tr>
-          <tr><td>表C · 教管考核评分</td><td>40%</td><td>{tc:.1f}</td><td>师德{r['table_c']['dims']['ethics_awareness']:.1f}/活动{r['table_c']['dims']['teaching_activity']:.1f}/规范{r['table_c']['dims']['teaching_norm']:.1f}/会议{r['table_c']['dims']['meeting_coop']:.1f}/督导{r['table_c']['dims']['supervision_cap']:.1f}/教研{r['table_c']['dims']['research_dev']:.1f}</td></tr>
+          <tr><td>表C · 教管考核评分</td><td>40%</td><td>{tc:.1f}</td><td>师德{r['table_c']['dims']['ethics_awareness']:.1f}/活动{r['table_c']['dims']['teaching_activity']:.1f}/规范{r['table_c']['dims']['teaching_norm']:.1f}/会议{r['table_c']['dims']['meeting_coop']:.1f}/督导{r['table_c']['dims']['supervision_cap']:.0f}/教研{r['table_c']['dims']['research_dev']:.1f}</td></tr>
           <tr><th colspan="2">年度加权总分</th><th colspan="2">{r['weighted_total'] if r['weighted_total'] is not None else '-'}（一票否决：{'是' if r['veto_flag'] else '否'}）</th></tr>
         </tbody>
       </table>

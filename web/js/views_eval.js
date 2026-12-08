@@ -679,8 +679,8 @@ window.ViewsEval = (() => {
     { key: 'ethics', ownerCode: '2006022', label: '师德与教学意识(10)' },
     { key: 'activity_research', ownerCode: '2004868', label: '教学活动(30)+教研(10)' },
     { key: 'norm_exam', ownerCode: '2006063', label: '教学规范与出科考(30)' },
-    { key: 'meeting', ownerCode: '2010384', label: '会议与配合(5)' },
-    { key: 'supervision', ownerCode: '2004820', label: '督导与教学能力(15)' },
+    { key: 'meeting', ownerCode: '2004820', label: '会议与配合(5)' },
+    { key: 'supervision', ownerCode: '2010384', label: '督导与教学能力(15)' },
   ];
   const FINAL_REVIEWER_CODES = new Set(['2000725', '2003819', 'EDU001']);
   let tcActiveMod = null;

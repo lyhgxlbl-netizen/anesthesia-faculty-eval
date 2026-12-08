@@ -184,7 +184,7 @@ def seed_database(conn: sqlite3.Connection, include_demo_data: bool = False) -> 
             "research_detail": "省级住培教改立项；核心期刊一作", "research_score": 9.0, "act_note": "省级评估重点带教示范",
             "exam_deduct": 0.0, "norm_deduct": 0.0, "norm_note": "教学档案与出科审核全勤达标",
             "meeting_attend": "是", "meeting_deduct": 0.0, "meeting_note": "主持并全勤参加教管例会",
-            "super_raw": "93", "super_note": "Q3现场督导93分自动折算14.0分",
+            "super_raw": "93", "super_note": "Q3现场督导93分自动折算14分",
         },
         {
             "name": "陈颖", "status": "approved", "veto_flag": 0,

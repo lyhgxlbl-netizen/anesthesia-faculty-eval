@@ -1,8 +1,10 @@
 'use strict';
 
 const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
 const { createLocalStore } = require('./storage');
-const { createHandler } = require('./core');
+const { createHandler, TABLE_C_MODULES, computeTableC, createInitialRosterAndPasswords } = require('./core');
 const { createServer, main } = require('./index');
 
 function jsonBody(res) {
@@ -212,6 +214,69 @@ async function runTests() {
     bodyObj: { fid: 1, decision: 'approved' },
   });
   assert.strictEqual(dirSelfRev.statusCode, 403);
+
+  // 5b. Swapped Table C owners + integer supervision points
+  // Frontend getModuleForActor resolves the module whose ownerId matches the actor.
+  function getModuleForActor(actor) {
+    if (!actor) return 'ethics';
+    const found = TABLE_C_MODULES.find((m) => m.ownerId === actor.id);
+    return found ? found.key : 'ethics';
+  }
+  const roster = createInitialRosterAndPasswords().roster;
+  const linLi = roster.find((r) => r.emp_code === '2010384');
+  const liLi = roster.find((r) => r.emp_code === '2004820');
+  assert.strictEqual(linLi.id, 4);
+  assert.strictEqual(linLi.name, '林立');
+  assert.strictEqual(liLi.id, 6);
+  assert.strictEqual(liLi.name, '李力');
+  assert.strictEqual(getModuleForActor(linLi), 'supervision');
+  assert.strictEqual(getModuleForActor(liLi), 'meeting');
+  assert.strictEqual(TABLE_C_MODULES.find((m) => m.key === 'meeting').ownerId, 6);
+  assert.strictEqual(TABLE_C_MODULES.find((m) => m.key === 'supervision').ownerId, 4);
+
+  const pagesHtml = fs.readFileSync(path.join(__dirname, '../../../docs/index.html'), 'utf8');
+  assert.match(pagesHtml, /function getModuleForActor\(actor\)/);
+  assert.match(pagesHtml, /key: 'meeting', ownerId: 6/);
+  assert.match(pagesHtml, /key: 'supervision', ownerId: 4/);
+  const plain = { is_teaching_group: false };
+  const c5Of = (raw) => computeTableC(plain, { super_raw: raw, ethics_deduct: 0, sched_status: '正常排课', research_score: 0 }).c5;
+  assert.strictEqual(c5Of('93'), 14);
+  assert.strictEqual(c5Of('100'), 15);
+  assert.strictEqual(c5Of('0'), 0);
+  assert.strictEqual(c5Of('未评分'), 9);
+  assert.strictEqual(c5Of('未抽检'), 9);
+  assert.strictEqual(c5Of(''), 9);
+  assert.strictEqual(c5Of('13.5'), 14);
+  assert.strictEqual(c5Of('15'), 15);
+  assert.strictEqual(Number.isInteger(c5Of('93')), true);
+  assert.strictEqual(c5Of('90'), 14);
+
+  const linLogin = jsonBody(await handle({ method: 'POST', path: '/auth/login', bodyObj: { emp_code: '2010384', password: '88888888' } }));
+  const liLogin = jsonBody(await handle({ method: 'POST', path: '/auth/login', bodyObj: { emp_code: '2004820', password: '88888888' } }));
+  const linH = { 'X-Eval-Token': linLogin.token };
+  const liH = { 'X-Eval-Token': liLogin.token };
+  const linSuper = await handle({
+    method: 'POST', path: '/table-c/module', headers: linH,
+    bodyObj: { fid: 5, module: 'supervision', super_raw: '93', super_note: '百分制整数折算' },
+  });
+  assert.strictEqual(linSuper.statusCode, 200);
+  assert.strictEqual(jsonBody(linSuper).state.tableC['5'].super_raw, '93');
+  assert.strictEqual(computeTableC({ is_teaching_group: false }, jsonBody(linSuper).state.tableC['5']).c5, 14);
+  const linMeeting = await handle({
+    method: 'POST', path: '/table-c/module', headers: linH,
+    bodyObj: { fid: 5, module: 'meeting', meeting_attend: '否', meeting_deduct: 0 },
+  });
+  assert.strictEqual(linMeeting.statusCode, 403);
+  const liMeeting = await handle({
+    method: 'POST', path: '/table-c/module', headers: liH,
+    bodyObj: { fid: 5, module: 'meeting', meeting_attend: '否', meeting_deduct: 0, meeting_note: '会议模块' },
+  });
+  assert.strictEqual(liMeeting.statusCode, 200);
+  const liSuper = await handle({
+    method: 'POST', path: '/table-c/module', headers: liH,
+    bodyObj: { fid: 5, module: 'supervision', super_raw: '100' },
+  });
+  assert.strictEqual(liSuper.statusCode, 403);
 
   // 6. Real HTTP server + SCF exports.main check
   process.env.AEVAL_STORAGE = 'memory';

@@ -330,7 +330,7 @@ class TestScoringEngineV2(unittest.TestCase):
 
     def test_new_table_c_6_modules_fallbacks_evidence_and_recusal(self) -> None:
         from app.scoring_engine import compute_table_c_modules
-        # 1. 客观未排课 -> 18, 未评分 -> 9, percentage super_raw='93' -> 14.0, non-teaching meeting -> 0
+        # 1. 客观未排课 -> 18, 未评分 -> 9, percentage super_raw='93' -> 14, non-teaching meeting -> 0
         res1 = compute_table_c_modules(
             {
                 "ethics_deduct": 1.0, "ethics_note": "",
@@ -347,7 +347,8 @@ class TestScoringEngineV2(unittest.TestCase):
         self.assertEqual(res1["teaching_activity"], 18.0)
         self.assertEqual(res1["teaching_norm"], 25.0)
         self.assertEqual(res1["meeting_coop"], 0.0)
-        self.assertEqual(res1["supervision_cap"], 9.0)
+        self.assertIsInstance(res1["supervision_cap"], int)
+        self.assertEqual(res1["supervision_cap"], 9)
         self.assertEqual(res1["research_dev"], 5.0)
         self.assertEqual(res1["mgmt_total"], 66.0)
         self.assertTrue(res1["missing_evidence"])
@@ -375,9 +376,50 @@ class TestScoringEngineV2(unittest.TestCase):
             is_teaching_group=True,
             is_base_director=True,
         )
-        self.assertEqual(res2["supervision_cap"], 14.0)
+        self.assertIsInstance(res2["supervision_cap"], int)
+        self.assertEqual(res2["supervision_cap"], 14)
         self.assertEqual(res2["mgmt_total"], 99.0)
         self.assertEqual(res2["recusal_req"], "须科教科独立复核(基地主任回避)")
+
+        def _c5(raw: str) -> int:
+            return compute_table_c_modules(
+                {"super_raw": raw, "ethics_note": "依据"},
+                is_teaching_group=False,
+                is_base_director=False,
+            )["supervision_cap"]
+
+        self.assertEqual(_c5("100"), 15)
+        self.assertEqual(_c5("0"), 0)
+        self.assertEqual(_c5(""), 9)
+        self.assertEqual(_c5("未抽检"), 9)
+        self.assertEqual(_c5("13.5"), 14)
+        self.assertEqual(_c5("13.4"), 13)
+        self.assertEqual(_c5("15"), 15)
+        for raw in ("100", "0", "93", "13.5", "未评分"):
+            self.assertIsInstance(_c5(raw), int)
+
+    def test_table_c_module_owners_swapped(self) -> None:
+        from fastapi import HTTPException
+
+        from app.recusal import TABLE_C_MODULE_OWNERS, Actor, assert_can_edit_table_c_module
+
+        # Roster ids stay put. Only module ownership swaps: 李力(2004820) owns meeting, 林立(2010384) owns supervision.
+        self.assertEqual(TABLE_C_MODULE_OWNERS["meeting"], "2004820")
+        self.assertEqual(TABLE_C_MODULE_OWNERS["supervision"], "2010384")
+        lin = Actor(5, "2010384", "林立", "教学秘书A(全权限)", "secretary", True)
+        li = Actor(7, "2004820", "李力", "技能导师(全权限)", "director", True)
+        other = 8
+        assert_can_edit_table_c_module(lin, other, "supervision")
+        assert_can_edit_table_c_module(li, other, "meeting")
+        with self.assertRaises(HTTPException) as lin_meeting:
+            assert_can_edit_table_c_module(lin, other, "meeting")
+        self.assertEqual(lin_meeting.exception.status_code, 403)
+        with self.assertRaises(HTTPException) as li_super:
+            assert_can_edit_table_c_module(li, other, "supervision")
+        self.assertEqual(li_super.exception.status_code, 403)
+        with self.assertRaises(HTTPException) as lin_self:
+            assert_can_edit_table_c_module(lin, lin.id, "supervision")
+        self.assertEqual(lin_self.exception.status_code, 403)
 
     def test_checker_fix8_owasp_csv_sanitization(self) -> None:
         from app.exporters import _safe_csv_cell

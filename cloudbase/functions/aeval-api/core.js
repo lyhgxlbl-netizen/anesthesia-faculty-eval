@@ -17,8 +17,8 @@ const TABLE_C_MODULES = [
   { key: 'ethics', ownerId: 2, tsKey: 'ts_ethics', label: '师德与教学意识(10)' },
   { key: 'activity_research', ownerId: 3, tsKey: 'ts_act', label: '教学活动(30)+教研(10)' },
   { key: 'norm_exam', ownerId: 7, tsKey: 'ts_norm', label: '教学规范与出科考(30)' },
-  { key: 'meeting', ownerId: 4, tsKey: 'ts_meeting', label: '会议与配合(5)' },
-  { key: 'supervision', ownerId: 6, tsKey: 'ts_super', label: '督导与教学能力(15)' },
+  { key: 'meeting', ownerId: 6, tsKey: 'ts_meeting', label: '会议与配合(5)' },
+  { key: 'supervision', ownerId: 4, tsKey: 'ts_super', label: '督导与教学能力(15)' },
 ];
 
 const BASE_SIDE_REVIEWER_CODES = ['2000725', '2003819'];
@@ -195,7 +195,7 @@ function buildDemoSeedData(roster) {
 
   const tableC = {
     2:  { ethics_deduct:0, ethics_note:'无违规', sched_status:'正常排课', n_skill:2, n_round:2, n_case:1, n_lecture:1, n_super:2, research_detail:'市级住培教学课题PI；核心教学论文', research_score:9, act_note:'教学活动满额30分', exam_deduct:0, norm_deduct:0, norm_note:'出科考与手册审核全部按期完成', meeting_attend:'是', meeting_deduct:0, meeting_note:'教管成员教学例会全勤', super_raw:'14.0', super_note:'Q2/Q3现场督导均≥93分', veto:false, status:'approved', rev_base_code:'2000725', rev_edu_code:'EDU001' },
-    1:  { ethics_deduct:0, ethics_note:'无违规', sched_status:'正常排课', n_skill:2, n_round:2, n_case:1, n_lecture:2, n_super:1, research_detail:'省级住培教改立项；核心期刊一作', research_score:9, act_note:'省级评估重点带教示范', exam_deduct:0, norm_deduct:0, norm_note:'教学档案与出科审核全勤达标', meeting_attend:'是', meeting_deduct:0, meeting_note:'主持并全勤参加教管例会', super_raw:'93', super_note:'Q3现场督导93分折算14.0分', veto:false, status:'approved', rev_edu_code:'EDU001' },
+    1:  { ethics_deduct:0, ethics_note:'无违规', sched_status:'正常排课', n_skill:2, n_round:2, n_case:1, n_lecture:2, n_super:1, research_detail:'省级住培教改立项；核心期刊一作', research_score:9, act_note:'省级评估重点带教示范', exam_deduct:0, norm_deduct:0, norm_note:'教学档案与出科审核全勤达标', meeting_attend:'是', meeting_deduct:0, meeting_note:'主持并全勤参加教管例会', super_raw:'93', super_note:'Q3现场督导93分折算14分', veto:false, status:'approved', rev_edu_code:'EDU001' },
     7:  { ethics_deduct:0, ethics_note:'无违规', sched_status:'正常排课', n_skill:2, n_round:2, n_case:1, n_lecture:1, n_super:1, research_detail:'一作核心教学论文；TEE课程建设', research_score:8, act_note:'TEE技能实操带教突出', exam_deduct:0, norm_deduct:0, norm_note:'考核归档零超时', meeting_attend:'是', meeting_deduct:0, meeting_note:'教管例会全勤', super_raw:'13.0', super_note:'心功能评估教学查房督导良好', veto:false, status:'approved', rev_base_code:'2000725', rev_edu_code:'EDU001' },
     6:  { ethics_deduct:0, ethics_note:'无违规', sched_status:'正常排课', n_skill:2, n_round:2, n_case:1, n_lecture:1, n_super:0, research_detail:'院级技能竞赛一等奖；危机模拟脚本', research_score:8, act_note:'模拟演练带教满额', exam_deduct:0, norm_deduct:1, norm_note:'1次轮转记录补充归档扣1分', meeting_attend:'是', meeting_deduct:0, meeting_note:'教管例会全勤', super_raw:'13.0', super_note:'气道技能工作坊现场督导优良', veto:false, status:'approved', rev_base_code:'2000725', rev_edu_code:'EDU001' },
     3:  { ethics_deduct:0, ethics_note:'无违规', sched_status:'正常排课', n_skill:1, n_round:2, n_case:2, n_lecture:2, n_super:1, research_detail:'院级模拟课程与题库建设', research_score:5, act_note:'产科教学任务完成良好', exam_deduct:0, norm_deduct:2, norm_note:'1次轮转手册审核超时扣2分', meeting_attend:'是', meeting_deduct:0, meeting_note:'教管例会全勤(待交叉复核)', super_raw:'13.5', super_note:'产科麻醉教学查房督导良好', veto:false, status:'pending_cross_review' },
@@ -316,7 +316,9 @@ function computeTableC(tgt, tc) {
   } else {
     const sv = Number(sRaw);
     if (Number.isFinite(sv)) {
-      c5 = sv > 15 ? Math.min(15, Math.floor(sv * 1.5 + 0.5 + 1e-9) / 10) : +clamp(sv, 0, 15).toFixed(1);
+      c5 = sv > 15
+        ? Math.min(15, Math.max(0, Math.round((sv * 15) / 100)))
+        : Math.min(15, Math.max(0, Math.round(sv)));
     }
   }
   const c6 = +clamp(Number(tc.research_score) || 0, 0, 10).toFixed(1);
