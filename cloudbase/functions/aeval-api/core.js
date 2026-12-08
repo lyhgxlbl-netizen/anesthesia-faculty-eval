@@ -787,6 +787,51 @@ function resolveAction(method, rawPath, query, bodyObj) {
   return routeMap[cleanPath] || '';
 }
 
+function decodeFormComponent(text) {
+  try {
+    return decodeURIComponent(String(text).replace(/\+/g, ' '));
+  } catch (_) {
+    return String(text);
+  }
+}
+
+// 简单请求的正文是 action=...&payload=...&token=...，不是 JSON。
+// 网关有时原样转发，有时先解析成对象且 payload 仍是 JSON 字符串。
+function parseFormUrlEncoded(text) {
+  const source = String(text || '').trim();
+  if (!source || source.startsWith('{') || source.startsWith('[')) return null;
+  if (!source.includes('=')) return null;
+  const out = {};
+  for (const part of source.split('&')) {
+    if (!part) continue;
+    const eq = part.indexOf('=');
+    const key = decodeFormComponent(eq === -1 ? part : part.slice(0, eq)).trim();
+    const val = eq === -1 ? '' : decodeFormComponent(part.slice(eq + 1));
+    if (!key || Object.prototype.hasOwnProperty.call(out, key)) continue;
+    out[key] = val;
+  }
+  if (!Object.prototype.hasOwnProperty.call(out, 'action')
+    && !Object.prototype.hasOwnProperty.call(out, 'payload')
+    && !Object.prototype.hasOwnProperty.call(out, 'token')) {
+    return null;
+  }
+  return out;
+}
+
+function promoteStringPayload(bodyObj) {
+  if (!bodyObj || typeof bodyObj !== 'object' || Array.isArray(bodyObj)) return bodyObj;
+  if (typeof bodyObj.payload !== 'string') return bodyObj;
+  const trimmed = bodyObj.payload.trim();
+  if (!trimmed) return bodyObj;
+  try {
+    const parsed = JSON.parse(trimmed);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return Object.assign({}, bodyObj, { payload: parsed });
+    }
+  } catch (_) {}
+  return bodyObj;
+}
+
 function extractToken(headers, query, bodyObj) {
   const lowerHeaders = {};
   Object.entries(headers || {}).forEach(([k, v]) => {
@@ -823,12 +868,21 @@ function createHandler(store) {
 
     let bodyObj = directBody;
     if (!bodyObj && bodyText) {
-      try {
-        bodyObj = JSON.parse(bodyText);
-      } catch (_) {
-        return jsonResp(400, { ok: false, error: '请求 JSON 格式无效' });
+      const trimmed = String(bodyText).trim();
+      if (trimmed) {
+        let parsed = null;
+        let jsonOk = false;
+        try {
+          parsed = JSON.parse(trimmed);
+          jsonOk = true;
+        } catch (_) {
+          parsed = parseFormUrlEncoded(trimmed);
+        }
+        if (!jsonOk && !parsed) return jsonResp(400, { ok: false, error: '请求 JSON 格式无效' });
+        if (parsed && typeof parsed === 'object') bodyObj = parsed;
       }
     }
+    bodyObj = promoteStringPayload(bodyObj);
     if (!bodyObj || typeof bodyObj !== 'object') bodyObj = {};
 
     const action = resolveAction(upperMethod, path, query, bodyObj);

@@ -327,6 +327,16 @@ async function runTests() {
     assert.strictEqual(body.ok, true);
     assert.strictEqual(body.tableACount, 3);
 
+    const formResp = await fetch(`http://127.0.0.1:${addr.port}/`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: `action=health&payload=${encodeURIComponent('{}')}`,
+    });
+    assert.strictEqual(formResp.status, 200);
+    const formJson = await formResp.json();
+    assert.strictEqual(formJson.ok, true);
+    assert.strictEqual(formJson.service, 'aeval-api');
+
     const optHttp = await fetch(`http://127.0.0.1:${addr.port}/`, {
       method: 'OPTIONS',
       headers: {
@@ -432,6 +442,59 @@ async function runTests() {
   assert.strictEqual(jsonBody(jsonHealth).ok, true);
   assert.strictEqual(jsonBody(jsonHealth).service, 'aeval-api');
 
+  // 页面改为 urlencoded 简单请求。原始表单正文和「网关已解析成对象、payload 仍是字符串」都要能取到 action/payload/token。
+  for (const body of [
+    'action=health',
+    `action=health&payload=${encodeURIComponent('{}')}`,
+    'action=public_roster',
+  ]) {
+    const formRes = await main({
+      httpMethod: 'POST',
+      path: '/',
+      headers: { 'content-type': 'application/x-www-form-urlencoded', Origin: origin },
+      body,
+      isBase64Encoded: false,
+    });
+    assert.strictEqual(formRes.statusCode, 200, `${body} ${jsonBody(formRes).error || ''}`);
+    assert.strictEqual(jsonBody(formRes).ok, true);
+  }
+
+  const loginForm = `action=auth_login&payload=${encodeURIComponent(JSON.stringify({ emp_code: '2007112', password: '88888888' }))}`;
+  const loginFormRes = await main({
+    httpMethod: 'POST',
+    path: '/',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: loginForm,
+    isBase64Encoded: false,
+  });
+  assert.strictEqual(loginFormRes.statusCode, 200, jsonBody(loginFormRes).error || '');
+  assert.strictEqual(jsonBody(loginFormRes).actor.id, 5);
+  const issuedTok = jsonBody(loginFormRes).token;
+  const syncForm = `action=sync_state&payload=${encodeURIComponent('{}')}&token=${encodeURIComponent(issuedTok)}`;
+  const syncFormRes = await main({
+    httpMethod: 'POST',
+    path: '/',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: syncForm,
+    isBase64Encoded: false,
+  });
+  assert.strictEqual(syncFormRes.statusCode, 200, jsonBody(syncFormRes).error || '');
+  assert.strictEqual(jsonBody(syncFormRes).actor.id, 5);
+
+  const gatewayObject = await main({
+    httpMethod: 'POST',
+    path: '/',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: {
+      action: 'auth_login',
+      payload: JSON.stringify({ emp_code: '2007112', password: '88888888' }),
+      token: 'ignored-by-login',
+    },
+    isBase64Encoded: false,
+  });
+  assert.strictEqual(gatewayObject.statusCode, 200, jsonBody(gatewayObject).error || '');
+  assert.strictEqual(jsonBody(gatewayObject).actor.id, 5);
+
   // 浏览器 OPTIONS。状态必须是 204，不能是带 CORS 头的 404。
   assertCorsPreflight(await main({
     httpMethod: 'OPTIONS',
@@ -509,14 +572,17 @@ async function runTests() {
   assert.strictEqual(directCall.statusCode, 200);
   assert.strictEqual(jsonBody(directCall).actor.id, 5);
 
-  // 读接口在页面里改为 POST，避免网关丢 GET query。
-  // 网关不把 text/plain 正文交给函数，页面必须继续用 application/json。
+  // 页面必须发 urlencoded 简单请求，不能带自定义头，否则手机会先 OPTIONS 并被网关 404。
+  assert.match(pagesHtml, /method = 'POST'/);
+  assert.match(pagesHtml, /'Content-Type': 'application\/x-www-form-urlencoded'/);
   assert.match(
     pagesHtml,
-    /if \(action === 'health' \|\| action === 'public_roster' \|\| action === 'sync_state'\) method = 'POST'/,
+    /action=\$\{encodeURIComponent\(action\)\}&payload=\$\{encodeURIComponent\(JSON\.stringify\(payload \|\| \{\}\)\)\}/,
   );
-  assert.match(pagesHtml, /headers\['Content-Type'\] = 'application\/json'/);
+  assert.match(pagesHtml, /&token=\$\{encodeURIComponent\(tok\)\}/);
+  assert.doesNotMatch(pagesHtml, /['"]X-Eval-Token['"]/);
   assert.doesNotMatch(pagesHtml, /text\/plain/);
+  assert.doesNotMatch(pagesHtml, /headers\['Content-Type'\] = 'application\/json'/);
 
   // AEVAL_SECRET_* 是可写别名；TCB_SECRET_* 保留名留空时不得挡住它。值均为合成串。
   const aevalSecrets = resolveCloudBaseInitOptions({
