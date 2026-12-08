@@ -3,7 +3,7 @@
 const http = require('http');
 const url = require('url');
 const { createAutoStore } = require('./storage');
-const { createHandler } = require('./core');
+const { createHandler, isCorsPreflight, corsPreflightResult } = require('./core');
 
 let cachedHandler = null;
 
@@ -179,6 +179,41 @@ function embeddedQueries(event) {
   return queries;
 }
 
+function collectEventHeaders(event) {
+  const rc = isPlainObject(event.requestContext) ? event.requestContext : {};
+  const http = isPlainObject(rc.http) ? rc.http : {};
+  const bags = [
+    event.headers,
+    event.multiValueHeaders,
+    event.headerParameters,
+    event.multiValueHeaderParameters,
+    rc.headers,
+    http.headers,
+  ];
+  const out = {};
+  bags.forEach((bag) => {
+    Object.entries(normalizeHeaders(bag)).forEach(([key, value]) => {
+      if (value === '') return;
+      const existingKey = Object.keys(out).find((k) => k.toLowerCase() === key.toLowerCase());
+      if (!existingKey) out[key] = value;
+    });
+  });
+  return out;
+}
+
+function explicitMethod(event) {
+  const rc = isPlainObject(event.requestContext) ? event.requestContext : {};
+  const http = isPlainObject(rc.http) ? rc.http : {};
+  return firstString(
+    event.httpMethod,
+    event.http_method,
+    typeof event.method === 'string' ? event.method : '',
+    rc.httpMethod,
+    typeof rc.method === 'string' ? rc.method : '',
+    http.method,
+  ).toUpperCase();
+}
+
 function looksLikeHttpEvent(event) {
   if (!isPlainObject(event)) return false;
   if (firstString(event.httpMethod, event.http_method)) return true;
@@ -191,21 +226,15 @@ function looksLikeHttpEvent(event) {
   if (typeof event.path === 'string' || typeof event.rawPath === 'string' || typeof event.requestPath === 'string') return true;
   if (typeof event.url === 'string' || typeof event.rawUrl === 'string') return true;
   if (event.headers && event.body != null) return true;
+  if (isCorsPreflight('', collectEventHeaders(event))) return true;
   return false;
 }
 
-function pickMethod(event, hasBody) {
-  const rc = isPlainObject(event.requestContext) ? event.requestContext : {};
-  const http = isPlainObject(rc.http) ? rc.http : {};
-  const explicit = firstString(
-    event.httpMethod,
-    event.http_method,
-    typeof event.method === 'string' ? event.method : '',
-    rc.httpMethod,
-    typeof rc.method === 'string' ? rc.method : '',
-    http.method,
-  );
-  if (explicit) return explicit.toUpperCase();
+function pickMethod(event, hasBody, headers) {
+  const explicit = explicitMethod(event);
+  if (explicit) return explicit;
+  // 只有预检头、没有 httpMethod 时不能按 body 收成 POST，否则会走进动作路由并 404。
+  if (isCorsPreflight('', headers)) return 'OPTIONS';
   // 网关没给 method 时：有 body 视为写请求，否则保留 GET，避免把读请求改写成空 POST。
   return hasBody ? 'POST' : 'GET';
 }
@@ -248,25 +277,31 @@ function querySources(event) {
  * 腾讯云开发 SCF 事件云函数 / HTTP 访问服务统一入口。
  * 缺 httpMethod 时仍识别 path、query、body 与 event.action，
  * 不能当成 callFunction 的空 query POST，否则 GET ?action=health 会 404「未识别接口动作: /」。
+ * OPTIONS（或带 Access-Control-Request-Method 的预检）在进动作路由前直接 204。
  */
 exports.main = async (event = {}) => {
   const handler = getDefaultHandler();
   if (!isPlainObject(event)) {
     return handler({ method: 'POST', path: '/', query: {}, headers: {}, bodyText: '', bodyObj: {} });
   }
+
+  const headers = collectEventHeaders(event);
+  if (isCorsPreflight(explicitMethod(event), headers)) {
+    return corsPreflightResult();
+  }
+
   // tcb.callFunction：事件本身就是 { action, payload }，没有 HTTP 字段。
   if (!looksLikeHttpEvent(event)) {
     return handler({
       method: 'POST',
       path: '/',
       query: {},
-      headers: normalizeHeaders(event.headers),
+      headers,
       bodyText: '',
       bodyObj: event,
     });
   }
 
-  const headers = normalizeHeaders(event.headers);
   const split = splitPathAndQuery(pickRawPath(event));
   const query = mergeQuery(querySources(event));
   if (!query.action && typeof event.action === 'string' && event.action.trim()) {
@@ -276,7 +311,7 @@ exports.main = async (event = {}) => {
   const bodyObj = (!bodyText && isPlainObject(event.payload))
     ? { action: query.action || '', payload: event.payload }
     : null;
-  const method = pickMethod(event, Boolean(bodyText) || bodyObj != null);
+  const method = pickMethod(event, Boolean(bodyText) || bodyObj != null, headers);
   return handler({
     method,
     path: split.path || '/',
