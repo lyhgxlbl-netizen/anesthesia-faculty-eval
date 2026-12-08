@@ -170,5 +170,53 @@ def initial_review_status_for_target(conn: sqlite3.Connection, target_faculty_id
     return "pending"
 
 
+BASE_DIRECTOR_EMP_CODE = "2000725"
+TABLE_C_FINAL_REVIEWERS = {"2000725", "2003819", "EDU001"}
+TABLE_C_MODULE_OWNERS = {
+    "ethics": "2006022",            # 徐时好: 师德与教学意识(10)
+    "activity_research": "2004868", # 王静: 教学活动(30) + 教研与奖项(10)
+    "norm_exam": "2006063",         # 陈颖: 教学规范与出科考(30)
+    "meeting": "2010384",           # 林立: 会议与配合(5)
+    "supervision": "2004820",       # 李力: 督导与教学能力(15)
+}
+
+
+def assert_can_edit_table_c_module(actor: Actor, target_faculty_id: int, module_key: str) -> None:
+    assert_not_self_eval(actor, target_faculty_id, "录入本人表C分工考核")
+    owner_code = TABLE_C_MODULE_OWNERS.get(module_key)
+    if not owner_code:
+        raise HTTPException(status_code=400, detail=f"未知表C模块: {module_key}")
+    if actor.emp_code != owner_code and actor.emp_code not in TABLE_C_FINAL_REVIEWERS:
+        raise HTTPException(
+            status_code=403,
+            detail="分工权限隔离：该模块仅限指定教管分工成员或基地主任/科教科录入",
+        )
+
+
+def assert_can_final_review_table_c(
+    conn: sqlite3.Connection,
+    actor: Actor,
+    target_faculty_id: int,
+    action_label: str,
+) -> None:
+    assert_not_self_eval(actor, target_faculty_id, action_label)
+    target = conn.execute(
+        "SELECT id, emp_code, name, is_teaching_group FROM faculty_roster WHERE id = ?",
+        (target_faculty_id,),
+    ).fetchone()
+    if not target:
+        raise HTTPException(status_code=404, detail="目标师资不存在")
+    if str(target["emp_code"]) == BASE_DIRECTOR_EMP_CODE and not actor.is_edu_office:
+        raise HTTPException(
+            status_code=403,
+            detail="利益回避硬拦截：基地主任本人考核须由科教科复核员(EDU001)独立复核",
+        )
+    if actor.emp_code not in TABLE_C_FINAL_REVIEWERS:
+        raise HTTPException(
+            status_code=403,
+            detail="利益回避与权限隔离：一票否决与终审复核仅限基地主任及科教科联合执行，5位分工录入成员无权审批",
+        )
+
+
 def get_token_header(x_eval_token: str | None = Header(default=None)) -> str | None:
     return x_eval_token

@@ -6,6 +6,7 @@ import math
 import sqlite3
 import statistics
 from collections import defaultdict
+from decimal import Decimal, ROUND_HALF_UP
 from typing import Any
 
 from app.database import DEFAULT_RULE_CONFIG
@@ -46,6 +47,103 @@ def compute_supervision_raw_score(rec: dict[str, Any]) -> float:
         + float(rec.get("skill_feedback", 0))
     )
     return round(clamp((s5 / 5.0) * 100.0, 0.0, 100.0), 2)
+
+
+def compute_table_c_modules(
+    tc: dict[str, Any],
+    is_teaching_group: bool,
+    is_base_director: bool = False,
+) -> dict[str, Any]:
+    """Compute the 6-module objective Table C scores (10+30+30+5+15+10=100, zero separate bonus)."""
+    ethics_deduct = float(tc.get("ethics_deduct", 0.0) or 0.0)
+    c1 = round(max(0.0, 10.0 - ethics_deduct), 1)
+
+    sched_status = str(tc.get("sched_status", "正常排课") or "正常排课")
+    if sched_status == "客观未排课":
+        c2 = 18.0
+    else:
+        n_skill = int(tc.get("n_skill", 0) or 0)
+        n_round = int(tc.get("n_round", 0) or 0)
+        n_case = int(tc.get("n_case", 0) or 0)
+        n_lecture = int(tc.get("n_lecture", 0) or 0)
+        n_super = int(tc.get("n_super", 0) or 0)
+        c2 = round(min(30.0, float(n_skill * 7 + n_round * 5 + n_case * 5 + n_lecture * 3 + n_super * 1)), 1)
+
+    exam_deduct = float(tc.get("exam_deduct", 0.0) or 0.0)
+    norm_deduct = float(tc.get("norm_deduct", 0.0) or 0.0)
+    c3 = round(max(0.0, 30.0 - exam_deduct - norm_deduct), 1)
+
+    meeting_attend = str(tc.get("meeting_attend", "是" if is_teaching_group else "否") or "否")
+    meeting_deduct = float(tc.get("meeting_deduct", 0.0) or 0.0)
+    c4 = round(max(0.0, 5.0 - meeting_deduct), 1) if (is_teaching_group and meeting_attend == "是") else 0.0
+
+    super_raw = str(tc.get("super_raw", "") or "").strip()
+    if super_raw in {"", "未评分", "未抽检"}:
+        c5 = 9.0
+    else:
+        try:
+            x = float(super_raw)
+        except ValueError:
+            c5 = 9.0
+        else:
+            if x > 15.0:
+                c5 = min(15.0, float((Decimal(str(x)) * Decimal("0.15")).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)))
+            else:
+                c5 = round(min(15.0, max(0.0, x)), 1)
+
+    research_score = float(tc.get("research_score", 0.0) or 0.0)
+    c6 = round(min(10.0, max(0.0, research_score)), 1)
+
+    mgmt_total = round(min(100.0, c1 + c2 + c3 + c4 + c5 + c6), 1)
+
+    parts = [
+        str(tc.get("ethics_note", "") or "").strip(),
+        str(tc.get("act_note", "") or "").strip(),
+        str(tc.get("norm_note", "") or "").strip(),
+        str(tc.get("meeting_note", "") or "").strip(),
+        str(tc.get("super_note", "") or "").strip(),
+    ]
+    combined_note = "；".join(p for p in parts if p)
+    if not combined_note:
+        combined_note = str(tc.get("evidence_note", "") or "").strip()
+
+    missing_evidence = bool((mgmt_total >= 85.0 or mgmt_total < 70.0) and not combined_note)
+    veto = bool(tc.get("veto_flag", 0))
+    if veto:
+        verdict = "一票否决(不合格)"
+    elif missing_evidence:
+        verdict = "⚠️缺督导/扣分依据"
+    elif mgmt_total >= 90.0:
+        verdict = "优秀"
+    elif mgmt_total >= 80.0:
+        verdict = "良好"
+    elif mgmt_total >= 70.0:
+        verdict = "合格"
+    else:
+        verdict = "需改进"
+
+    if is_base_director:
+        recusal_req = "须科教科独立复核(基地主任回避)"
+    elif is_teaching_group:
+        recusal_req = "须基地主任(非本人)+科教科联合复核"
+    else:
+        recusal_req = "常规审核(基地主任+科教科终审)"
+
+    return {
+        "ethics_awareness": c1,
+        "teaching_activity": c2,
+        "teaching_norm": c3,
+        "meeting_coop": c4,
+        "supervision_cap": c5,
+        "research_dev": c6,
+        "base_score": mgmt_total,
+        "bonus_score": 0.0,
+        "mgmt_total": mgmt_total,
+        "combined_note": combined_note,
+        "missing_evidence": missing_evidence,
+        "verdict": verdict,
+        "recusal_req": recusal_req,
+    }
 
 
 def calibrate_zscore_pool(
@@ -274,13 +372,15 @@ def evaluate_cycle(conn: sqlite3.Connection, cycle_id: int) -> dict[str, Any]:
             if abs(self_gap) >= 10.0:
                 warnings.append(f"自评与同行差值{self_gap:+.1f}分(建议对照督导校准)")
 
-        # --- Table C: Teaching Management Evaluation (40%) ---
+        # --- Table C: Teaching Management Evaluation (40%, 6 modules = 100, zero bonus) ---
         tc = tc_rows.get(fid)
         mgmt_score = None
         mgmt_base = None
         mgmt_bonus = 0.0
         veto_flag = False
         mgmt_status = "missing"
+        is_dir = str(f["emp_code"]) in {"2000725", "T001"}
+        tc_comp = None
         tc_dims = {
             "ethics_awareness": 0.0,
             "teaching_activity": 0.0,
@@ -291,23 +391,24 @@ def evaluate_cycle(conn: sqlite3.Connection, cycle_id: int) -> dict[str, Any]:
         }
         if tc:
             mgmt_status = tc["review_status"]
+            tc_comp = compute_table_c_modules(tc, bool(f["is_teaching_group"]), is_dir)
             tc_dims = {
-                "ethics_awareness": float(tc["ethics_awareness"]),
-                "teaching_activity": float(tc["teaching_activity"]),
-                "teaching_norm": float(tc["teaching_norm"]),
-                "meeting_coop": float(tc["meeting_coop"]),
-                "supervision_cap": float(tc["supervision_cap"]),
-                "research_dev": float(tc["research_dev"]),
+                "ethics_awareness": tc_comp["ethics_awareness"],
+                "teaching_activity": tc_comp["teaching_activity"],
+                "teaching_norm": tc_comp["teaching_norm"],
+                "meeting_coop": tc_comp["meeting_coop"],
+                "supervision_cap": tc_comp["supervision_cap"],
+                "research_dev": tc_comp["research_dev"],
             }
             if mgmt_status == "approved":
                 veto_flag = bool(tc["veto_flag"])
-                mgmt_base = round(float(tc["base_score"]), 1)
-                mgmt_bonus = round(min(float(cfg["mgmt_bonus_cap"]), float(tc["bonus_score"])), 1)
-                mgmt_score = round(min(float(cfg["mgmt_total_cap"]), mgmt_base + mgmt_bonus), 1)
-                if mgmt_score >= float(cfg["mgmt_high_evidence_threshold"]) and not tc["evidence_note"] and not sup_by_f[fid]:
-                    warnings.append("表C≥85分须附现场督导记录")
-                if mgmt_score < float(cfg["mgmt_low_evidence_threshold"]) and not tc["evidence_note"]:
-                    warnings.append("表C<70分须附扣分依据")
+                mgmt_base = tc_comp["mgmt_total"]
+                mgmt_bonus = 0.0
+                mgmt_score = tc_comp["mgmt_total"]
+                if mgmt_score >= float(cfg["mgmt_high_evidence_threshold"]) and not tc_comp["combined_note"]:
+                    warnings.append("⚠️缺督导/扣分依据(表C≥85分)")
+                if mgmt_score < float(cfg["mgmt_low_evidence_threshold"]) and not tc_comp["combined_note"]:
+                    warnings.append("⚠️缺督导/扣分依据(表C<70分)")
                 if veto_flag:
                     warnings.append("触发一票否决：直接判定不合格")
             elif mgmt_status == "rejected":
@@ -400,7 +501,13 @@ def evaluate_cycle(conn: sqlite3.Connection, cycle_id: int) -> dict[str, Any]:
                     "score": mgmt_score,
                     "veto_flag": veto_flag,
                     "review_status": mgmt_status,
-                    "evidence_note": tc["evidence_note"] if tc else "",
+                    "evidence_note": tc_comp["combined_note"] if tc_comp else "",
+                    "combined_note": tc_comp["combined_note"] if tc_comp else "",
+                    "missing_evidence": tc_comp["missing_evidence"] if tc_comp else False,
+                    "verdict": tc_comp["verdict"] if tc_comp else "待录入",
+                    "recusal_req": tc_comp["recusal_req"] if tc_comp else (
+                        "须科教科独立复核(基地主任回避)" if is_dir else ("须基地主任(非本人)+科教科联合复核" if bool(f["is_teaching_group"]) else "常规审核(基地主任+科教科终审)")
+                    ),
                     "dims": tc_dims,
                     "supervision_count": len([s for s in sup_by_f[fid] if not bool(s["is_remedial_followup"])]),
                     "remedial_count": len([s for s in sup_by_f[fid] if bool(s["is_remedial_followup"])]),
@@ -533,7 +640,7 @@ def evaluate_cycle(conn: sqlite3.Connection, cycle_id: int) -> dict[str, Any]:
             grade_counts["不合格"] += 1
 
     all_valid_res = [x for x in res_rows if bool(x["is_valid"])]
-    approved_tcs = [x for x in tc_rows.values() if x["review_status"] == "approved"]
+    approved_tc_dims = [r["table_c"]["dims"] for r in ordered if r["table_c"]["review_status"] == "approved"]
 
     def _avg(lst: list[dict[str, Any]], key: str) -> float:
         return round(sum(float(x[key]) for x in lst) / len(lst), 1) if lst else 0.0
@@ -543,12 +650,12 @@ def evaluate_cycle(conn: sqlite3.Connection, cycle_id: int) -> dict[str, Any]:
         {"label": "学员评价·带教内容", "avg": _avg(all_valid_res, "content_score"), "max": 25},
         {"label": "学员评价·教学方法", "avg": _avg(all_valid_res, "method_score"), "max": 25},
         {"label": "学员评价·教学效果", "avg": _avg(all_valid_res, "effect_score"), "max": 25},
-        {"label": "教管·教学意识与师德", "avg": _avg(approved_tcs, "ethics_awareness"), "max": 15},
-        {"label": "教管·教学活动", "avg": _avg(approved_tcs, "teaching_activity"), "max": 25},
-        {"label": "教管·教学规范", "avg": _avg(approved_tcs, "teaching_norm"), "max": 25},
-        {"label": "教管·会议与配合", "avg": _avg(approved_tcs, "meeting_coop"), "max": 10},
-        {"label": "教管·督导与教学能力", "avg": _avg(approved_tcs, "supervision_cap"), "max": 15},
-        {"label": "教管·教研与发展", "avg": _avg(approved_tcs, "research_dev"), "max": 10},
+        {"label": "教管·师德与教学意识", "avg": _avg(approved_tc_dims, "ethics_awareness"), "max": 10},
+        {"label": "教管·教学活动", "avg": _avg(approved_tc_dims, "teaching_activity"), "max": 30},
+        {"label": "教管·教学规范与出科考", "avg": _avg(approved_tc_dims, "teaching_norm"), "max": 30},
+        {"label": "教管·会议与配合", "avg": _avg(approved_tc_dims, "meeting_coop"), "max": 5},
+        {"label": "教管·督导与教学能力", "avg": _avg(approved_tc_dims, "supervision_cap"), "max": 15},
+        {"label": "教管·教研与奖项", "avg": _avg(approved_tc_dims, "research_dev"), "max": 10},
     ]
 
     summary = {

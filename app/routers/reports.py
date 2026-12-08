@@ -15,8 +15,8 @@ from app.exporters import (
     export_vault_markdown,
 )
 from app.importers import import_ledger_rows, parse_tabular_upload
-from app.recusal import assert_cycle_mutable, get_token_header, require_roles, resolve_actor
-from app.scoring_engine import evaluate_cycle
+from app.recusal import BASE_DIRECTOR_EMP_CODE, assert_cycle_mutable, get_token_header, require_roles, resolve_actor
+from app.scoring_engine import compute_table_c_modules, evaluate_cycle
 
 router = APIRouter(prefix="/api", tags=["reports"])
 
@@ -124,19 +124,25 @@ def get_cross_review_queue(cycle_id: int, token: str | None = Depends(get_token_
     with get_conn() as conn:
         actor = resolve_actor(conn, token)
         require_roles(actor, {"secretary", "director"})
-        table_c = [
-            dict(r)
-            for r in conn.execute(
-                """
-                SELECT c.id, c.faculty_id, f.name AS faculty_name, f.is_teaching_group,
-                       c.base_score, c.bonus_score, c.mgmt_total, c.veto_flag, c.evidence_note, c.review_status
-                FROM table_c_mgmt_evals c JOIN faculty_roster f ON f.id = c.faculty_id
-                WHERE c.cycle_id = ? AND c.review_status IN ('pending', 'pending_cross_review')
-                ORDER BY c.id DESC
-                """,
-                (cycle_id,),
-            ).fetchall()
-        ]
+        table_c = []
+        for r in conn.execute(
+            """
+            SELECT c.*, f.name AS faculty_name, f.emp_code, f.is_teaching_group
+            FROM table_c_mgmt_evals c JOIN faculty_roster f ON f.id = c.faculty_id
+            WHERE c.cycle_id = ? AND c.review_status IN ('pending', 'pending_cross_review')
+            ORDER BY c.id DESC
+            """,
+            (cycle_id,),
+        ).fetchall():
+            d = dict(r)
+            d.update(
+                compute_table_c_modules(
+                    d,
+                    bool(d["is_teaching_group"]),
+                    str(d["emp_code"]) == BASE_DIRECTOR_EMP_CODE,
+                )
+            )
+            table_c.append(d)
         appeals = [
             dict(r)
             for r in conn.execute(

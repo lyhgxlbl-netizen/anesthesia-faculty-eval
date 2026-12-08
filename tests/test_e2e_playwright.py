@@ -1,4 +1,4 @@
-"""Playwright Headless Chromium E2E test for V3: Login Gate (emp_code + 88888888), 17 Residents No-Login Exit Eval, 7-Admin vs 9-Teacher RBAC, Full-Stack + Zero-CDN WeChat SPA."""
+"""Playwright Headless Chromium E2E test for v6: Apple Clinical UI, Table A 6-step flow, Table B sliders/variance warning, Table C 6-module division/recusal, zero-CDN 375px mobile & single-line faculty names."""
 from __future__ import annotations
 
 import os
@@ -27,9 +27,54 @@ def _free_port() -> int:
         return int(s.getsockname()[1])
 
 
+def _walk_table_a_6_steps(page, form_sel: str, fid_sel: str, code_sel: str, target_option_text: str) -> None:
+    page.wait_for_selector(form_sel)
+    # Step 1: Select teacher & enter anonymous code
+    fac_val = page.locator(f'{fid_sel} option', has_text=target_option_text).get_attribute("value")
+    assert fac_val, f"Option '{target_option_text}' not found in {fid_sel}"
+    page.select_option(fid_sel, fac_val)
+    page.fill(code_sel, "X2026-777")
+    page.click("#ta-step1-next")
+
+    # Step 2: Verify NO default pre-selected scores & missing-answer validation + low-score drawer
+    page.wait_for_selector(".seg-btn")
+    assert page.locator('.seg-btn[aria-pressed="true"]').count() == 0, "Table A must NOT pre-select any score by default"
+    assert "还有 5 题未选" in page.locator("#ta-next-btn").inner_text()
+    page.click("#ta-next-btn")
+    assert page.locator("#ta-step-num").inner_text().strip() == "2", "Must stay on Step 2 when items are unanswered"
+    assert page.locator(".ta-q-card.q-missing").count() == 5
+
+    # Tap 1 on Q0 -> low-score follow-up drawer expands smoothly
+    page.locator('#ta-q-0_0 .seg-btn[data-val="1"]').click()
+    assert "open" in (page.locator("#ta-low-drawer").get_attribute("class") or ""), "Low score 1-2 must expand follow-up drawer"
+    # Switch Q0 to 5 -> drawer collapses
+    page.locator('#ta-q-0_0 .seg-btn[data-val="5"]').click()
+    assert "open" not in (page.locator("#ta-low-drawer").get_attribute("class") or ""), "Score >=3 must collapse follow-up drawer"
+
+    # Answer remaining 4 questions in Step 2 (dim 0)
+    for q in range(1, 5):
+        page.locator(f'#ta-q-0_{q} .seg-btn[data-val="5"]').click()
+    assert "还有" not in page.locator("#ta-next-btn").inner_text()
+    page.click("#ta-next-btn")
+
+    # Steps 3, 4, 5: answer all 5 questions each
+    for s_idx, expected_step in [(1, "3"), (2, "4"), (3, "5")]:
+        assert page.locator("#ta-step-num").inner_text().strip() == expected_step
+        assert page.locator('.seg-btn[aria-pressed="true"]').count() == 0
+        for q in range(5):
+            page.locator(f'#ta-q-{s_idx}_{q} .seg-btn[data-val="4"]').click()
+        page.click("#ta-next-btn")
+
+    # Step 6: verify radar renders & quick-comment tag inserts text
+    assert page.locator("#ta-step-num").inner_text().strip() == "6"
+    page.wait_for_selector('svg[aria-label="表A四维评分雷达图"]')
+    page.locator('[data-qtag="分层提问清晰"]').click()
+    assert "分层提问清晰" in page.locator("#ta-comm").input_value()
+
+
 def run_e2e() -> None:
     with tempfile.TemporaryDirectory() as tmpdir:
-        db_path = Path(tmpdir) / "e2e_v3.db"
+        db_path = Path(tmpdir) / "e2e_v6.db"
         port = _free_port()
         url = f"http://127.0.0.1:{port}"
         env = os.environ.copy()
@@ -72,28 +117,42 @@ def run_e2e() -> None:
                 gate_text = page.locator("body").inner_text()
                 assert "17位在培规培学员专用" in gate_text and "88888888" in gate_text
 
-                # 2. Resident No-Login Exit Evaluation Flow
+                # 2. Resident No-Login 6-Step Table A Flow
                 page.click("#btn-enter-resident")
-                page.wait_for_selector("#form-table-a")
                 assert page.locator("#nav-strip").is_hidden(), "Residents must not see admin nav tabs"
-                # Pick 2012541 吴昭君 (option containing 2012541)
-                wu_val = page.locator('#form-table-a select[name="faculty_id"] option', has_text="2012541 吴昭君").get_attribute("value")
-                page.select_option('#form-table-a select[name="faculty_id"]', wu_val)
-                page.fill('#form-table-a input[name="rater_code"]', "X2026-777")
-                page.click('#form-table-a button[type="submit"]')
+                _walk_table_a_6_steps(page, "#form-table-a", "#ta-fid", "#ta-code", "2012541 吴昭君")
+                page.click('#form-table-a-submit button[type="submit"]')
                 page.wait_for_selector(".toast.ok")
                 assert "匿名入库" in page.locator(".toast.ok").first.inner_text()
                 page.click("#btn-logout")
                 page.wait_for_selector("#form-login")
 
-                # 3. Login as Regular Teacher 黄晓敏 (2007112) -> strictly 2 tabs ONLY!
-                page.fill("#inp-emp", "2007112")
+                # 3. Regular Teacher 林峥 (1991427) -> strictly 2 tabs ONLY + Table B slider/no-default/variance warning
+                page.fill("#inp-emp", "1991427")
                 page.fill("#inp-pwd", "88888888")
                 page.click('#form-login button[type="submit"]')
                 page.wait_for_selector('svg[aria-label="三方评价雷达图"]')
                 tab_count = page.locator("#nav-tabs .nav-btn").count()
                 assert tab_count == 2, f"Regular teacher must only see 2 tabs, saw {tab_count}"
+                page.click('[data-tab="table_b"]')
+                page.wait_for_selector("#pb-submit-btn")
+                assert page.locator("#pb-submit-btn").is_disabled(), "Table B must have no defaults and start disabled"
+                page.wait_for_selector("#peer-var-hint")
+                assert "完全一致" in page.locator("#peer-var-hint").inner_text()
+                # Set all 4 peer inputs via stepper/num -> enables submit
+                for k, v in [("investment_score", "25"), ("ability_score", "34"), ("research_collab_score", "16"), ("ethics_score", "8")]:
+                    page.fill(f"#pb-{k}-num", v)
+                assert not page.locator("#pb-submit-btn").is_disabled()
+                page.click("#btn-logout")
+                page.wait_for_selector("#form-login")
+
+                # 3b. Regular Teacher 黄晓敏 (2007112) personal PDCA screenshot
+                page.fill("#inp-emp", "2007112")
+                page.fill("#inp-pwd", "88888888")
+                page.click('#form-login button[type="submit"]')
+                page.wait_for_selector('svg[aria-label="三方评价雷达图"]')
                 assert "2007112 黄晓敏" in page.locator("body").inner_text()
+                ARTIFACT_DIR.mkdir(parents=True, exist_ok=True)
                 page.screenshot(path=str(ARTIFACT_DIR / "e2e_personal_pdca.png"), full_page=False)
                 page.click("#btn-logout")
                 page.wait_for_selector("#form-login")
@@ -111,7 +170,7 @@ def run_e2e() -> None:
                 page.click("#btn-logout")
                 page.wait_for_selector("#form-login")
 
-                # 5. Login as Full Admin 李宇 (2000725) -> Dashboard shows emp_code+name, updated titles, approves Table C
+                # 5. Login as Full Admin 李宇 (2000725) -> Dashboard 16 faculty, single-line names, approves Table C
                 page.fill("#inp-emp", "2000725")
                 page.fill("#inp-pwd", "88888888")
                 page.click('#form-login button[type="submit"]')
@@ -119,7 +178,6 @@ def run_e2e() -> None:
                 dash_text = page.locator("body").inner_text()
                 for expected in ("2000725 李宇", "2004867 吴柳青", "2011437 任晓听", "1998665 刘中砥", "2012541 吴昭君", "2019222 李俊杰"):
                     assert expected in dash_text, f"Missing '{expected}' in dashboard"
-                ARTIFACT_DIR.mkdir(parents=True, exist_ok=True)
                 page.screenshot(path=str(ARTIFACT_DIR / "e2e_desktop_dashboard.png"), full_page=False)
 
                 page.click('[data-tab="table_c"]')
@@ -141,37 +199,43 @@ def run_e2e() -> None:
                 w_overflow = wpage.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
                 assert w_overflow <= 2, f"WeChat Login Gate mobile overflow: {w_overflow}px"
                 assert ext_reqs == [], f"Zero-CDN violation in docs/index.html: {ext_reqs}"
-                wpage.screenshot(path=str(ARTIFACT_DIR / "e2e_mobile_dashboard.png"), full_page=False)
 
-                # Test 17-resident no-login submit in WeChat SPA
+                # Test 17-resident no-login 6-step Table A submit in WeChat SPA
                 wpage.click("#btn-enter-resident")
-                wpage.wait_for_selector("#f-ta")
-                opt_val = wpage.locator('#f-ta select[name="fid"] option', has_text="2004867 吴柳青（副主任医师）").get_attribute("value")
-                wpage.select_option('#f-ta select[name="fid"]', opt_val)
-                wpage.fill('#f-ta input[name="code"]', "X2026-666")
-                wpage.click('#f-ta button[type="submit"]')
+                _walk_table_a_6_steps(wpage, "#f-ta-step1", "#ta-fid", "#ta-code", "2004867 吴柳青")
+                wpage.click('#f-ta-submit button[type="submit"]')
                 wpage.wait_for_selector(".toast.pill-success")
                 wpage.click("#btn-logout")
                 wpage.wait_for_selector("#f-login")
 
-                # Test regular teacher 2011437 任晓听 (strictly 2 tabs, 副主任医师)
-                wpage.fill("#inp-emp", "2011437")
+                # Test regular teacher 1991427 林峥 on 375px mobile: Table B no defaults + variance warning
+                wpage.fill("#inp-emp", "1991427")
                 wpage.fill("#inp-pwd", "88888888")
                 wpage.click('#f-login button[type="submit"]')
                 wpage.wait_for_selector("#nav-tabs .tab-btn")
                 assert wpage.locator("#nav-tabs .tab-btn").count() == 2
-                w_body = wpage.locator("body").inner_text()
-                assert "2011437 任晓听" in w_body and "副主任医师" in w_body
+                wpage.locator("#nav-tabs button", has_text="自评").click()
+                wpage.wait_for_selector("#pb-submit-btn")
+                assert wpage.locator("#pb-submit-btn").is_disabled()
+                assert "完全一致" in wpage.locator("#peer-var-hint").inner_text()
                 wpage.click("#btn-logout")
                 wpage.wait_for_selector("#f-login")
 
-                # Test full admin 2004868 王静 -> recusal block on Table C
+                # Test full admin 2004868 王静 -> recusal block on Table C cross-review + single-line faculty names at 375px
                 wpage.fill("#inp-emp", "2004868")
                 wpage.fill("#inp-pwd", "88888888")
                 wpage.click('#f-login button[type="submit"]')
                 wpage.wait_for_selector("table tbody tr")
+                wpage.screenshot(path=str(ARTIFACT_DIR / "e2e_mobile_dashboard.png"), full_page=False)
+                # Verify 375px overflow & single-line faculty names
+                dash_ov = wpage.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+                assert dash_ov <= 2, f"WeChat Dashboard 375px overflow: {dash_ov}px"
+                name_heights = wpage.evaluate("""() => Array.from(document.querySelectorAll('#dash-tbody .col-faculty .link-btn')).map(el => el.getBoundingClientRect().height)""")
+                assert len(name_heights) == 16 and max(name_heights) <= 24, f"Faculty name wrapped on mobile: {name_heights}"
                 assert wpage.locator("#nav-tabs .tab-btn").count() == 7
+
                 wpage.locator("#nav-tabs button", has_text="表C").click()
+                wpage.locator("button", has_text="交叉复核与红线").click()
                 wpage.wait_for_selector('button:has-text("通过")')
                 wpage.locator('button:has-text("通过")').first.click()
                 wpage.wait_for_selector(".toast.pill-warning")
@@ -182,7 +246,7 @@ def run_e2e() -> None:
             unexpected_console = [e for e in console_errors if "403" not in e and "401" not in e]
             assert not unexpected_console, f"Unexpected console errors: {unexpected_console}"
             assert not page_errors, f"Uncaught page errors: {page_errors}"
-            print("ALL V3 PLAYWRIGHT E2E CHECKS PASSED (Login Gate + 17-Resident No-Login + 7-Admin/9-Teacher RBAC + Zero-CDN Mobile)!")
+            print("ALL V6 PLAYWRIGHT E2E CHECKS PASSED (6-Step Table A + Table B Sliders/Variance + Table C Division/Recusal + 375px Single-Line Mobile + Zero-CDN)!")
         finally:
             proc.terminate()
             try:

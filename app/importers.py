@@ -212,26 +212,91 @@ def import_ledger_rows(
                 imported += 1
 
             elif import_type == "table_c":
-                c1 = float(_pick(row, ["ethics_awareness", "教学意识与师德(15)", "教学意识与师德"]))
-                c2 = float(_pick(row, ["teaching_activity", "教学活动(25)", "教学活动"]))
-                c3 = float(_pick(row, ["teaching_norm", "教学规范(25)", "教学规范"]))
-                c4 = float(_pick(row, ["meeting_coop", "会议与配合(10)", "会议与配合"]))
-                c5 = float(_pick(row, ["supervision_cap", "督导与教学能力(15)", "督导与教学能力"]))
-                c6 = float(_pick(row, ["research_dev", "教研与发展(10)", "教研与发展"]))
-                bon = min(10.0, float(_pick(row, ["bonus_score", "加分项(≤10)", "加分项"], "0")))
+                tgt_row = conn.execute(
+                    "SELECT emp_code, is_teaching_group FROM faculty_roster WHERE id = ?", (fid,)
+                ).fetchone()
+                is_tg = bool(tgt_row["is_teaching_group"]) if tgt_row else False
+
+                raw_ethics_ded = _pick(row, ["ethics_deduct", "师德扣分", "师德违规扣分"], "")
+                if raw_ethics_ded != "":
+                    ethics_ded = max(0.0, min(10.0, float(raw_ethics_ded)))
+                else:
+                    c1 = max(0.0, min(10.0, float(_pick(row, ["ethics_awareness", "师德与教学意识(10分)", "师德与教学意识", "教学意识与师德(15)", "教学意识与师德"], "10"))))
+                    ethics_ded = round(10.0 - c1, 1)
+
+                sched_status = _pick(row, ["sched_status", "排课状态"], "正常排课")
+                if sched_status not in {"正常排课", "客观未排课"}:
+                    sched_status = "正常排课"
+                has_counts = any(k in row for k in ("n_skill", "技能(7)", "技能培训次数(7分/次)"))
+                if has_counts:
+                    n_skill = int(float(_pick(row, ["n_skill", "技能(7)", "技能培训次数(7分/次)"], "0") or 0))
+                    n_round = int(float(_pick(row, ["n_round", "查房(5)", "教学查房次数(5分/次)"], "0") or 0))
+                    n_case = int(float(_pick(row, ["n_case", "病例(5)", "病例讨论次数(5分/次)"], "0") or 0))
+                    n_lecture = int(float(_pick(row, ["n_lecture", "小讲课(3)", "小讲课次数(3分/次)"], "0") or 0))
+                    n_super = int(float(_pick(row, ["n_super", "督导(1)", "督导次数(1分/次)"], "0") or 0))
+                else:
+                    c2_in = max(0.0, min(30.0, float(_pick(row, ["teaching_activity", "教学活动(30分)", "教学活动(25)", "教学活动"], "24"))))
+                    n_skill, n_round, n_case, n_lecture = 0, 0, 0, 0
+                    n_super = int(round(c2_in))
+
+                raw_norm_sum = _pick(row, ["出科考/规范扣分合计"], "")
+                if raw_norm_sum != "":
+                    exam_ded = max(0.0, min(30.0, float(raw_norm_sum)))
+                    norm_ded = 0.0
+                elif _pick(row, ["exam_deduct", "出科考未完成扣分"], "") != "" or _pick(row, ["norm_deduct", "教学规范扣分"], "") != "":
+                    exam_ded = float(_pick(row, ["exam_deduct", "出科考未完成扣分"], "0") or 0)
+                    norm_ded = float(_pick(row, ["norm_deduct", "教学规范扣分"], "0") or 0)
+                else:
+                    c3 = max(0.0, min(30.0, float(_pick(row, ["teaching_norm", "教学规范与出科考(30分)", "教学规范(25)", "教学规范"], "27"))))
+                    exam_ded = round(max(0.0, 30.0 - c3), 1)
+                    norm_ded = 0.0
+
+                m_att = _pick(row, ["meeting_attend", "参会教管", "参加教学会议的教管成员"], "")
+                if m_att in {"是", "否"}:
+                    meeting_attend = m_att
+                    meeting_ded = float(_pick(row, ["meeting_deduct", "无故缺会扣分"], "0") or 0)
+                else:
+                    c4 = max(0.0, min(5.0, float(_pick(row, ["meeting_coop", "会议与配合(5分)", "会议与配合(10)", "会议与配合"], "5" if is_tg else "0"))))
+                    meeting_attend = "是" if (is_tg and c4 > 0) else "否"
+                    meeting_ded = round(max(0.0, 5.0 - c4), 1) if meeting_attend == "是" else 0.0
+
+                super_raw = _pick(row, ["super_raw", "督导实得分", "督导与教学能力实得分", "supervision_cap", "督导与教学能力(15分)", "督导与教学能力(15)", "督导与教学能力"], "未评分")
+                res_detail = _pick(row, ["research_detail", "课题与获奖明细", "课题/比赛获奖明细"], "")
+                res_score = max(0.0, min(10.0, float(_pick(row, ["research_score", "教研与奖项得分", "research_dev", "教研与奖项(10分)", "教研与发展(10)", "教研与发展"], "0") or 0)))
+
                 veto_raw = _pick(row, ["veto_flag", "一票否决"], "否")
                 veto = 1 if veto_raw in {"是", "1", "true", "True"} else 0
-                ev_note = _pick(row, ["evidence_note", "督导记录", "依据说明"], "Excel批量导入")
-                base = round(c1 + c2 + c3 + c4 + c5 + c6, 2)
-                tot = round(min(100.0, base + bon), 2)
+                ev_note = _pick(row, ["evidence_note", "全组督导与扣分依据", "督导记录", "依据说明"], "Excel批量导入")
+
+                from app.scoring_engine import compute_table_c_modules
+                comp = compute_table_c_modules(
+                    {
+                        "ethics_deduct": ethics_ded, "ethics_note": ev_note,
+                        "sched_status": sched_status,
+                        "n_skill": n_skill, "n_round": n_round, "n_case": n_case, "n_lecture": n_lecture, "n_super": n_super,
+                        "research_detail": res_detail, "research_score": res_score, "act_note": "",
+                        "exam_deduct": exam_ded, "norm_deduct": norm_ded, "norm_note": "",
+                        "meeting_attend": meeting_attend, "meeting_deduct": meeting_ded, "meeting_note": "",
+                        "super_raw": super_raw, "super_note": "",
+                        "veto_flag": veto, "evidence_note": ev_note,
+                    },
+                    is_tg,
+                    bool(tgt_row and tgt_row["emp_code"] == "2000725"),
+                )
                 st = initial_review_status_for_target(conn, fid)
                 conn.execute(
                     """
                     INSERT INTO table_c_mgmt_evals (
                         cycle_id, faculty_id, ethics_awareness, teaching_activity, teaching_norm,
                         meeting_coop, supervision_cap, research_dev, base_score, bonus_score,
-                        mgmt_total, veto_flag, evidence_note, review_status, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        mgmt_total, veto_flag, evidence_note,
+                        ethics_deduct, ethics_note, sched_status, n_skill, n_round, n_case, n_lecture, n_super,
+                        research_detail, research_score, act_note,
+                        exam_deduct, norm_deduct, norm_note,
+                        meeting_attend, meeting_deduct, meeting_note,
+                        super_raw, super_note,
+                        review_status, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     ON CONFLICT(cycle_id, faculty_id) DO UPDATE SET
                         ethics_awareness = excluded.ethics_awareness,
                         teaching_activity = excluded.teaching_activity,
@@ -240,14 +305,44 @@ def import_ledger_rows(
                         supervision_cap = excluded.supervision_cap,
                         research_dev = excluded.research_dev,
                         base_score = excluded.base_score,
-                        bonus_score = excluded.bonus_score,
+                        bonus_score = 0,
                         mgmt_total = excluded.mgmt_total,
                         veto_flag = excluded.veto_flag,
                         evidence_note = excluded.evidence_note,
+                        ethics_deduct = excluded.ethics_deduct,
+                        ethics_note = excluded.ethics_note,
+                        sched_status = excluded.sched_status,
+                        n_skill = excluded.n_skill,
+                        n_round = excluded.n_round,
+                        n_case = excluded.n_case,
+                        n_lecture = excluded.n_lecture,
+                        n_super = excluded.n_super,
+                        research_detail = excluded.research_detail,
+                        research_score = excluded.research_score,
+                        act_note = excluded.act_note,
+                        exam_deduct = excluded.exam_deduct,
+                        norm_deduct = excluded.norm_deduct,
+                        norm_note = excluded.norm_note,
+                        meeting_attend = excluded.meeting_attend,
+                        meeting_deduct = excluded.meeting_deduct,
+                        meeting_note = excluded.meeting_note,
+                        super_raw = excluded.super_raw,
+                        super_note = excluded.super_note,
                         review_status = excluded.review_status,
                         updated_at = excluded.updated_at
                     """,
-                    (cycle_id, fid, c1, c2, c3, c4, c5, c6, base, bon, tot, veto, ev_note, st, ts),
+                    (
+                        cycle_id, fid,
+                        comp["ethics_awareness"], comp["teaching_activity"], comp["teaching_norm"],
+                        comp["meeting_coop"], comp["supervision_cap"], comp["research_dev"],
+                        comp["mgmt_total"], comp["mgmt_total"], veto, comp["combined_note"],
+                        ethics_ded, ev_note, sched_status, n_skill, n_round, n_case, n_lecture, n_super,
+                        res_detail, res_score, "",
+                        exam_ded, norm_ded, "",
+                        meeting_attend, meeting_ded, "",
+                        super_raw, "",
+                        st, ts,
+                    ),
                 )
                 imported += 1
 

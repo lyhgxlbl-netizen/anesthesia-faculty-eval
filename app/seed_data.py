@@ -165,38 +165,187 @@ def seed_database(conn: sqlite3.Connection, include_demo_data: bool = True) -> d
             (cycle_id, id_by_name[tgt_name], id_by_name["林峥"], code_by_name["林峥"], ts),
         )
 
-    # 3. Seed Table C (教管评分 40%: 意识师德15 + 活动25 + 规范25 + 会议10 + 督导能力15 + 教研10 + 加分≤10, 封顶100)
+    # 3. Seed Table C (教管客观细化考核 40%: 师德10 + 活动30 + 规范30 + 会议5 + 督导15 + 教研10 = 100，取消独立加分项)
     # 王静 is seeded as 'pending_cross_review' to demonstrate live recusal protection!
-    tc_profiles: dict[str, tuple[float, float, float, float, float, float, float, int, str, str]] = {
-        "徐时好": (14.5, 24, 24, 10, 14.5, 9,  5, 0, "Q2/Q3现场督导均≥93分，市级教学课题PI", "approved"),
-        "李宇":   (14.5, 24, 24, 10, 14,   9,  5, 0, "省级住培评估重要指导师资，全年督导示范", "approved"),
-        "陈颖":   (14,   24, 23, 10, 14,   9,  3, 0, "发表一作核心教学论文，TEE技能带教优秀", "approved"),
-        "李力":   (14,   23, 23, 10, 14,   8,  4, 0, "院级技能竞赛一等奖，危机模拟带教突出", "approved"),
-        "王静":   (14,   23, 23, 10, 13.5, 9,  3, 0, "产科查房督导良好，省级师资培训合格(待交叉复核)", "pending_cross_review"),
-        "林立":   (13.5, 22, 23, 10, 13,   8,  0, 0, "超声穿刺带教规范，台账完整", "approved"),
-        "黄晓敏": (13.5, 22, 22, 10, 13,   8,  2, 0, "统筹全年出科考，院级题库课题", "approved"),
-        "韩晓东": (13,   22, 21, 9,  13,   8,  0, 0, "小儿急诊麻醉查房督导良好，会议急诊豁免1次", "approved"),
-        "吴昭君": (13,   22, 22, 9,  13,   7,  3, 0, "青年教师微课获奖，在岗9月折算达标", "approved"),
-        "林峥":   (12.5, 21, 21, 9,  12.5, 7,  0, 0, "常规带教与查房达标", "approved"),
-        "刘中砥": (12,   20, 20, 9,  12,   7,  0, 0, "常规教学活动与出科审核按期完成", "approved"),
-        "吴柳青": (12,   20, 20, 8,  12,   6,  0, 0, "日间手术带教达标", "approved"),
-        "宋舒舒": (11,   19, 19, 8,  11,   6,  0, 0, "教学规范达标，需提升启发互动", "approved"),
-        "朱承武": (10.5, 18, 18, 7,  10.5, 6,  0, 0, "缺教学会议1次，活动次数偏少", "approved"),
-        "任晓听": (10,   16, 16, 6,  9,    6,  0, 0, "Q2查房做成小讲课触发附件8扣分，审核滞后，已安排改善辅导", "approved"),
-        "李俊杰": (13,   21, 21, 9,  12.5, 7,  0, 0, "返岗后查房准备充分(在岗5个月非完整周期)", "approved"),
-    }
-    for name, (c1, c2, c3, c4, c5, c6, bon, veto, ev_note, st) in tc_profiles.items():
-        base = round(c1 + c2 + c3 + c4 + c5 + c6, 1)
-        tot = round(min(100.0, base + bon), 1)
+    tc_profiles: list[dict[str, Any]] = [
+        {
+            "name": "徐时好", "status": "approved", "veto_flag": 0,
+            "ethics_deduct": 0.0, "ethics_note": "无违规",
+            "sched_status": "正常排课", "n_skill": 2, "n_round": 2, "n_case": 1, "n_lecture": 1, "n_super": 2,
+            "research_detail": "市级住培教学课题PI；核心教学论文", "research_score": 9.0, "act_note": "教学活动满额30分",
+            "exam_deduct": 0.0, "norm_deduct": 0.0, "norm_note": "出科考与手册审核全部按期完成",
+            "meeting_attend": "是", "meeting_deduct": 0.0, "meeting_note": "教管成员教学例会全勤",
+            "super_raw": "14.0", "super_note": "Q2/Q3现场督导均≥93分",
+        },
+        {
+            "name": "李宇", "status": "approved", "veto_flag": 0,
+            "ethics_deduct": 0.0, "ethics_note": "无违规",
+            "sched_status": "正常排课", "n_skill": 2, "n_round": 2, "n_case": 1, "n_lecture": 2, "n_super": 1,
+            "research_detail": "省级住培教改立项；核心期刊一作", "research_score": 9.0, "act_note": "省级评估重点带教示范",
+            "exam_deduct": 0.0, "norm_deduct": 0.0, "norm_note": "教学档案与出科审核全勤达标",
+            "meeting_attend": "是", "meeting_deduct": 0.0, "meeting_note": "主持并全勤参加教管例会",
+            "super_raw": "93", "super_note": "Q3现场督导93分自动折算14.0分",
+        },
+        {
+            "name": "陈颖", "status": "approved", "veto_flag": 0,
+            "ethics_deduct": 0.0, "ethics_note": "无违规",
+            "sched_status": "正常排课", "n_skill": 2, "n_round": 2, "n_case": 1, "n_lecture": 1, "n_super": 1,
+            "research_detail": "一作核心教学论文；TEE课程建设", "research_score": 8.0, "act_note": "TEE技能实操带教突出",
+            "exam_deduct": 0.0, "norm_deduct": 0.0, "norm_note": "考核归档零超时",
+            "meeting_attend": "是", "meeting_deduct": 0.0, "meeting_note": "教管例会全勤",
+            "super_raw": "13.0", "super_note": "心功能评估教学查房督导良好",
+        },
+        {
+            "name": "李力", "status": "approved", "veto_flag": 0,
+            "ethics_deduct": 0.0, "ethics_note": "无违规",
+            "sched_status": "正常排课", "n_skill": 2, "n_round": 2, "n_case": 1, "n_lecture": 1, "n_super": 0,
+            "research_detail": "院级技能竞赛一等奖；危机模拟脚本", "research_score": 8.0, "act_note": "模拟演练带教满额",
+            "exam_deduct": 0.0, "norm_deduct": 1.0, "norm_note": "1次轮转记录补充归档扣1分",
+            "meeting_attend": "是", "meeting_deduct": 0.0, "meeting_note": "教管例会全勤",
+            "super_raw": "13.0", "super_note": "气道技能工作坊现场督导优良",
+        },
+        {
+            "name": "王静", "status": "pending_cross_review", "veto_flag": 0,
+            "ethics_deduct": 0.0, "ethics_note": "无违规",
+            "sched_status": "正常排课", "n_skill": 1, "n_round": 2, "n_case": 2, "n_lecture": 2, "n_super": 1,
+            "research_detail": "院级模拟课程与题库建设", "research_score": 5.0, "act_note": "产科教学任务完成良好",
+            "exam_deduct": 0.0, "norm_deduct": 2.0, "norm_note": "1次轮转手册审核超时扣2分",
+            "meeting_attend": "是", "meeting_deduct": 0.0, "meeting_note": "教管例会全勤(待交叉复核)",
+            "super_raw": "13.5", "super_note": "产科麻醉教学查房督导良好",
+        },
+        {
+            "name": "林立", "status": "approved", "veto_flag": 0,
+            "ethics_deduct": 0.0, "ethics_note": "无违规",
+            "sched_status": "正常排课", "n_skill": 1, "n_round": 2, "n_case": 1, "n_lecture": 1, "n_super": 2,
+            "research_detail": "超声引导神经阻滞规范课件", "research_score": 4.0, "act_note": "技能培训规范达标",
+            "exam_deduct": 0.0, "norm_deduct": 1.0, "norm_note": "台账核对补录扣1分",
+            "meeting_attend": "是", "meeting_deduct": 0.0, "meeting_note": "负责会议签到且全勤",
+            "super_raw": "13.0", "super_note": "超声穿刺现场督导良好",
+        },
+        {
+            "name": "韩晓东", "status": "approved", "veto_flag": 0,
+            "ethics_deduct": 0.0, "ethics_note": "无违规",
+            "sched_status": "正常排课", "n_skill": 1, "n_round": 2, "n_case": 1, "n_lecture": 1, "n_super": 1,
+            "research_detail": "小儿急诊麻醉案例汇编", "research_score": 6.0, "act_note": "小儿气道培训有序完成",
+            "exam_deduct": 0.0, "norm_deduct": 2.0, "norm_note": "出科资料延迟2日提交扣2分",
+            "meeting_attend": "是", "meeting_deduct": 1.0, "meeting_note": "急诊冲突缺会未书面补审扣1分",
+            "super_raw": "13.0", "super_note": "小儿麻醉查房现场督导良好",
+        },
+        {
+            "name": "黄晓敏", "status": "approved", "veto_flag": 0,
+            "ethics_deduct": 0.0, "ethics_note": "无违规",
+            "sched_status": "正常排课", "n_skill": 1, "n_round": 2, "n_case": 1, "n_lecture": 1, "n_super": 1,
+            "research_detail": "院级出科考核题库建设", "research_score": 5.0, "act_note": "配合出科考核与带教",
+            "exam_deduct": 0.0, "norm_deduct": 2.0, "norm_note": "手册审核轻微滞后扣2分",
+            "meeting_attend": "否", "meeting_deduct": 0.0, "meeting_note": "非教管成员不计参会赋分",
+            "super_raw": "13.0", "super_note": "教学规范及督导反馈良好",
+        },
+        {
+            "name": "吴昭君", "status": "approved", "veto_flag": 0,
+            "ethics_deduct": 0.0, "ethics_note": "无违规",
+            "sched_status": "客观未排课", "n_skill": 0, "n_round": 0, "n_case": 0, "n_lecture": 0, "n_super": 0,
+            "research_detail": "青年教师微课比赛获奖", "research_score": 5.0, "act_note": "4月起在岗客观未排课，按18分及格兜底",
+            "exam_deduct": 0.0, "norm_deduct": 0.5, "norm_note": "规范达标(微调0.5分)",
+            "meeting_attend": "否", "meeting_deduct": 0.0, "meeting_note": "非教管成员",
+            "super_raw": "13.0", "super_note": "腔镜呼吸力学查房督导良好",
+        },
+        {
+            "name": "林峥", "status": "approved", "veto_flag": 0,
+            "ethics_deduct": 0.0, "ethics_note": "无违规",
+            "sched_status": "正常排课", "n_skill": 1, "n_round": 1, "n_case": 1, "n_lecture": 2, "n_super": 1,
+            "research_detail": "科室临床教学案例整理", "research_score": 3.0, "act_note": "常规排课活动完成",
+            "exam_deduct": 0.0, "norm_deduct": 1.0, "norm_note": "1次系统审核延迟扣1分",
+            "meeting_attend": "否", "meeting_deduct": 0.0, "meeting_note": "非教管成员",
+            "super_raw": "未评分", "super_note": "当年未抽检按及格分9分兜底计入",
+        },
+        {
+            "name": "刘中砥", "status": "approved", "veto_flag": 0,
+            "ethics_deduct": 0.0, "ethics_note": "无违规",
+            "sched_status": "正常排课", "n_skill": 1, "n_round": 2, "n_case": 1, "n_lecture": 1, "n_super": 0,
+            "research_detail": "无", "research_score": 0.0, "act_note": "完成年度基础带教次数",
+            "exam_deduct": 3.0, "norm_deduct": 2.0, "norm_note": "出科考延期扣3分，手册超时扣2分",
+            "meeting_attend": "否", "meeting_deduct": 0.0, "meeting_note": "非教管成员",
+            "super_raw": "12.0", "super_note": "现场带教达标",
+        },
+        {
+            "name": "吴柳青", "status": "approved", "veto_flag": 0,
+            "ethics_deduct": 0.0, "ethics_note": "无违规",
+            "sched_status": "正常排课", "n_skill": 1, "n_round": 1, "n_case": 0, "n_lecture": 2, "n_super": 0,
+            "research_detail": "无", "research_score": 0.0, "act_note": "日间手术室带教，活动偏少",
+            "exam_deduct": 3.0, "norm_deduct": 2.0, "norm_note": "出科考延期扣3分，规范扣2分",
+            "meeting_attend": "否", "meeting_deduct": 0.0, "meeting_note": "非教管成员",
+            "super_raw": "11.5", "super_note": "教学设计较完整但互动需加强",
+        },
+        {
+            "name": "宋舒舒", "status": "approved", "veto_flag": 0,
+            "ethics_deduct": 0.0, "ethics_note": "无违规",
+            "sched_status": "正常排课", "n_skill": 0, "n_round": 2, "n_case": 1, "n_lecture": 1, "n_super": 0,
+            "research_detail": "无", "research_score": 0.0, "act_note": "技能培训次数待补齐",
+            "exam_deduct": 3.0, "norm_deduct": 2.0, "norm_note": "出科考未按期扣3分，规范扣2分",
+            "meeting_attend": "否", "meeting_deduct": 0.0, "meeting_note": "非教管成员",
+            "super_raw": "11.5", "super_note": "带教小讲课启发提问需改进",
+        },
+        {
+            "name": "朱承武", "status": "approved", "veto_flag": 0,
+            "ethics_deduct": 2.0, "ethics_note": "带教态度待改善扣2分",
+            "sched_status": "正常排课", "n_skill": 0, "n_round": 1, "n_case": 1, "n_lecture": 1, "n_super": 0,
+            "research_detail": "无", "research_score": 0.0, "act_note": "教学活动次数偏少",
+            "exam_deduct": 6.0, "norm_deduct": 4.0, "norm_note": "出科考漏考2次扣6分，规范扣4分",
+            "meeting_attend": "否", "meeting_deduct": 0.0, "meeting_note": "非教管成员",
+            "super_raw": "10.5", "super_note": "查房组织松散，未严格执行带教规范",
+        },
+        {
+            "name": "任晓听", "status": "approved", "veto_flag": 0,
+            "ethics_deduct": 2.0, "ethics_note": "带教规范通报整改扣2分",
+            "sched_status": "正常排课", "n_skill": 0, "n_round": 1, "n_case": 1, "n_lecture": 1, "n_super": 0,
+            "research_detail": "无", "research_score": 0.0, "act_note": "授课与查房次数不足",
+            "exam_deduct": 10.0, "norm_deduct": 5.0, "norm_note": "出科考核及轮转手册滞后扣分",
+            "meeting_attend": "否", "meeting_deduct": 0.0, "meeting_note": "非教管成员",
+            "super_raw": "9.5", "super_note": "Q2查房做成小讲课触发附件8，已安排改善辅导",
+        },
+        {
+            "name": "李俊杰", "status": "approved", "veto_flag": 0,
+            "ethics_deduct": 0.0, "ethics_note": "无违规",
+            "sched_status": "客观未排课", "n_skill": 0, "n_round": 0, "n_case": 0, "n_lecture": 0, "n_super": 0,
+            "research_detail": "返岗病例总结汇报", "research_score": 2.0, "act_note": "进修返岗在岗5月客观未排课按18分计",
+            "exam_deduct": 0.0, "norm_deduct": 2.0, "norm_note": "返岗衔接期病历审核提示扣2分",
+            "meeting_attend": "否", "meeting_deduct": 0.0, "meeting_note": "非教管成员",
+            "super_raw": "未评分", "super_note": "未在督导轮转周期内按及格分9分兜底",
+        },
+    ]
+    from app.scoring_engine import compute_table_c_modules
+    for row in tc_profiles:
+        name = row["name"]
+        fid = id_by_name[name]
+        f_meta = next(x for x in FACULTY_16 if x["name"] == name)
+        comp = compute_table_c_modules(row, bool(f_meta["is_teaching_group"]), code_by_name[name] == "2000725")
         conn.execute(
             """
             INSERT INTO table_c_mgmt_evals (
                 cycle_id, faculty_id, ethics_awareness, teaching_activity, teaching_norm,
                 meeting_coop, supervision_cap, research_dev, base_score, bonus_score,
-                mgmt_total, veto_flag, evidence_note, review_status, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                mgmt_total, veto_flag, evidence_note,
+                ethics_deduct, ethics_note, sched_status, n_skill, n_round, n_case, n_lecture, n_super,
+                research_detail, research_score, act_note,
+                exam_deduct, norm_deduct, norm_note,
+                meeting_attend, meeting_deduct, meeting_note,
+                super_raw, super_note,
+                review_status, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (cycle_id, id_by_name[name], c1, c2, c3, c4, c5, c6, base, bon, tot, veto, ev_note, st, ts),
+            (
+                cycle_id, fid,
+                comp["ethics_awareness"], comp["teaching_activity"], comp["teaching_norm"],
+                comp["meeting_coop"], comp["supervision_cap"], comp["research_dev"],
+                comp["mgmt_total"], comp["mgmt_total"], row["veto_flag"], comp["combined_note"],
+                row["ethics_deduct"], row["ethics_note"], row["sched_status"],
+                row["n_skill"], row["n_round"], row["n_case"], row["n_lecture"], row["n_super"],
+                row["research_detail"], row["research_score"], row["act_note"],
+                row["exam_deduct"], row["norm_deduct"], row["norm_note"],
+                row["meeting_attend"], row["meeting_deduct"], row["meeting_note"],
+                row["super_raw"], row["super_note"],
+                row["status"], ts,
+            ),
         )
 
     # 4. Seed supporting verified activities & Attachment 8 supervisions

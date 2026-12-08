@@ -5,17 +5,21 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>温州市中心医院麻醉专业基地 — 师资年度评价系统（2026三方加权版）</title>
   <style>
-    /* UI/UX Pro Max — Clinical Healthcare Analytics Design System (WCAG 2.2 AA · Zero CDN) */
+    /* Apple System Clinical Design System (WCAG 2.2 AA · Zero External CDN · WeChat Offline Ready) */
     :root {
       --navy: #0F2942;
-      --bg: #F2F7FA;
+      --navy-2: #164E63;
+      --bg: #F2F5F9;
+      --surface-2: #F6F8FB;
       --card: #FFFFFF;
-      --border: #CBE4EE;
-      --border-soft: #E2F0F5;
+      --glass: rgba(255, 255, 255, 0.86);
+      --border: rgba(15, 41, 66, 0.10);
+      --border-soft: rgba(15, 41, 66, 0.06);
       --text: #0F172A;
       --muted: #475569;
       --primary: #0891B2;
       --primary-hover: #0E7490;
+      --primary-tint: rgba(8, 145, 178, 0.10);
       --teal: #059669;
       --success: #047857;
       --success-bg: #ECFDF5;
@@ -26,146 +30,350 @@
       --danger: #B91C1C;
       --danger-bg: #FEF2F2;
       --danger-bd: #FECACA;
-      --ring: #0891B2;
+      --ring: rgba(8, 145, 178, 0.32);
+      --shadow-sm: 0 1px 2px rgba(15, 41, 66, 0.04), 0 4px 12px rgba(15, 41, 66, 0.04);
+      --shadow-md: 0 2px 6px rgba(15, 41, 66, 0.05), 0 12px 30px rgba(15, 41, 66, 0.07);
+      --r-card: 18px;
+      --r-inner: 14px;
+      --r-ctrl: 12px;
     }
     * { box-sizing: border-box; }
-    *:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+    *:focus-visible { outline: 2.5px solid var(--primary); outline-offset: 2px; box-shadow: 0 0 0 4px var(--ring); }
     @media (prefers-reduced-motion: reduce) {
-      *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+      *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+      }
     }
     html, body {
       margin: 0; padding: 0; background: var(--bg); color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
-      font-size: 14px; line-height: 1.55; overflow-x: clip;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+      font-size: 14px; line-height: 1.55; -webkit-font-smoothing: antialiased; overflow-x: clip;
     }
-    .wrap { max-width: 1180px; margin: 0 auto; padding: 12px 12px 36px; }
-    .header {
-      background: linear-gradient(135deg, #0F2942 0%, #164E63 100%); color: #FFFFFF; border-radius: 14px; padding: 14px 16px;
-      margin-bottom: 12px; box-shadow: 0 3px 12px rgba(15, 41, 66, 0.18);
+
+    /* Apple Frosted Sticky Topbar */
+    .topbar {
+      position: sticky; top: 0; z-index: 45;
+      background: var(--glass);
+      backdrop-filter: saturate(180%) blur(20px);
+      -webkit-backdrop-filter: saturate(180%) blur(20px);
+      border-bottom: 1px solid var(--border);
     }
-    .hdr-top { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px; }
-    .hdr-title { margin: 0; font-size: 17px; font-weight: 700; line-height: 1.35; }
-    .hdr-sub { margin: 4px 0 0; font-size: 12px; color: #CFE8F3; }
-    .role-pick { display: flex; align-items: center; gap: 8px; width: 100%; max-width: 360px; }
-    .role-pick label { font-size: 12px; color: #CFE8F3; white-space: nowrap; }
-    .role-pick select {
-      flex: 1; min-height: 44px; font-size: 15px; border-radius: 8px; padding: 6px 10px;
-      background: rgba(255,255,255,0.14); color: #FFFFFF; border: 1px solid rgba(255,255,255,0.3); cursor: pointer;
+    .topbar-inner {
+      max-width: 1180px; margin: 0 auto; padding: 11px 14px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
     }
-    .role-pick select option { color: var(--text); background: #FFFFFF; }
+    .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .brand-mark {
+      width: 38px; height: 38px; border-radius: 11px; flex-shrink: 0;
+      background: linear-gradient(145deg, var(--navy) 0%, var(--primary) 100%);
+      color: #FFFFFF; display: inline-flex; align-items: center; justify-content: center;
+      box-shadow: 0 3px 10px rgba(8, 145, 178, 0.25);
+    }
+    .hdr-title { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: -0.01em; color: var(--navy); line-height: 1.3; }
+    .hdr-sub { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+
+    .wrap { max-width: 1180px; margin: 0 auto; padding: 14px 12px 44px; }
     .role-banner {
-      margin-top: 10px; padding: 8px 10px; border-radius: 8px; font-size: 12px;
-      background: rgba(255,255,255,0.12); color: #ECFEFF;
+      padding: 10px 14px; border-radius: var(--r-inner); font-size: 12.5px; margin-bottom: 12px;
+      background: rgba(8, 145, 178, 0.08); border: 1px solid rgba(8, 145, 178, 0.20); color: var(--navy);
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
     }
+
+    /* Apple Segmented Navigation */
     .tabs {
-      display: flex; gap: 8px; overflow-x: auto; white-space: nowrap;
-      padding: 4px 0 10px; margin-bottom: 4px; -webkit-overflow-scrolling: touch;
+      display: flex; gap: 4px; overflow-x: auto; white-space: nowrap; -webkit-overflow-scrolling: touch;
+      background: rgba(15, 41, 66, 0.055); border-radius: 14px; padding: 4px; margin-bottom: 14px;
+      border: 1px solid var(--border-soft);
     }
     .tab-btn {
-      appearance: none; border: 1px solid var(--border); background: var(--card); color: var(--muted);
+      appearance: none; border: none; background: transparent; color: var(--muted);
       border-radius: 10px; padding: 9px 13px; min-height: 44px; font-size: 13px; font-weight: 600;
-      cursor: pointer; touch-action: manipulation; transition: background 150ms ease, color 150ms ease, border-color 150ms ease;
+      display: inline-flex; align-items: center; gap: 6px; cursor: pointer; touch-action: manipulation;
+      transition: background 180ms ease, color 180ms ease, box-shadow 180ms ease;
     }
-    .tab-btn:hover { border-color: var(--primary); color: var(--primary); }
-    .tab-btn[aria-selected="true"] { background: var(--primary); border-color: var(--primary); color: #FFFFFF; }
+    .tab-btn:hover { color: var(--navy); }
+    .tab-btn[aria-selected="true"] {
+      background: #FFFFFF; color: var(--navy);
+      box-shadow: 0 1px 3px rgba(15, 41, 66, 0.10), 0 3px 8px rgba(15, 41, 66, 0.06);
+    }
+
+    /* Cards & Layout */
     .card {
-      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
-      padding: 14px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(15,41,66,0.05), 0 4px 10px rgba(8,145,178,0.04);
+      background: var(--card); border: 1px solid var(--border); border-radius: var(--r-card);
+      padding: 16px; margin-bottom: 14px; box-shadow: var(--shadow-sm);
+    }
+    .card-hero {
+      background: linear-gradient(160deg, rgba(8, 145, 178, 0.07) 0%, #FFFFFF 48%);
+      border: 1.5px solid rgba(8, 145, 178, 0.35); box-shadow: var(--shadow-md);
     }
     .card-hdr {
-      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-      gap: 8px; padding-bottom: 10px; margin-bottom: 12px; border-bottom: 1px solid var(--border-soft);
+      display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between;
+      gap: 10px; padding-bottom: 12px; margin-bottom: 14px; border-bottom: 1px solid var(--border-soft);
     }
-    .card-title { margin: 0; font-size: 15px; font-weight: 700; color: var(--navy); }
-    .card-sub { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
-    .kpi-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 12px; }
+    .card-title { margin: 0; font-size: 16px; font-weight: 700; color: var(--navy); letter-spacing: -0.01em; display: inline-flex; align-items: center; gap: 7px; }
+    .card-sub { margin: 3px 0 0; font-size: 12.5px; color: var(--muted); }
+    .kpi-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 14px; }
     @media (min-width: 720px) { .kpi-grid { grid-template-columns: repeat(4, 1fr); } }
-    .kpi { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
-    .kpi-lbl { font-size: 12px; color: var(--muted); }
-    .kpi-val { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 2px; color: var(--navy); }
-    .kpi-meta { font-size: 12px; color: var(--muted); margin-top: 2px; }
-    .grid-2 { display: grid; grid-template-columns: 1fr; gap: 12px; }
+    .kpi {
+      background: var(--card); border: 1px solid var(--border); border-radius: 16px;
+      padding: 13px 14px; box-shadow: var(--shadow-sm);
+    }
+    .kpi-lbl { font-size: 12px; color: var(--muted); font-weight: 500; }
+    .kpi-val { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 3px; color: var(--navy); letter-spacing: -0.02em; }
+    .kpi-meta { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+    .grid-2 { display: grid; grid-template-columns: 1fr; gap: 14px; }
     @media (min-width: 820px) { .grid-2 { grid-template-columns: repeat(2, 1fr); } }
-    .form-grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
+    .form-grid { display: grid; grid-template-columns: 1fr; gap: 12px; }
     @media (min-width: 600px) { .form-grid { grid-template-columns: repeat(2, 1fr); } }
-    .field { display: flex; flex-direction: column; gap: 4px; }
+
+    /* Form Controls */
+    .field { display: flex; flex-direction: column; gap: 5px; }
     .field label { font-size: 12px; font-weight: 600; color: var(--muted); }
     .field input, .field select, .field textarea {
-      width: 100%; min-height: 44px; padding: 8px 10px; font-size: 16px;
-      border: 1px solid var(--border); border-radius: 8px; background: #FFFFFF; color: var(--text);
+      width: 100%; min-height: 44px; padding: 9px 12px; font-size: 16px;
+      border: 1px solid var(--border); border-radius: var(--r-ctrl);
+      background: var(--surface-2); color: var(--text);
+      transition: border-color 160ms ease, background 160ms ease, box-shadow 160ms ease;
     }
-    .field textarea { min-height: 70px; resize: vertical; }
+    .field input:focus, .field select:focus, .field textarea:focus {
+      background: #FFFFFF; border-color: var(--primary); box-shadow: 0 0 0 3px var(--ring); outline: none;
+    }
+    .field textarea { min-height: 78px; resize: vertical; }
     .full-col { grid-column: 1 / -1; }
-    .chk { display: flex; align-items: center; gap: 8px; font-size: 13px; min-height: 36px; cursor: pointer; }
+    .chk { display: flex; align-items: center; gap: 8px; font-size: 13px; min-height: 40px; cursor: pointer; }
     .chk input { width: 18px; height: 18px; accent-color: var(--primary); }
+
+    /* Buttons & Segmented Controls */
     .btn {
       display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-      min-height: 40px; padding: 7px 14px; border-radius: 8px; font-size: 13px; font-weight: 600;
-      border: 1px solid var(--border); background: #FFFFFF; color: var(--text); cursor: pointer;
-      touch-action: manipulation;
+      min-height: 44px; padding: 9px 15px; border-radius: 12px; font-size: 13.5px; font-weight: 600;
+      border: 1px solid var(--border); background: #FFFFFF; color: var(--navy); cursor: pointer;
+      touch-action: manipulation; transition: transform 120ms ease, background 150ms ease, border-color 150ms ease, color 150ms ease;
     }
-    .btn-primary { background: var(--primary); border-color: var(--primary); color: #FFFFFF; }
+    .btn:hover { border-color: var(--primary); color: var(--primary); }
+    .btn:active { transform: scale(0.985); }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
+    .btn-primary { background: var(--primary); border-color: var(--primary); color: #FFFFFF; box-shadow: 0 2px 8px rgba(8, 145, 178, 0.22); }
+    .btn-primary:hover { background: var(--primary-hover); border-color: var(--primary-hover); color: #FFFFFF; }
     .btn-success { background: var(--success); border-color: var(--success); color: #FFFFFF; }
+    .btn-success:hover { background: #065F46; color: #FFFFFF; }
     .btn-danger  { background: var(--danger);  border-color: var(--danger);  color: #FFFFFF; }
-    .btn-sm { min-height: 34px; padding: 5px 10px; font-size: 12px; }
+    .btn-danger:hover  { background: #991B1B; color: #FFFFFF; }
+    .btn-soft { background: rgba(15, 41, 66, 0.05); border-color: transparent; color: var(--navy); }
+    .btn-soft:hover { background: rgba(8, 145, 178, 0.12); color: var(--primary-hover); }
+    .btn-sm { min-height: 36px; padding: 6px 11px; border-radius: 10px; font-size: 12.5px; }
     .btn-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-    .table-wrap { width: 100%; overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; -webkit-overflow-scrolling: touch; }
+
+    .seg-bar {
+      display: flex; flex-wrap: wrap; gap: 4px; background: rgba(15, 41, 66, 0.055);
+      border-radius: 12px; padding: 4px; border: 1px solid var(--border-soft);
+    }
+    .seg-pill {
+      appearance: none; border: none; background: transparent; color: var(--muted);
+      border-radius: 9px; padding: 8px 12px; min-height: 38px; font-size: 12.5px; font-weight: 600;
+      cursor: pointer; touch-action: manipulation; transition: all 150ms ease;
+    }
+    .seg-pill.active {
+      background: #FFFFFF; color: var(--navy);
+      box-shadow: 0 1px 3px rgba(15, 41, 66, 0.12);
+    }
+
+    /* Tables */
+    .table-wrap { width: 100%; overflow-x: auto; border: 1px solid var(--border); border-radius: 14px; -webkit-overflow-scrolling: touch; background: #FFFFFF; }
     table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 820px; }
-    th, td { padding: 9px 8px; border-bottom: 1px solid var(--border-soft); text-align: left; vertical-align: middle; }
-    th { background: #F8FAFC; color: var(--muted); font-size: 12px; white-space: nowrap; }
-    .col-faculty { min-width: 152px; white-space: nowrap; }
+    th, td { padding: 10px 9px; border-bottom: 1px solid var(--border-soft); text-align: left; vertical-align: middle; }
+    th { background: var(--surface-2); color: var(--muted); font-size: 12px; font-weight: 600; white-space: nowrap; }
+    tbody tr:last-child td { border-bottom: none; }
+    tbody tr:hover { background: rgba(8, 145, 178, 0.03); }
+    .col-faculty { min-width: 156px; white-space: nowrap; }
     .num { text-align: right; font-variant-numeric: tabular-nums; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
-    .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+
+    .pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
     .pill-success { background: var(--success-bg); color: var(--success); border: 1px solid var(--success-bd); }
     .pill-warning { background: var(--warning-bg); color: var(--warning); border: 1px solid var(--warning-bd); }
     .pill-danger  { background: var(--danger-bg);  color: var(--danger);  border: 1px solid var(--danger-bd); }
-    .pill-primary { background: #EFF6FF; color: var(--primary); border: 1px solid #BFDBFE; }
+    .pill-primary { background: rgba(8, 145, 178, 0.10); color: var(--primary-hover); border: 1px solid rgba(8, 145, 178, 0.25); }
     .pill-muted   { background: #F1F5F9; color: var(--muted); border: 1px solid var(--border); }
-    .item-box { padding: 10px 12px; border-radius: 10px; background: #F8FAFC; border: 1px solid var(--border-soft); margin-bottom: 8px; font-size: 13px; }
+
+    .item-box { padding: 12px 14px; border-radius: var(--r-inner); background: var(--surface-2); border: 1px solid var(--border-soft); margin-bottom: 8px; font-size: 13px; }
     .row-between { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
-    .link-btn { background: none; border: none; padding: 0; color: var(--primary); font-weight: 700; text-decoration: underline; cursor: pointer; font-size: 13px; white-space: nowrap; text-align: left; }
+    .link-btn { background: none; border: none; padding: 0; color: var(--primary-hover); font-weight: 700; cursor: pointer; font-size: 13px; white-space: nowrap; text-align: left; }
+    .link-btn:hover { text-decoration: underline; }
     .bar-track { height: 8px; background: #E2E8F0; border-radius: 999px; overflow: hidden; }
     .bar-fill { height: 100%; border-radius: 999px; }
+
+    /* Table A — 6-Step Progressive Flow & 5-Segment Clinical Controls */
+    .ta-sticky {
+      position: sticky; top: 61px; z-index: 35;
+      background: var(--glass); backdrop-filter: saturate(180%) blur(18px); -webkit-backdrop-filter: saturate(180%) blur(18px);
+      border: 1px solid var(--border); border-radius: 16px; padding: 11px 14px; margin-bottom: 12px;
+      box-shadow: var(--shadow-sm);
+    }
+    .ta-steps { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; margin: 8px 0 6px; }
+    .ta-step-dot {
+      border: none; padding: 5px 2px; border-radius: 8px; font-size: 11px; font-weight: 600;
+      background: rgba(15, 41, 66, 0.06); color: var(--muted); cursor: pointer; text-align: center;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .ta-step-dot.cur { background: var(--navy); color: #FFFFFF; }
+    .ta-step-dot.done { background: rgba(5, 150, 105, 0.14); color: var(--success); }
+    .ta-prog-track { height: 4px; background: rgba(15, 41, 66, 0.08); border-radius: 999px; overflow: hidden; }
+    .ta-prog-fill { height: 100%; background: linear-gradient(90deg, var(--primary), var(--teal)); border-radius: 999px; transition: width 220ms ease; }
+
+    .ta-q-card {
+      background: var(--surface-2); border: 1px solid var(--border-soft); border-radius: 14px;
+      padding: 12px 13px; margin-bottom: 10px; transition: border-color 180ms ease, background 180ms ease;
+    }
+    .ta-q-card.q-missing {
+      border: 1.5px solid #D97706; background: #FFFBEB;
+      box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.14);
+    }
+    .ta-q-title { font-size: 13.5px; font-weight: 600; color: var(--navy); margin-bottom: 9px; line-height: 1.45; }
+    .seg-5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+    .seg-btn {
+      appearance: none; min-height: 46px; border-radius: 11px; border: 1px solid var(--border);
+      background: #FFFFFF; color: var(--navy); font-size: 14px; font-weight: 700; cursor: pointer;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+      touch-action: manipulation; font-variant-numeric: tabular-nums;
+      transition: transform 140ms cubic-bezier(0.34, 1.56, 0.64, 1), background 140ms ease, border-color 140ms ease, color 140ms ease;
+    }
+    .seg-btn:hover { border-color: var(--primary); }
+    .seg-btn.seg-pop { transform: scale(1.04); }
+    .seg-btn.active-high { background: #0D9488; border-color: #0F766E; color: #FFFFFF; box-shadow: 0 3px 10px rgba(13, 148, 136, 0.26); }
+    .seg-btn.active-mid  { background: #64748B; border-color: #475569; color: #FFFFFF; box-shadow: 0 3px 10px rgba(71, 85, 105, 0.22); }
+    .seg-btn.active-warn { background: #D97706; border-color: #B45309; color: #FFFFFF; box-shadow: 0 3px 10px rgba(217, 119, 6, 0.24); }
+    .seg-btn.active-low  { background: #DC2626; border-color: #B91C1C; color: #FFFFFF; box-shadow: 0 3px 10px rgba(220, 38, 38, 0.24); }
+    .ta-q-cap { margin-top: 6px; font-size: 12px; font-weight: 600; min-height: 18px; color: var(--muted); display: flex; justify-content: space-between; align-items: center; }
+
+    /* Conditional Low-Score Drawer */
+    .ta-drawer {
+      display: grid; grid-template-rows: 0fr; opacity: 0;
+      transition: grid-template-rows 220ms ease, opacity 180ms ease, margin-top 200ms ease;
+      margin-top: 0;
+    }
+    .ta-drawer.open { grid-template-rows: 1fr; opacity: 1; margin-top: 12px; }
+    .ta-drawer-inner { overflow: hidden; }
+    .ta-drawer-box {
+      border-radius: 14px; padding: 12px 14px;
+      background: #FFFBEB; border: 1px solid #FDE68A; color: var(--warning);
+    }
+
+    /* Quick Comment Tags */
+    .tag-cloud { display: flex; flex-wrap: wrap; gap: 7px; margin: 6px 0 10px; }
+    .q-tag {
+      appearance: none; min-height: 36px; padding: 6px 12px; border-radius: 999px;
+      font-size: 12.5px; font-weight: 600; border: 1px solid var(--border);
+      background: var(--surface-2); color: var(--navy); cursor: pointer; touch-action: manipulation;
+      transition: all 140ms ease;
+    }
+    .q-tag:hover { border-color: var(--primary); color: var(--primary); }
+    .q-tag.active { background: var(--primary); border-color: var(--primary); color: #FFFFFF; }
+
+    /* Table B — Range Slider with Ticks + Numeric Stepper */
+    .tb-item {
+      background: var(--surface-2); border: 1px solid var(--border-soft);
+      border-radius: 14px; padding: 11px 13px; grid-column: 1 / -1;
+    }
+    .tb-ctrl-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
+    .tb-range {
+      flex: 1 1 170px; height: 28px; accent-color: var(--primary); cursor: pointer; margin: 0;
+    }
+    .tb-stepper {
+      display: inline-flex; align-items: center; border: 1px solid var(--border);
+      border-radius: 10px; background: #FFFFFF; overflow: hidden;
+    }
+    .tb-step-btn {
+      appearance: none; border: none; background: transparent; width: 36px; height: 38px;
+      font-size: 16px; font-weight: 700; color: var(--navy); cursor: pointer;
+    }
+    .tb-step-btn:hover { background: var(--surface-2); color: var(--primary); }
+    .tb-num-inp {
+      width: 66px; height: 38px; border: none; border-left: 1px solid var(--border-soft); border-right: 1px solid var(--border-soft);
+      text-align: center; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums;
+      color: var(--navy); background: #FFFFFF; padding: 0 4px;
+    }
+    .tb-ticks {
+      display: flex; justify-content: space-between; font-size: 11px; color: var(--muted);
+      margin-top: 3px; font-variant-numeric: tabular-nums;
+    }
+
     .toast-box {
       position: fixed; left: 12px; right: 12px; bottom: 16px; z-index: 99;
       display: flex; flex-direction: column; gap: 8px; pointer-events: none; max-width: 440px; margin-left: auto;
     }
-    .toast { pointer-events: auto; padding: 11px 14px; border-radius: 10px; font-size: 13px; font-weight: 600; box-shadow: 0 6px 20px rgba(0,0,0,0.16); }
+    .toast {
+      pointer-events: auto; padding: 12px 15px; border-radius: 14px; font-size: 13px; font-weight: 600;
+      box-shadow: 0 10px 28px rgba(15, 41, 66, 0.18);
+    }
     .hidden { display: none !important; }
+    @media (max-width: 640px) {
+      .topbar { position: static; }
+      .ta-sticky { top: 0; }
+      .wrap { padding: 10px 10px 36px; }
+      .card { padding: 13px; border-radius: 16px; }
+    }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <header class="header">
-      <div class="hdr-top">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2v6m0 8v6M4.93 4.93l4.24 4.24m5.66 5.66l4.24 4.24M2 12h6m8 0h6M4.93 19.07l4.24-4.24m5.66-5.66l4.24-4.24"/>
+          </svg>
+        </div>
         <div>
           <h1 class="hdr-title">温州市中心医院麻醉专业基地 · 师资年度评价系统</h1>
-          <p class="hdr-sub">2026 三方加权：规培学员评价 40%（表A）+ 教师自评 5% + 同行互评 15%（表B）+ 教管评分 40%（表C）</p>
-        </div>
-        <div id="user-bar" class="btn-row hidden" style="align-items:center;">
-          <span id="user-badge" style="font-size:12px;font-weight:700;color:#E2E8F0;"></span>
-          <button id="btn-pw" type="button" onclick="changeMyPassword()" class="btn btn-sm" style="background:rgba(255,255,255,0.14);color:#fff;border-color:rgba(255,255,255,0.28);">改密码</button>
-          <button id="btn-logout" type="button" onclick="logout()" class="btn btn-sm" style="background:rgba(255,255,255,0.14);color:#fff;border-color:rgba(255,255,255,0.28);">退出登录</button>
+          <p class="hdr-sub">2026 三方加权：学员评价 40%（表A）+ 自评 5% + 同行 15%（表B）+ 教管分工考核 40%（表C）</p>
         </div>
       </div>
-      <div id="role-banner" class="role-banner hidden"></div>
-    </header>
+      <div id="user-bar" class="btn-row hidden" style="align-items:center;">
+        <span id="user-badge" style="font-size:12.5px;font-weight:700;color:var(--navy);"></span>
+        <button id="btn-pw" type="button" onclick="changeMyPassword()" class="btn btn-sm btn-soft">改密码</button>
+        <button id="btn-logout" type="button" onclick="logout()" class="btn btn-sm">退出登录</button>
+      </div>
+    </div>
+  </header>
 
+  <div class="wrap">
+    <div id="role-banner" class="role-banner hidden"></div>
     <nav id="nav-tabs" class="tabs hidden" role="tablist"></nav>
     <main id="view-root"></main>
   </div>
   <div id="toast-box" class="toast-box" aria-live="polite"></div>
 
   <script>
-    const STORAGE_KEY = 'anesthesia_faculty_eval_wechat_2026_v5';
+    const STORAGE_KEY = 'anesthesia_faculty_eval_wechat_2026_v6';
     const DEFAULT_INIT_PW = '88888888';
     const WEIGHTS = { resident: 0.40, self: 0.05, peer: 0.15, mgmt: 0.40 };
     const RESIDENT_GUEST = { id: -1, emp_code: '__RESIDENT__', name: '规培学员（匿名填报）', role_label: '17位学员出科免登录通道', system_role: 'resident', is_resident_guest: true, is_teaching_group: false, is_edu_office: false };
     const EDU_ACTOR = { id: 0, emp_code: 'EDU001', name: '科教科复核员', role_label: '医院科教科交叉复核', system_role: 'director', is_teaching_group: false, is_edu_office: true };
 
+    const TABLE_C_MODULES = [
+      { key: 'ethics', ownerId: 2, tsKey: 'ts_ethics', label: '师德与教学意识(10)' },
+      { key: 'activity_research', ownerId: 3, tsKey: 'ts_act', label: '教学活动(30)+教研(10)' },
+      { key: 'norm_exam', ownerId: 7, tsKey: 'ts_norm', label: '教学规范与出科考(30)' },
+      { key: 'meeting', ownerId: 4, tsKey: 'ts_meeting', label: '会议与配合(5)' },
+      { key: 'supervision', ownerId: 6, tsKey: 'ts_super', label: '督导与教学能力(15)' },
+    ];
+
+    const ICO = {
+      chart: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>',
+      grad:  '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>',
+      peer:  '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+      shield:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
+      users: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 10h10M7 14h6"/></svg>',
+      user:  '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.8-4 14.2-4 16 0"/></svg>',
+      sync:  '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>',
+      lock:  '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
+      warn:  '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+    };
+
     function defaultDB() {
-      // 仅 7 位拥有所有权限：李宇、韩晓东、徐时好、王静、林立、陈颖、李力
-      // 其余 9 位严格为带教老师权限（仅自评、互评与查看本人相关内容）
+      // 仅 7 位拥有所有权限（基地主任/教管督导/5位分工教管）；其余 9 位严格为带教老师权限
       const roster = [
         { id: 1,  emp_code: '2000725', name: '李宇',   title: '主任医师',   teach_years: 15, role_label: '基地主任(全权限)',  system_role: 'director',  is_teaching_group: true,  active_months: 12, trainee_months: 10, status: 'active' },
         { id: 2,  emp_code: '2006022', name: '徐时好', title: '主任医师',   teach_years: 14, role_label: '教学主任(全权限)',  system_role: 'director',  is_teaching_group: true,  active_months: 12, trainee_months: 11, status: 'active' },
@@ -185,7 +393,7 @@
         { id: 16, emp_code: '2019222', name: '李俊杰', title: '主治医师',   teach_years: 3,  role_label: '新增带教(2026)',    system_role: 'teacher',   is_teaching_group: false, active_months: 5,  trainee_months: 3,  status: 'active' },
       ];
 
-      // Table A (Resident 40%): 3 evals each, except 李俊杰 has 2 (<3 -> 数据不足)
+      // Table A (Resident 40%): 3 evals each, except id=16 has 2 (<3 -> 数据不足)
       const taSeed = {
         2:  [[24,24,24,24,'查房分层提问非常清晰，收获极大。'],[24,24,23,24,'出科前一对一反馈很细致。'],[24,23,24,23,'']],
         1:  [[24,24,24,23,'危重症麻醉讲解透彻，示范规范。'],[24,24,23,23,''],[23,24,24,23,'']],
@@ -243,27 +451,27 @@
           tableB.push({ id: bid++, fid: +fid, type: 'peer', evalId: eid, b1, b2, b3, b4, total: b1+b2+b3+b4 });
         });
       });
-      // Low-variance rater demo (林峥 id=9 gives 96 to 3 peers)
+      // Low-variance rater demo (id=9 gives identical 96 to 3 peers)
       [1,2,7].forEach(fid => tableB.push({ id: bid++, fid, type: 'peer', evalId: 9, b1: 29, b2: 38, b3: 19, b4: 10, total: 96 }));
 
-      // Table C (Mgmt 40%: 15+25+25+10+15+10 + bonus<=10, cap 100)
+      // Table C (Mgmt 40%: 6 modules 10+30+30+5+15+10=100, zero separate bonus)
       const tableC = {
-        2:  { c1:14.5, c2:24, c3:24, c4:10, c5:14.5, c6:9,  bon:5, veto:false, note:'Q2/Q3督导≥93分，市级教学课题PI', status:'approved' },
-        1:  { c1:14.5, c2:24, c3:24, c4:10, c5:14,   c6:9,  bon:5, veto:false, note:'省级住培评估重要指导师资', status:'approved' },
-        7:  { c1:14,   c2:24, c3:23, c4:10, c5:14,   c6:9,  bon:3, veto:false, note:'一作核心教学论文，TEE带教优秀', status:'approved' },
-        6:  { c1:14,   c2:23, c3:23, c4:10, c5:14,   c6:8,  bon:4, veto:false, note:'院级技能竞赛一等奖，模拟带教突出', status:'approved' },
-        3:  { c1:14,   c2:23, c3:23, c4:10, c5:13.5, c6:9,  bon:3, veto:false, note:'产科查房督导良好，省级师资培训合格(待交叉复核)', status:'pending_cross_review' },
-        4:  { c1:13.5, c2:22, c3:23, c4:10, c5:13,   c6:8,  bon:0, veto:false, note:'超声穿刺带教规范，台账完整', status:'approved' },
-        5:  { c1:13.5, c2:22, c3:22, c4:10, c5:13,   c6:8,  bon:2, veto:false, note:'统筹全年出科考，院级题库课题', status:'approved' },
-        8:  { c1:13,   c2:22, c3:21, c4:9,  c5:13,   c6:8,  bon:0, veto:false, note:'小儿麻醉查房督导良好', status:'approved' },
-        15: { c1:13,   c2:22, c3:22, c4:9,  c5:13,   c6:7,  bon:3, veto:false, note:'青年教师微课获奖，在岗9月达标', status:'approved' },
-        9:  { c1:12.5, c2:21, c3:21, c4:9,  c5:12.5, c6:7,  bon:0, veto:false, note:'常规带教与查房达标', status:'approved' },
-        10: { c1:12,   c2:20, c3:20, c4:9,  c5:12,   c6:7,  bon:0, veto:false, note:'教学活动与审核按期完成', status:'approved' },
-        11: { c1:12,   c2:20, c3:20, c4:8,  c5:12,   c6:6,  bon:0, veto:false, note:'日间手术带教达标', status:'approved' },
-        12: { c1:11,   c2:19, c3:19, c4:8,  c5:11,   c6:6,  bon:0, veto:false, note:'教学规范达标，需提升启发互动', status:'approved' },
-        13: { c1:10.5, c2:18, c3:18, c4:7,  c5:10.5, c6:6,  bon:0, veto:false, note:'缺会议1次，活动次数偏少', status:'approved' },
-        14: { c1:10,   c2:16, c3:16, c4:6,  c5:9,    c6:6,  bon:0, veto:false, note:'Q2查房做成小讲课触发附件8扣分，已安排改善辅导', status:'approved' },
-        16: { c1:13,   c2:21, c3:21, c4:9,  c5:12.5, c6:7,  bon:0, veto:false, note:'返岗查房准备充分(在岗5月)', status:'approved' },
+        2:  { ethics_deduct:0, ethics_note:'无违规', sched_status:'正常排课', n_skill:2, n_round:2, n_case:1, n_lecture:1, n_super:2, research_detail:'市级住培教学课题PI；核心教学论文', research_score:9, act_note:'教学活动满额30分', exam_deduct:0, norm_deduct:0, norm_note:'出科考与手册审核全部按期完成', meeting_attend:'是', meeting_deduct:0, meeting_note:'教管成员教学例会全勤', super_raw:'14.0', super_note:'Q2/Q3现场督导均≥93分', veto:false, status:'approved' },
+        1:  { ethics_deduct:0, ethics_note:'无违规', sched_status:'正常排课', n_skill:2, n_round:2, n_case:1, n_lecture:2, n_super:1, research_detail:'省级住培教改立项；核心期刊一作', research_score:9, act_note:'省级评估重点带教示范', exam_deduct:0, norm_deduct:0, norm_note:'教学档案与出科审核全勤达标', meeting_attend:'是', meeting_deduct:0, meeting_note:'主持并全勤参加教管例会', super_raw:'93', super_note:'Q3现场督导93分折算14.0分', veto:false, status:'approved' },
+        7:  { ethics_deduct:0, ethics_note:'无违规', sched_status:'正常排课', n_skill:2, n_round:2, n_case:1, n_lecture:1, n_super:1, research_detail:'一作核心教学论文；TEE课程建设', research_score:8, act_note:'TEE技能实操带教突出', exam_deduct:0, norm_deduct:0, norm_note:'考核归档零超时', meeting_attend:'是', meeting_deduct:0, meeting_note:'教管例会全勤', super_raw:'13.0', super_note:'心功能评估教学查房督导良好', veto:false, status:'approved' },
+        6:  { ethics_deduct:0, ethics_note:'无违规', sched_status:'正常排课', n_skill:2, n_round:2, n_case:1, n_lecture:1, n_super:0, research_detail:'院级技能竞赛一等奖；危机模拟脚本', research_score:8, act_note:'模拟演练带教满额', exam_deduct:0, norm_deduct:1, norm_note:'1次轮转记录补充归档扣1分', meeting_attend:'是', meeting_deduct:0, meeting_note:'教管例会全勤', super_raw:'13.0', super_note:'气道技能工作坊现场督导优良', veto:false, status:'approved' },
+        3:  { ethics_deduct:0, ethics_note:'无违规', sched_status:'正常排课', n_skill:1, n_round:2, n_case:2, n_lecture:2, n_super:1, research_detail:'院级模拟课程与题库建设', research_score:5, act_note:'产科教学任务完成良好', exam_deduct:0, norm_deduct:2, norm_note:'1次轮转手册审核超时扣2分', meeting_attend:'是', meeting_deduct:0, meeting_note:'教管例会全勤(待交叉复核)', super_raw:'13.5', super_note:'产科麻醉教学查房督导良好', veto:false, status:'pending_cross_review' },
+        4:  { ethics_deduct:0, ethics_note:'无违规', sched_status:'正常排课', n_skill:1, n_round:2, n_case:1, n_lecture:1, n_super:2, research_detail:'超声引导神经阻滞规范课件', research_score:4, act_note:'技能培训规范达标', exam_deduct:0, norm_deduct:1, norm_note:'台账核对补录扣1分', meeting_attend:'是', meeting_deduct:0, meeting_note:'负责会议签到且全勤', super_raw:'13.0', super_note:'超声穿刺现场督导良好', veto:false, status:'approved' },
+        8:  { ethics_deduct:0, ethics_note:'无违规', sched_status:'正常排课', n_skill:1, n_round:2, n_case:1, n_lecture:1, n_super:1, research_detail:'小儿急诊麻醉案例汇编', research_score:6, act_note:'小儿气道培训有序完成', exam_deduct:0, norm_deduct:2, norm_note:'出科资料延迟2日提交扣2分', meeting_attend:'是', meeting_deduct:1, meeting_note:'急诊冲突缺会未书面补审扣1分', super_raw:'13.0', super_note:'小儿麻醉查房现场督导良好', veto:false, status:'approved' },
+        5:  { ethics_deduct:0, ethics_note:'无违规', sched_status:'正常排课', n_skill:1, n_round:2, n_case:1, n_lecture:1, n_super:1, research_detail:'院级出科考核题库建设', research_score:5, act_note:'配合出科考核与带教', exam_deduct:0, norm_deduct:2, norm_note:'手册审核轻微滞后扣2分', meeting_attend:'否', meeting_deduct:0, meeting_note:'非教管成员不计参会赋分', super_raw:'13.0', super_note:'教学规范及督导反馈良好', veto:false, status:'approved' },
+        15: { ethics_deduct:0, ethics_note:'无违规', sched_status:'客观未排课', n_skill:0, n_round:0, n_case:0, n_lecture:0, n_super:0, research_detail:'青年教师微课比赛获奖', research_score:5, act_note:'在岗9月客观未排课按18分及格兜底', exam_deduct:0, norm_deduct:0.5, norm_note:'规范达标(微调0.5分)', meeting_attend:'否', meeting_deduct:0, meeting_note:'非教管成员', super_raw:'13.0', super_note:'腔镜呼吸力学查房督导良好', veto:false, status:'approved' },
+        9:  { ethics_deduct:0, ethics_note:'无违规', sched_status:'正常排课', n_skill:1, n_round:1, n_case:1, n_lecture:2, n_super:1, research_detail:'科室临床教学案例整理', research_score:3, act_note:'常规排课活动完成', exam_deduct:0, norm_deduct:1, norm_note:'1次系统审核延迟扣1分', meeting_attend:'否', meeting_deduct:0, meeting_note:'非教管成员', super_raw:'未评分', super_note:'当年未抽检按及格分9分兜底计入', veto:false, status:'approved' },
+        10: { ethics_deduct:0, ethics_note:'无违规', sched_status:'正常排课', n_skill:1, n_round:2, n_case:1, n_lecture:1, n_super:0, research_detail:'无', research_score:0, act_note:'完成年度基础带教次数', exam_deduct:3, norm_deduct:2, norm_note:'出科考延期扣3分，手册超时扣2分', meeting_attend:'否', meeting_deduct:0, meeting_note:'非教管成员', super_raw:'12.0', super_note:'现场带教达标', veto:false, status:'approved' },
+        11: { ethics_deduct:0, ethics_note:'无违规', sched_status:'正常排课', n_skill:1, n_round:1, n_case:0, n_lecture:2, n_super:0, research_detail:'无', research_score:0, act_note:'日间手术室带教，活动偏少', exam_deduct:3, norm_deduct:2, norm_note:'出科考延期扣3分，规范扣2分', meeting_attend:'否', meeting_deduct:0, meeting_note:'非教管成员', super_raw:'11.5', super_note:'教学设计较完整但互动需加强', veto:false, status:'approved' },
+        12: { ethics_deduct:0, ethics_note:'无违规', sched_status:'正常排课', n_skill:0, n_round:2, n_case:1, n_lecture:1, n_super:0, research_detail:'无', research_score:0, act_note:'技能培训次数待补齐', exam_deduct:3, norm_deduct:2, norm_note:'出科考未按期扣3分，规范扣2分', meeting_attend:'否', meeting_deduct:0, meeting_note:'非教管成员', super_raw:'11.5', super_note:'带教小讲课启发提问需改进', veto:false, status:'approved' },
+        13: { ethics_deduct:2, ethics_note:'带教态度待改善扣2分', sched_status:'正常排课', n_skill:0, n_round:1, n_case:1, n_lecture:1, n_super:0, research_detail:'无', research_score:0, act_note:'教学活动次数偏少', exam_deduct:6, norm_deduct:4, norm_note:'出科考漏考2次扣6分，规范扣4分', meeting_attend:'否', meeting_deduct:0, meeting_note:'非教管成员', super_raw:'10.5', super_note:'查房组织松散，未严格执行带教规范', veto:false, status:'approved' },
+        14: { ethics_deduct:2, ethics_note:'带教规范通报整改扣2分', sched_status:'正常排课', n_skill:0, n_round:1, n_case:1, n_lecture:1, n_super:0, research_detail:'无', research_score:0, act_note:'授课与查房次数不足', exam_deduct:10, norm_deduct:5, norm_note:'出科考核及轮转手册滞后扣分', meeting_attend:'否', meeting_deduct:0, meeting_note:'非教管成员', super_raw:'9.5', super_note:'Q2查房做成小讲课触发附件8，已安排改善辅导', veto:false, status:'approved' },
+        16: { ethics_deduct:0, ethics_note:'无违规', sched_status:'客观未排课', n_skill:0, n_round:0, n_case:0, n_lecture:0, n_super:0, research_detail:'返岗病例总结汇报', research_score:2, act_note:'进修返岗在岗5月客观未排课按18分计', exam_deduct:0, norm_deduct:2, norm_note:'返岗衔接期病历审核提示扣2分', meeting_attend:'否', meeting_deduct:0, meeting_note:'非教管成员', super_raw:'未评分', super_note:'未在督导轮转周期内按及格分9分兜底', veto:false, status:'approved' },
       };
 
       const passwords = {};
@@ -271,6 +479,28 @@
       passwords[EDU_ACTOR.emp_code] = DEFAULT_INIT_PW;
 
       return { roster, tableA, tableB, tableC, passwords, nextId: 500 };
+    }
+
+    function normalizeTableCEntry(fid, tc) {
+      if (!tc || typeof tc !== 'object') return tc;
+      if (
+        tc.ethics_deduct !== undefined || tc.sched_status !== undefined || tc.exam_deduct !== undefined
+        || tc.ts_ethics || tc.ts_act || tc.ts_norm || tc.ts_meeting || tc.ts_super
+        || (tc.c1 === undefined && tc.c2 === undefined)
+      ) return tc;
+      // Migrate legacy schema safely
+      const c1 = Number(tc.c1 ?? 10), c2 = Number(tc.c2 ?? 24), c3 = Number(tc.c3 ?? 25),
+            c4 = Number(tc.c4 ?? 5), c5 = Number(tc.c5 ?? 9), c6 = Number(tc.c6 ?? 0);
+      return {
+        ...tc,
+        ethics_deduct: +Math.max(0, 10 - Math.min(10, c1)).toFixed(1),
+        ethics_note: tc.note || '',
+        sched_status: '正常排课', n_skill: 0, n_round: 0, n_case: 0, n_lecture: 0, n_super: Math.min(30, Math.round(c2)),
+        research_detail: '', research_score: Math.min(10, Math.max(0, c6)), act_note: '',
+        exam_deduct: +Math.max(0, 30 - Math.min(30, c3)).toFixed(1), norm_deduct: 0, norm_note: '',
+        meeting_attend: c4 > 0 ? '是' : '否', meeting_deduct: c4 > 0 ? +Math.max(0, 5 - c4).toFixed(1) : 0, meeting_note: '',
+        super_raw: String(Math.min(15, Math.max(0, c5))), super_note: '',
+      };
     }
 
     function loadDB() {
@@ -282,6 +512,9 @@
             parsed.passwords = {};
             (parsed.roster || []).forEach(f => { parsed.passwords[f.emp_code] = DEFAULT_INIT_PW; });
             parsed.passwords[EDU_ACTOR.emp_code] = DEFAULT_INIT_PW;
+          }
+          if (parsed.tableC) {
+            Object.keys(parsed.tableC).forEach(k => { parsed.tableC[k] = normalizeTableCEntry(+k, parsed.tableC[k]); });
           }
           return parsed;
         }
@@ -296,6 +529,26 @@
     let activeTab = 'dashboard';
     let inspectPersonalId = null;
 
+    // UI transient states (Table A 6-step wizard, Table C module tab, Table B unset forms)
+    let taWizard = null;
+    function newTaWizard() {
+      return {
+        step: 1,
+        fid: '',
+        month: new Date().toISOString().slice(0, 7),
+        code: `X2026-${String(Math.floor(100 + Math.random() * 899))}`,
+        answers: {}, // "s_q": 1..5 (NO default pre-selection!)
+        lowChips: { a1: [], a2: [], a3: [], a4: [] },
+        lowNotes: { a1: '', a2: '', a3: '', a4: '' },
+        selectedTags: [],
+        comments: '',
+        submittedInfo: null,
+      };
+    }
+    let tcActiveModule = 'ethics';
+    let tcActiveViewTab = 'entry'; // 'entry' | 'review'
+    let tcSelectedFid = null;
+
     function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
     function esc(s) { return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
     function hasPii(txt) {
@@ -309,7 +562,7 @@
       el.className = `toast ${cls}`;
       el.textContent = msg;
       box.appendChild(el);
-      setTimeout(() => el.remove(), 4000);
+      setTimeout(() => el.remove(), 4200);
     }
     function median(arr) {
       if (!arr.length) return null;
@@ -318,11 +571,78 @@
       return +(s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2).toFixed(1);
     }
 
+    function isBaseDirector(f) {
+      return Boolean(f && (f.id === 1 || f.emp_code === '2000725' || f.emp_code === 'T001'));
+    }
+    function isFinalTableCReviewer(actor) {
+      return Boolean(actor && (actor.is_edu_office || actor.id === 1 || actor.id === 8));
+    }
+    function getModuleForActor(actor) {
+      if (!actor) return 'ethics';
+      const found = TABLE_C_MODULES.find(m => m.ownerId === actor.id);
+      return found ? found.key : 'ethics';
+    }
+
+    function computeTableC(fid, tc) {
+      const f = DB.roster.find(r => r.id === +fid);
+      const isTg = Boolean(f && f.is_teaching_group);
+      const isDir = isBaseDirector(f);
+      const recusalReq = isDir
+        ? '须科教科独立复核(基地主任回避)'
+        : (isTg ? '须基地主任(非本人)+科教科联合复核' : '常规审核(基地主任+科教科终审)');
+
+      if (!tc) {
+        return {
+          c1: 0, c2: 0, c3: 0, c4: 0, c5: 0, c6: 0, total: 0,
+          combinedNote: '', missingEvidence: false, verdict: '待录入', recusalReq,
+        };
+      }
+      const c1 = +Math.max(0, 10 - (Number(tc.ethics_deduct) || 0)).toFixed(1);
+      let c2 = 0;
+      if (tc.sched_status === '客观未排课') {
+        c2 = 18;
+      } else {
+        const pts = (Number(tc.n_skill)||0)*7 + (Number(tc.n_round)||0)*5 + (Number(tc.n_case)||0)*5 + (Number(tc.n_lecture)||0)*3 + (Number(tc.n_super)||0)*1;
+        c2 = +Math.min(30, Math.max(0, pts)).toFixed(1);
+      }
+      const c3 = +Math.max(0, 30 - (Number(tc.exam_deduct)||0) - (Number(tc.norm_deduct)||0)).toFixed(1);
+      const att = tc.meeting_attend ?? (isTg ? '是' : '否');
+      const c4 = (isTg && att === '是') ? +Math.max(0, 5 - (Number(tc.meeting_deduct)||0)).toFixed(1) : 0;
+
+      const sRaw = String(tc.super_raw ?? '').trim();
+      let c5 = 9;
+      if (!sRaw || sRaw === '未评分' || sRaw === '未抽检') {
+        c5 = 9;
+      } else {
+        const sv = Number(sRaw);
+        if (Number.isFinite(sv)) {
+          c5 = sv > 15 ? Math.min(15, Math.floor(sv * 1.5 + 0.5 + 1e-9) / 10) : +clamp(sv, 0, 15).toFixed(1);
+        }
+      }
+      const c6 = +clamp(Number(tc.research_score)||0, 0, 10).toFixed(1);
+      const total = +Math.min(100, c1 + c2 + c3 + c4 + c5 + c6).toFixed(1);
+
+      const combinedNote = [tc.ethics_note, tc.act_note, tc.norm_note, tc.meeting_note, tc.super_note]
+        .map(s => String(s || '').trim())
+        .filter(Boolean)
+        .join('；') || String(tc.note || '').trim();
+
+      const missingEvidence = (total >= 85 || total < 70) && !combinedNote;
+      let verdict;
+      if (tc.veto) verdict = '一票否决(不合格)';
+      else if (missingEvidence) verdict = '⚠️缺督导/扣分依据';
+      else if (total >= 90) verdict = '优秀';
+      else if (total >= 80) verdict = '良好';
+      else if (total >= 70) verdict = '合格';
+      else verdict = '需改进';
+
+      return { c1, c2, c3, c4, c5, c6, total, combinedNote, missingEvidence, verdict, recusalReq };
+    }
+
     function evaluateAll() {
       const activeRoster = DB.roster.filter(f => f.status === 'active');
       const nameById = Object.fromEntries(activeRoster.map(f => [f.id, fmtFaculty(f)]));
 
-      // Departmental resident median among faculty with >=3 valid evals
       const validMeans = [];
       activeRoster.forEach(f => {
         const va = DB.tableA.filter(x => x.fid === f.id && x.valid);
@@ -330,7 +650,6 @@
       });
       const deptMedian = median(validMeans);
 
-      // Peer Z-score diagnostics & 2-decimal calibration
       const peerByEval = {};
       DB.tableB.filter(x => x.type === 'peer').forEach(x => { (peerByEval[x.evalId] = peerByEval[x.evalId] || []).push(x); });
       const evalStats = {};
@@ -350,16 +669,18 @@
         if (f.is_teaching_group) notes.push('教管交叉复核');
         if (f.active_months < 12) notes.push(`在岗${f.active_months}月`);
 
-        // Table C (40%) — inspect first for zero-eval & veto checks
+        // Table C (40%) — approved-only + veto gate (Checker Fix #1/#4)
         const tc = DB.tableC[fid];
+        const tcComp = computeTableC(fid, tc);
         let mgmtScore = null, mgmtBase = null, mgmtBon = 0, veto = false, tcStatus = 'missing';
         if (tc) {
           tcStatus = tc.status;
           if (tcStatus === 'approved') {
-            mgmtBase = +(tc.c1 + tc.c2 + tc.c3 + tc.c4 + tc.c5 + tc.c6).toFixed(1);
-            mgmtBon = +Math.min(10, tc.bon || 0).toFixed(1);
-            mgmtScore = +Math.min(100, mgmtBase + mgmtBon).toFixed(1);
+            mgmtBase = tcComp.total;
+            mgmtBon = 0;
+            mgmtScore = tcComp.total;
             veto = Boolean(tc.veto);
+            if (tcComp.missingEvidence) warns.push('⚠️缺督导/扣分依据');
             if (veto) warns.push('触发一票否决');
           } else {
             warns.push(tcStatus === 'rejected' ? '表C已退回待重评' : '表C待交叉复核');
@@ -394,7 +715,6 @@
         const pw = comps.reduce((s, [v, w]) => s + (v !== null ? w : 0), 0);
         const total = pw > 0 ? +(comps.reduce((s, [v, w]) => s + (v !== null ? v * w : 0), 0) / pw).toFixed(1) : null;
 
-        // Fix #1: Both 40% core dimensions (Table A + approved Table C) are mandatory for official ranking
         const coreComplete = mgmtScore !== null && effA !== null;
         if (hasAnyRawEval && !coreComplete && !veto) {
           warns.push('核心维度未齐(待表A/表C齐备后参与排名)');
@@ -402,7 +722,7 @@
 
         return {
           ...f, vaCount: va.length, rawA, effA, dataInsuff, selfScore, peerScore, peerCount: peerArr.length, selfGap,
-          mgmtBase, mgmtBon, mgmtScore, tcStatus, tcNote: tc ? tc.note : '', veto, total, coreComplete,
+          mgmtBase, mgmtBon, mgmtScore, tcStatus, tcComp, tcNote: tcComp.combinedNote, veto, total, coreComplete,
           eligible: f.active_months >= 6 && !veto && total !== null && coreComplete,
           gpa: 1.0, gpaReviewProtected: false, gpaDisplay: '-',
           notes, warns,
@@ -417,7 +737,6 @@
         || (a.id - b.id)
       );
       const unranked = rows.filter(r => !r.eligible);
-      // Fix #2: excCap over officially ranked only + cascade (顺延) without r.rank <= excCap
       const excCap = ranked.length ? Math.max(1, Math.ceil(ranked.length * 0.20)) : 0;
       let excCount = 0;
 
@@ -431,7 +750,6 @@
         else { r.grade = '不合格'; }
         r.action = actionMap[r.grade];
 
-        // Fix #3: Bottom-3 >=85 high-score GPA review protection (hold 1.0, never auto-export 0.9)
         const isBottom3 = ranked.length >= 4 && idx >= ranked.length - 3;
         if (r.grade === '优秀') {
           r.gpa = 1.2; r.gpaDisplay = '1.2';
@@ -462,7 +780,6 @@
       });
       const all = [...ranked, ...unranked];
 
-      // Sheet 2 analytics
       const gCounts = { '优秀':0, '良好':0, '合格':0, '不合格':0 };
       all.forEach(r => {
         if (r.grade === '优秀') gCounts['优秀']++;
@@ -471,19 +788,19 @@
         else if (r.grade === '不合格') gCounts['不合格']++;
       });
       const allVA = DB.tableA.filter(x => x.valid);
-      const appTC = Object.values(DB.tableC).filter(x => x.status === 'approved');
+      const appTCComps = all.filter(r => r.tcStatus === 'approved').map(r => r.tcComp);
       const avg = (arr, k) => arr.length ? +(arr.reduce((s,x)=>s+x[k],0)/arr.length).toFixed(1) : 0;
       const dimAvgs = [
         { label:'学员评价·带教态度', avg: avg(allVA,'a1'), max:25 },
         { label:'学员评价·带教内容', avg: avg(allVA,'a2'), max:25 },
         { label:'学员评价·教学方法', avg: avg(allVA,'a3'), max:25 },
         { label:'学员评价·教学效果', avg: avg(allVA,'a4'), max:25 },
-        { label:'教管·教学意识与师德', avg: avg(appTC,'c1'), max:15 },
-        { label:'教管·教学活动', avg: avg(appTC,'c2'), max:25 },
-        { label:'教管·教学规范', avg: avg(appTC,'c3'), max:25 },
-        { label:'教管·会议与配合', avg: avg(appTC,'c4'), max:10 },
-        { label:'教管·督导与教学能力', avg: avg(appTC,'c5'), max:15 },
-        { label:'教管·教研与发展', avg: avg(appTC,'c6'), max:10 },
+        { label:'教管·师德与教学意识', avg: avg(appTCComps,'c1'), max:10 },
+        { label:'教管·教学活动', avg: avg(appTCComps,'c2'), max:30 },
+        { label:'教管·教学规范与出科考', avg: avg(appTCComps,'c3'), max:30 },
+        { label:'教管·会议与配合', avg: avg(appTCComps,'c4'), max:5 },
+        { label:'教管·督导与教学能力', avg: avg(appTCComps,'c5'), max:15 },
+        { label:'教管·教研与奖项', avg: avg(appTCComps,'c6'), max:10 },
       ];
 
       return {
@@ -508,10 +825,29 @@
       }).join(' ');
       const rings = [0.25,0.5,0.75,1].map(k=>`<polygon points="${ang.map(a=>`${(cx+rad*k*Math.cos(a)).toFixed(1)},${(cy+rad*k*Math.sin(a)).toFixed(1)}`).join(' ')}" fill="none" stroke="#CBD5E1" stroke-width="1"/>`).join('');
       const axes = ang.map(a=>`<line x1="${cx}" y1="${cy}" x2="${(cx+rad*Math.cos(a)).toFixed(1)}" y2="${(cy+rad*Math.sin(a)).toFixed(1)}" stroke="#CBD5E1" stroke-width="1"/>`).join('');
-      const obj = `<polygon points="${poly([r.effA, r.mgmtScore, r.peerScore, r.selfScore])}" fill="rgba(29,78,216,0.18)" stroke="#1D4ED8" stroke-width="2.2"/>`;
+      const obj = `<polygon points="${poly([r.effA, r.mgmtScore, r.peerScore, r.selfScore])}" fill="rgba(8,145,178,0.18)" stroke="#0891B2" stroke-width="2.2"/>`;
       const lbls = [['学员评价(40%)',cx,cy-rad-12,'middle'],['教管评分(40%)',cx+rad+10,cy+4,'start'],['同行互评(15%)',cx,cy+rad+18,'middle'],['教师自评(5%)',cx-rad-10,cy+4,'end']]
         .map(([t,x,y,a])=>`<text x="${x}" y="${y}" text-anchor="${a}" fill="#334155" font-size="12">${t}</text>`).join('');
-      return `<svg viewBox="0 0 360 225" style="width:100%;max-width:360px;height:auto;display:block;margin:0 auto;">${rings}${axes}${obj}${lbls}</svg>`;
+      return `<svg viewBox="0 0 360 225" style="width:100%;max-width:360px;height:auto;display:block;margin:0 auto;" role="img" aria-label="三方评价雷达图">${rings}${axes}${obj}${lbls}</svg>`;
+    }
+
+    function tableARadarSvg(a1, a2, a3, a4) {
+      const cx = 170, cy = 104, rad = 64;
+      const ang = [-Math.PI/2, 0, Math.PI/2, Math.PI];
+      const poly = (vals) => vals.map((v,i) => {
+        const k = clamp(v||0, 0, 25)/25*rad;
+        return `${(cx+k*Math.cos(ang[i])).toFixed(1)},${(cy+k*Math.sin(ang[i])).toFixed(1)}`;
+      }).join(' ');
+      const rings = [0.2,0.4,0.6,0.8,1].map(k=>`<polygon points="${ang.map(a=>`${(cx+rad*k*Math.cos(a)).toFixed(1)},${(cy+rad*k*Math.sin(a)).toFixed(1)}`).join(' ')}" fill="none" stroke="#CBD5E1" stroke-width="1"/>`).join('');
+      const axes = ang.map(a=>`<line x1="${cx}" y1="${cy}" x2="${(cx+rad*Math.cos(a)).toFixed(1)}" y2="${(cy+rad*Math.sin(a)).toFixed(1)}" stroke="#CBD5E1" stroke-width="1"/>`).join('');
+      const obj = `<polygon points="${poly([a1,a2,a3,a4])}" fill="rgba(5,150,105,0.18)" stroke="#059669" stroke-width="2.2"/>`;
+      const lbls = [
+        [`态度 ${a1}/25`, cx, cy-rad-10, 'middle'],
+        [`内容 ${a2}/25`, cx+rad+8, cy+4, 'start'],
+        [`方法 ${a3}/25`, cx, cy+rad+16, 'middle'],
+        [`效果 ${a4}/25`, cx-rad-8, cy+4, 'end'],
+      ].map(([t,x,y,a])=>`<text x="${x}" y="${y}" text-anchor="${a}" fill="#0F2942" font-size="11.5" font-weight="600">${t}</text>`).join('');
+      return `<svg viewBox="0 0 340 210" style="width:100%;max-width:320px;height:auto;display:block;margin:0 auto;" role="img" aria-label="表A四维评分雷达图">${rings}${axes}${obj}${lbls}</svg>`;
     }
 
     function totalBarSvg(rows) {
@@ -529,9 +865,9 @@
       const slot = plotW / list.length, bw = Math.min(24, Math.max(11, slot * 0.58));
       const bars = list.map((r, i) => {
         const v = Number(r.total), x = padL + i * slot + (slot - bw) / 2, y = yOf(v), h = Math.max(2, padT + plotH - y);
-        const col = r.grade==='优秀'?'#15803D':r.grade==='良好'?'#2563EB':r.grade==='不合格'?'#DC2626':'#D97706';
+        const col = r.grade==='优秀'?'#059669':r.grade==='良好'?'#0891B2':r.grade==='不合格'?'#DC2626':'#D97706';
         const cx = (x + bw / 2).toFixed(1);
-        return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="3" fill="${col}"/>`
+        return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="4" fill="${col}"/>`
              + `<text x="${cx}" y="${(y-4).toFixed(1)}" text-anchor="middle" fill="#334155" font-size="9.5" font-weight="600">${v.toFixed(1)}</text>`
              + `<text x="${cx}" y="${(H-padB+14).toFixed(1)}" text-anchor="middle" fill="#334155" font-size="10">${esc(r.name)}</text>`;
       }).join('');
@@ -539,7 +875,7 @@
     }
 
     function gradePieSvg(gCounts) {
-      const colors = { '优秀':'#15803D', '良好':'#2563EB', '合格':'#D97706', '不合格':'#DC2626' };
+      const colors = { '优秀':'#059669', '良好':'#0891B2', '合格':'#D97706', '不合格':'#DC2626' };
       const entries = Object.entries(gCounts || {});
       const total = entries.reduce((s, [, c]) => s + c, 0);
       if (!total) return '<p class="card-sub">暂无等级分布</p>';
@@ -560,36 +896,60 @@
       return `<svg viewBox="0 0 340 176" style="width:100%;max-width:340px;height:auto;display:block;margin:0 auto;" role="img" aria-label="评价等级分布饼图">${slices}<circle cx="${cx}" cy="${cy}" r="28" fill="#fff"/><text x="${cx}" y="${cy-2}" text-anchor="middle" fill="#0F172A" font-size="15" font-weight="700">${total}</text><text x="${cx}" y="${cy+12}" text-anchor="middle" fill="#64748B" font-size="10">参评师资</text>${leg}</svg>`;
     }
 
-    // 严格对齐《麻醉师资评价方案(2025).docx》表1 & IMG_3520 表A（5分制，4维×5题×5分=100分）
     const TABLE_A_RUBRIC = [
-      { key:'a1', title:'一、带教态度（25分 · 5题×5分）', items:[
-        '对住培医师严格要求，全面关心住培医师成长',
-        '言传身教，为人师表',
-        '工作责任心强，精益求精',
-        '带教时间分配合理，按时开始',
-        '带教前准备充分，符合培训《标准》',
-      ]},
-      { key:'a2', title:'二、带教内容（25分 · 5题×5分）', items:[
-        '自身知识渊博，专业理论扎实，病例分析透彻',
-        '能按照培训《标准》认真制订培养计划',
-        '针对不同年级住培医师，分阶段实施培养内容',
-        '及时检查并指导病历书写，修改病历并评定',
-        '注重对住培医师的临床基本技能的培训及人文素养的培养',
-      ]},
-      { key:'a3', title:'三、教学方法（25分 · 5题×5分）', items:[
-        '教学方法、手段和形式与内容和谐统一',
-        '语言准确、精练、生动，重点突出',
-        '注重启发思维和能力培养',
-        '高度结合临床，举例恰当，注意住培医师信息反馈',
-        '培养住培医师临床思维和独立工作的能力',
-      ]},
-      { key:'a4', title:'四、教学效果（25分 · 5题×5分）', items:[
-        '能吸引住培医师注意力，指导氛围活跃',
-        '在培养住培医师专业技能的同时，注重医德建设',
-        '住培医师的分析问题和解决问题的能力得到提高',
-        '住培医师的科研和论文写作能力得到提高',
-        '符合培养标准要求，完成培养计划',
-      ]},
+      { key:'a1', short:'带教态度', title:'一、带教态度（25分 · 5题×5分）',
+        chips:['按时到岗与准备不足','严管厚爱与耐心不够','细节要求不够到位'],
+        items:[
+          '对住培医师严格要求，全面关心住培医师成长',
+          '言传身教，为人师表',
+          '工作责任心强，精益求精',
+          '带教时间分配合理，按时开始',
+          '带教前准备充分，符合培训《标准》',
+        ]},
+      { key:'a2', short:'带教内容', title:'二、带教内容（25分 · 5题×5分）',
+        chips:['理论结合临床偏少','未按分层年级调整内容','病历修改或技能指导偏少'],
+        items:[
+          '自身知识渊博，专业理论扎实，病例分析透彻',
+          '能按照培训《标准》认真制订培养计划',
+          '针对不同年级住培医师，分阶段实施培养内容',
+          '及时检查并指导病历书写，修改病历并评定',
+          '注重对住培医师的临床基本技能的培训及人文素养的培养',
+        ]},
+      { key:'a3', short:'教学方法', title:'三、教学方法（25分 · 5题×5分）',
+        chips:['启发互动提问偏少','重点不够突出','缺少及时床旁反馈'],
+        items:[
+          '教学方法、手段和形式与内容和谐统一',
+          '语言准确、精练、生动，重点突出',
+          '注重启发思维和能力培养',
+          '高度结合临床，举例恰当，注意住培医师信息反馈',
+          '培养住培医师临床思维和独立工作的能力',
+        ]},
+      { key:'a4', short:'教学效果', title:'四、教学效果（25分 · 5题×5分）',
+        chips:['实操动手锻炼不足','临床思维提升不明显','科研或汇报指导欠缺'],
+        items:[
+          '能吸引住培医师注意力，指导氛围活跃',
+          '在培养住培医师专业技能的同时，注重医德建设',
+          '住培医师的分析问题和解决问题的能力得到提高',
+          '住培医师的科研和论文写作能力得到提高',
+          '符合培养标准要求，完成培养计划',
+        ]},
+    ];
+    const TABLE_A_LABELS = {
+      5: '非常满意',
+      4: '满意',
+      3: '一般',
+      2: '较不满意',
+      1: '不满意',
+    };
+    const TABLE_A_QUICK_TAGS = [
+      '分层提问清晰',
+      '实操放手有度',
+      '危重症思路透彻',
+      '床旁示范规范',
+      '建议增加床旁反馈',
+      '建议增加术中启发提问',
+      '建议明确出科阶段目标',
+      '希望增加超声/气道实操机会',
     ];
 
     function isFullAdmin(actor) {
@@ -600,19 +960,18 @@
       if (!currentActor || currentActor.is_resident_guest) return [];
       if (isFullAdmin(currentActor)) {
         return [
-          { id:'dashboard', label:'📊 年度汇总与结果分析' },
-          { id:'table_a',   label:'🎓 学员评价(表A·40%)' },
-          { id:'table_b',   label:'🤝 自评5%+同行15%(表B)' },
-          { id:'table_c',   label:'🏛️ 教管40%(表C)与复核' },
-          { id:'roster',    label:'👥 16+名册与工号' },
-          { id:'personal',  label:'🪞 个人PDCA诊断' },
-          { id:'sync',      label:'💾 同步与导出' },
+          { id:'dashboard', ico: ICO.chart,  label:'年度汇总与分析' },
+          { id:'table_a',   ico: ICO.grad,   label:'学员评价(表A·40%)' },
+          { id:'table_b',   ico: ICO.peer,   label:'自评5%+同行15%(表B)' },
+          { id:'table_c',   ico: ICO.shield, label:'教管40%(表C)与复核' },
+          { id:'roster',    ico: ICO.users,  label:'16+名册与工号' },
+          { id:'personal',  ico: ICO.user,   label:'个人PDCA诊断' },
+          { id:'sync',      ico: ICO.sync,   label:'同步与导出' },
         ];
       }
-      // 其余 9 位师资严格最小权限：仅本人评价与自评/互评
       return [
-        { id:'personal', label:'🪞 我的个人评价与PDCA' },
-        { id:'table_b',  label:'🤝 教师自评(5%)与同行互评(15%)' },
+        { id:'personal', ico: ICO.user, label:'我的个人评价与PDCA' },
+        { id:'table_b',  ico: ICO.peer, label:'教师自评(5%)与同行互评(15%)' },
       ];
     }
 
@@ -624,6 +983,7 @@
 
     function enterResidentMode() {
       currentActor = RESIDENT_GUEST;
+      taWizard = newTaWizard();
       activeTab = 'table_a';
       renderAll();
     }
@@ -631,6 +991,7 @@
     function logout() {
       currentActor = null;
       inspectPersonalId = null;
+      taWizard = null;
       renderAll();
     }
 
@@ -655,30 +1016,30 @@
       const root = document.getElementById('view-root');
       root.innerHTML = `
         <div class="grid-2" style="margin-top:8px;align-items:stretch;">
-          <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;border:2px solid #2563EB;background:linear-gradient(180deg,#EFF6FF 0%,#FFFFFF 45%);">
+          <div class="card card-hero" style="display:flex;flex-direction:column;justify-content:space-between;">
             <div>
-              <span class="pill pill-primary" style="margin-bottom:8px;">17位在培规培学员专用 · 无需登录</span>
-              <h2 class="card-title" style="font-size:18px;margin-bottom:6px;">🎓 规培学员出科匿名评价（表A · 40%）</h2>
+              <span class="pill pill-primary" style="margin-bottom:10px;">17位在培规培学员专用 · 无需登录</span>
+              <h2 class="card-title" style="font-size:19px;margin-bottom:6px;">${ICO.grad} 规培学员出科匿名评价（表A · 40%）</h2>
               <p class="card-sub" style="font-size:13px;line-height:1.65;">
-                规培学员出科当天扫码后，<strong>无需输入账号密码</strong>，直接进入选择当月带教老师即可完成评价。
+                规培学员出科当天扫码后，<strong>无需输入账号密码</strong>，采用 6 步渐进卡片流完成当月带教老师评价。
               </p>
-              <ul style="font-size:12px;color:var(--muted);padding-left:18px;line-height:1.8;margin:10px 0 14px;">
+              <ul style="font-size:12.5px;color:var(--muted);padding-left:18px;line-height:1.85;margin:12px 0 16px;">
                 <li>含全部 16 位在岗带教老师（工号 + 姓名核对）</li>
-                <li>自动生成匿名流水号，严禁填中文实名</li>
+                <li>自动生成匿名编码，严格脱敏、仅聚合反馈</li>
                 <li>单人有效份数不足 3 份绝不向带教老师展示原话</li>
               </ul>
             </div>
-            <button id="btn-enter-resident" type="button" onclick="enterResidentMode()" class="btn btn-primary" style="width:100%;padding:12px;font-size:15px;">
-              🎓 我是规培学员 · 免登录进入评价
+            <button id="btn-enter-resident" type="button" onclick="enterResidentMode()" class="btn btn-primary" style="width:100%;font-size:15px;">
+              ${ICO.grad} 我是规培学员 · 免登录进入评价
             </button>
           </div>
 
           <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;">
             <div>
-              <span class="pill pill-muted" style="margin-bottom:8px;">带教师资与教学管理人员</span>
-              <h2 class="card-title" style="font-size:18px;margin-bottom:6px;">🔐 师资 / 教管工号登录</h2>
+              <span class="pill pill-muted" style="margin-bottom:10px;">带教师资与教学管理人员</span>
+              <h2 class="card-title" style="font-size:19px;margin-bottom:6px;">${ICO.lock} 师资 / 教管工号登录</h2>
               <p class="card-sub" style="font-size:13px;">账号为本人<strong>工号</strong>，初始密码为 <strong>88888888</strong>。</p>
-              <form id="f-login" style="display:flex;flex-direction:column;gap:10px;margin-top:12px;">
+              <form id="f-login" style="display:flex;flex-direction:column;gap:12px;margin-top:14px;">
                 <div class="field">
                   <label>工号 *</label>
                   <input id="inp-emp" name="emp_code" type="text" placeholder="请输入工号（如 2000725）" autocomplete="username" required/>
@@ -687,11 +1048,11 @@
                   <label>登录密码 *</label>
                   <input id="inp-pwd" name="password" type="password" placeholder="初始密码 88888888" autocomplete="current-password" required/>
                 </div>
-                <button type="submit" class="btn btn-primary" style="width:100%;padding:11px;font-size:15px;">登录系统</button>
+                <button type="submit" class="btn btn-primary" style="width:100%;font-size:15px;">登录系统</button>
               </form>
             </div>
-            <div style="font-size:12px;color:var(--muted);margin-top:12px;padding-top:8px;border-top:1px solid var(--border-soft);">
-              权限分级：仅基地授权教管成员拥有全科管理权限；其余师资仅可进行本人自评、同行互评及查看本人评价结果。
+            <div style="font-size:12px;color:var(--muted);margin-top:14px;padding-top:10px;border-top:1px solid var(--border-soft);">
+              权限分级：仅基地授权教管成员拥有全科管理与表C分工权限；其余师资仅可进行本人自评、同行互评及查看本人评价诊断。
             </div>
           </div>
         </div>
@@ -702,16 +1063,12 @@
         const fd = new FormData(e.target);
         const emp = String(fd.get('emp_code') || '').trim();
         const pwd = String(fd.get('password') || '').trim();
-        let actor = null;
-        if (emp === EDU_ACTOR.emp_code) {
-          actor = EDU_ACTOR;
-        } else {
-          actor = DB.roster.find(f => f.emp_code === emp && f.status === 'active');
-        }
+        let actor = emp === EDU_ACTOR.emp_code ? EDU_ACTOR : DB.roster.find(f => f.emp_code === emp && f.status === 'active');
         if (!actor) return toast('工号不存在或已停用，请核对工号', 'err');
         const expected = DB.passwords[actor.emp_code] || DEFAULT_INIT_PW;
         if (pwd !== expected) return toast('密码错误（初始密码为 88888888）', 'err');
         currentActor = actor;
+        tcActiveModule = getModuleForActor(actor);
         const tabs = getTabs();
         activeTab = tabs.length ? tabs[0].id : 'personal';
         renderAll();
@@ -728,7 +1085,6 @@
         renderLoginGate();
         return;
       }
-
       const a = currentActor;
       const userBar = document.getElementById('user-bar');
       const roleBanner = document.getElementById('role-banner');
@@ -737,11 +1093,11 @@
       roleBanner.classList.remove('hidden');
 
       if (a.is_resident_guest) {
-        document.getElementById('user-badge').textContent = '🎓 规培学员（免登录通道）';
+        document.getElementById('user-badge').textContent = '规培学员（免登录通道）';
         document.getElementById('btn-pw').classList.add('hidden');
         document.getElementById('btn-logout').textContent = '返回登录页';
         navTabs.classList.add('hidden');
-        roleBanner.innerHTML = '<strong>🎓 17 位在培规培学员出科评价通道（无需登录）</strong>：请选择您当月的带教老师完成表A评价，提交后严格匿名保护。';
+        roleBanner.innerHTML = `${ICO.grad}<span><strong>17 位在培规培学员出科评价通道（无需登录）</strong>：6 步引导填报，提交后严格匿名、仅聚合反馈。</span>`;
         renderTableAView(document.getElementById('view-root'));
         return;
       }
@@ -754,12 +1110,12 @@
       const tabs = getTabs();
       if (!tabs.some(t => t.id === activeTab)) activeTab = tabs[0].id;
       navTabs.classList.remove('hidden');
-      navTabs.innerHTML = tabs.map(t => `<button class="tab-btn" role="tab" aria-selected="${t.id===activeTab}" onclick="switchTab('${t.id}')">${t.label}</button>`).join('');
+      navTabs.innerHTML = tabs.map(t => `<button class="tab-btn" role="tab" aria-selected="${t.id===activeTab}" onclick="switchTab('${t.id}')">${t.ico}<span>${t.label}</span></button>`).join('');
 
       const desc = isFullAdmin(a)
-        ? '全权限账号：可查看全科年度汇总与结果分析、维护师资名册与工号、管理表A/B/C与导出（本人表C仍受利益回避约束）。'
+        ? '全权限账号：可查看全科年度汇总、维护名册、管理表A/B/C分工考核与导入导出（本人表C仍受利益回避硬约束）。'
         : '带教老师个人权限：仅可填报本人自评（5%）与同行互评（15%），并查阅本人评价诊断与匿名合并建议。';
-      roleBanner.innerHTML = `<strong>${esc(fmtFaculty(a))}（${esc(a.role_label)}）</strong>：${desc}`;
+      roleBanner.innerHTML = `${ICO.shield}<span><strong>${esc(fmtFaculty(a))}（${esc(a.role_label)}）</strong>：${desc}</span>`;
 
       const root = document.getElementById('view-root');
       const ev = evaluateAll();
@@ -774,9 +1130,10 @@
 
     function renderDashboard(root, ev) {
       const f1 = v => v === null || v === undefined ? '-' : Number(v).toFixed(1);
+      const recentTwo = DB.roster.filter(f => f.active_months < 12).map(f => f.name).join('、') || '全员满周期';
       root.innerHTML = `
         <div class="kpi-grid">
-          <div class="kpi"><div class="kpi-lbl">在岗参评师资</div><div class="kpi-val">${ev.all.length} 位</div><div class="kpi-meta">含吴昭君、李俊杰</div></div>
+          <div class="kpi"><div class="kpi-lbl">在岗参评师资</div><div class="kpi-val">${ev.all.length} 位</div><div class="kpi-meta">含 ${esc(recentTwo)}</div></div>
           <div class="kpi"><div class="kpi-lbl">年度加权总均分</div><div class="kpi-val" style="color:var(--primary);">${ev.avgTotal}</div><div class="kpi-meta">40%学员+5%自评+15%同行+40%教管</div></div>
           <div class="kpi"><div class="kpi-lbl">优秀名额(ROUNDUP 20%)</div><div class="kpi-val" style="color:var(--success);">${ev.excCount} / ${ev.excCap}</div><div class="kpi-meta">总分≥90且学员≥85且n≥3</div></div>
           <div class="kpi"><div class="kpi-lbl">学员中位数 / 数据不足</div><div class="kpi-val" style="color:var(--teal);">${ev.deptMedian ?? '-'} <span style="font-size:13px;color:var(--warning);">/ ${ev.dataInsuffCount}人</span></div><div class="kpi-meta">有效表A共 ${ev.validResTotal} 份</div></div>
@@ -785,8 +1142,8 @@
         <div class="card">
           <div class="card-hdr">
             <div>
-              <h2 class="card-title">2026 年度师资评价汇总表（${ev.all.length}位）</h2>
-              <p class="card-sub">点击「工号 姓名」看个人诊断；所有填报自动保存在本机浏览器。</p>
+              <h2 class="card-title">${ICO.chart} 2026 年度师资评价汇总表（${ev.all.length}位）</h2>
+              <p class="card-sub">点击「工号 姓名」看个人诊断；本机填报实时保存，多终端可用「同步与导出」JSON 合并。</p>
             </div>
             <div class="btn-row">
               <button onclick="downloadCsv(false)" class="btn btn-sm">导出年度汇总CSV</button>
@@ -794,9 +1151,9 @@
               <button onclick="downloadMd()" class="btn btn-sm btn-primary">导出AKB脱敏MD</button>
             </div>
           </div>
-          <div class="filter-bar" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px;">
-            <input id="dash-search" type="search" placeholder="搜索工号或姓名…" aria-label="搜索工号或姓名" style="flex:1 1 180px;max-width:260px;min-height:40px;padding:6px 10px;border:1px solid var(--border);border-radius:8px;font-size:13px;"/>
-            <select id="dash-grade-filter" aria-label="按等级筛选" style="min-height:40px;padding:6px 10px;border:1px solid var(--border);border-radius:8px;font-size:13px;background:#fff;">
+          <div class="filter-bar" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px;">
+            <input id="dash-search" type="search" placeholder="搜索工号或姓名…" aria-label="搜索工号或姓名" style="flex:1 1 180px;max-width:260px;min-height:42px;padding:7px 12px;border:1px solid var(--border);border-radius:11px;background:var(--surface-2);font-size:14px;"/>
+            <select id="dash-grade-filter" aria-label="按等级筛选" style="min-height:42px;padding:7px 12px;border:1px solid var(--border);border-radius:11px;font-size:13.5px;background:var(--surface-2);">
               <option value="all">全部等级 (${ev.all.length})</option>
               <option value="优秀">优秀 (${ev.all.filter(r=>r.grade==='优秀').length})</option>
               <option value="良好">良好 (${ev.all.filter(r=>r.grade==='良好').length})</option>
@@ -821,7 +1178,7 @@
                     <td class="num"><strong>${r.rank ?? '-'}</strong></td>
                     <td class="col-faculty">
                       <button onclick="jumpPersonal(${r.id})" class="link-btn"><span class="num">${esc(r.emp_code)}</span> ${esc(r.name)}</button>
-                      <div style="font-size:12px;color:var(--muted);">${esc(r.title)} · ${r.active_months}月</div>
+                      <div style="font-size:11.5px;color:var(--muted);">${esc(r.title)} · ${r.active_months}月</div>
                     </td>
                     <td class="num">${r.vaCount}${r.dataInsuff ? ' <span class="pill pill-warning">不足</span>' : ''}</td>
                     <td class="num">${f1(r.effA)}</td>
@@ -841,25 +1198,25 @@
 
         <div class="grid-2">
           <div class="card">
-            <div class="card-hdr"><div><h3 class="card-title">结果分析 · 教师年度加权总分对比（对齐 Sheet 2）</h3><p class="card-sub">绿线 90 分（优秀）· 红线 70 分（合格）</p></div></div>
+            <div class="card-hdr"><div><h3 class="card-title">结果分析 · 教师年度加权总分对比</h3><p class="card-sub">绿线 90 分（优秀）· 红线 70 分（合格）</p></div></div>
             ${totalBarSvg(ev.all)}
           </div>
           <div class="card">
-            <div class="card-hdr"><div><h3 class="card-title">结果分析 · 评价等级分布（对齐 Sheet 2）</h3><p class="card-sub">优秀上限 ROUNDUP(N×20%) = ${ev.excCap} 名</p></div></div>
+            <div class="card-hdr"><div><h3 class="card-title">结果分析 · 评价等级分布</h3><p class="card-sub">优秀上限 ROUNDUP(N×20%) = ${ev.excCap} 名</p></div></div>
             ${gradePieSvg(ev.gCounts)}
           </div>
         </div>
 
         <div class="grid-2">
           <div class="card">
-            <div class="card-hdr"><h3 class="card-title">结果分析 · 等级分布与同行 Z-score 监测</h3></div>
+            <div class="card-hdr"><h3 class="card-title">等级分布与同行 Z-score 监测</h3></div>
             ${Object.entries(ev.gCounts).map(([g,cnt]) => `
               <div class="item-box row-between">
                 <span>${gradeBadge(g)}</span>
                 <span class="num"><strong>${cnt} 人</strong> (${ev.all.length ? (cnt/ev.all.length*100).toFixed(1) : '0.0'}%)</span>
               </div>
             `).join('')}
-            <div style="font-size:12px;font-weight:700;color:var(--muted);margin:10px 0 6px;">同行互评宽严度监测</div>
+            <div style="font-size:12px;font-weight:700;color:var(--muted);margin:12px 0 6px;">同行互评宽严度监测</div>
             ${ev.peerDiag.map(d => `
               <div class="item-box row-between">
                 <span><strong>${esc(d.name)}</strong> <span class="num" style="color:var(--muted);">n=${d.n} 均${d.mean.toFixed(1)} σ=${d.sd.toFixed(1)}</span></span>
@@ -869,7 +1226,7 @@
           </div>
 
           <div class="card">
-            <div class="card-hdr"><h3 class="card-title">结果分析 · 10 项维度均分（对齐 Sheet 2）</h3></div>
+            <div class="card-hdr"><h3 class="card-title">10 项核心维度均分（表A四维 + 表C六大模块）</h3></div>
             <div style="display:flex;flex-direction:column;gap:9px;margin-bottom:14px;">
               ${ev.dimAvgs.map(d => {
                 const pct = d.max ? Math.min(100, (d.avg / d.max) * 100) : 0;
@@ -885,8 +1242,8 @@
               }).join('')}
             </div>
             <div style="padding-top:10px;border-top:1px solid var(--border-soft);font-size:12px;color:var(--muted);line-height:1.75;">
-              <strong style="color:var(--navy);">⚙️ 参数设置基准（对齐 Sheet 6）：</strong>
-              学员 40% · 自评 5% · 同行 15% · 教管 40% ｜ 优秀 ≥90（且学员≥85、n≥3、上限20%即${ev.excCap}名，顺延补足）｜ 良好 ≥80 ｜ 合格 ≥70 ｜ 不合格 &lt;70或一票否决 ｜ 末3位≥85分复议暂缓(1.0)
+              <strong style="color:var(--navy);">参数设置基准：</strong>
+              学员 40% · 自评 5% · 同行 15% · 教管 40%（6大模块 10+30+30+5+15+10，取消独立加分项）｜ 优秀 ≥90（且学员≥85、n≥3、上限 ${ev.excCap} 名）｜ 良好 ≥80 ｜ 合格 ≥70 ｜ 末3位≥85分复议暂缓(1.0)
             </div>
           </div>
         </div>
@@ -912,66 +1269,228 @@
       gSel?.addEventListener('change', applyFilter);
     }
 
+    // ==================== Table A: 6-Step Progressive Card Flow ====================
+    function taStats() {
+      const dims = [0,1,2,3].map(s => {
+        let sum = 0, cnt = 0, hasLow = false;
+        for (let q = 0; q < 5; q++) {
+          const v = taWizard.answers[`${s}_${q}`];
+          if (v !== undefined) { sum += v; cnt++; if (v <= 2) hasLow = true; }
+        }
+        return { sum, cnt, hasLow };
+      });
+      const answeredCount = dims.reduce((s, d) => s + d.cnt, 0);
+      const totalScore = dims.reduce((s, d) => s + d.sum, 0);
+      return { dims, answeredCount, totalScore };
+    }
+
     function renderTableAView(root) {
+      if (!taWizard) taWizard = newTaWizard();
       const active = DB.roster.filter(f => f.status === 'active');
       const isAdmin = isFullAdmin(currentActor);
-      const nowYm = new Date().toISOString().slice(0, 7);
-      const randCode = `X2026-${String(Math.floor(100 + Math.random() * 899))}`;
-      const rubricHtml = TABLE_A_RUBRIC.map((sec, sIdx) => `
-        <div class="full-col" style="border:1px solid var(--border-soft);border-radius:10px;padding:10px 12px;background:#F8FAFC;">
-          <div class="row-between" style="margin-bottom:6px;">
-            <strong style="font-size:13px;color:var(--navy);">${sec.title}</strong>
-            <span class="pill pill-primary" id="w-sub-${sec.key}">小计 20/25</span>
+      const st = taStats();
+      const step = clamp(taWizard.step, 1, 6);
+      const stepNames = ['1·身份', '2·态度', '3·内容', '4·方法', '5·效果', '6·提交'];
+      const targetFac = active.find(f => String(f.id) === String(taWizard.fid));
+
+      const stickyBar = `
+        <div id="ta-sticky-bar" class="ta-sticky">
+          <div class="row-between">
+            <div style="font-size:13px;font-weight:700;color:var(--navy);">
+              表A 规培出科评价 · 第 <span id="ta-step-num">${step}</span> / 6 步
+              <span style="font-weight:500;color:var(--muted);margin-left:6px;">${step === 1 ? '身份与安心确认' : (step <= 5 ? TABLE_A_RUBRIC[step-2].short : '总分回显与轻量评语')}</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;white-space:nowrap;">
+              <span class="pill pill-muted" id="ta-ans-badge">已选 ${st.answeredCount}/20 题</span>
+              <span class="pill pill-primary" id="w-ta-total" style="font-size:13px;">实时总分 <strong>${st.totalScore}</strong>/100</span>
+            </div>
           </div>
-          ${sec.items.map((txt, qIdx) => {
-            const fname = `wq_${sIdx}_${qIdx}`;
-            return `
-              <div style="padding:6px 0;border-top:1px solid #E2E8F0;">
-                <div style="font-size:12.5px;margin-bottom:5px;color:#1E293B;">${sIdx * 5 + qIdx + 1}. ${esc(txt)}</div>
-                <div style="display:flex;gap:5px;flex-wrap:wrap;">
-                  ${[5,4,3,2,1].map(sc => `
-                    <label style="display:inline-flex;align-items:center;gap:3px;font-size:12px;padding:4px 9px;border:1px solid #CBD5E1;border-radius:6px;background:#fff;cursor:pointer;">
-                      <input type="radio" name="${fname}" value="${sc}" data-sec="${sec.key}" ${sc===4?'checked':''}/> ${sc}分
-                    </label>
-                  `).join('')}
+          <div class="ta-steps">
+            ${stepNames.map((nm, idx) => {
+              const sNo = idx + 1;
+              const isDone = (sNo === 1 && Boolean(taWizard.fid)) || (sNo >= 2 && sNo <= 5 && st.dims[sNo-2].cnt === 5) || (sNo === 6 && st.answeredCount === 20);
+              return `<button type="button" class="ta-step-dot ${sNo === step ? 'cur' : (isDone ? 'done' : '')}" onclick="taGoStep(${sNo})">${nm}</button>`;
+            }).join('')}
+          </div>
+          <div class="ta-prog-track"><div class="ta-prog-fill" style="width:${((step / 6) * 100).toFixed(1)}%;"></div></div>
+        </div>
+      `;
+
+      let stepBody = '';
+      if (taWizard.submittedInfo) {
+        const si = taWizard.submittedInfo;
+        stepBody = `
+          <div class="card card-hero" style="text-align:center;padding:28px 18px;">
+            <span class="pill pill-success" style="font-size:13px;padding:4px 12px;">匿名提交成功</span>
+            <h2 style="margin:12px 0 6px;font-size:20px;color:var(--navy);">感谢您对 ${esc(si.facultyLabel)} 的出科评价</h2>
+            <p class="card-sub" style="font-size:13.5px;">匿名编码 <strong>${esc(si.code)}</strong> · 评价总分 <strong>${si.total}</strong> / 100（${si.month}）</p>
+            <p style="font-size:12.5px;color:var(--muted);max-width:460px;margin:10px auto 18px;">数据已脱敏存入系统。单名带教老师满 3 份有效评价后方聚合反馈文字建议，严格保护学员隐私。</p>
+            <button type="button" class="btn btn-primary" onclick="taResetWizard()">继续评价下一位带教老师</button>
+          </div>
+        `;
+      } else if (step === 1) {
+        stepBody = `
+          <div class="card">
+            <div class="card-hdr">
+              <div>
+                <h2 class="card-title">${ICO.grad} Step 1 · 选择带教老师与安心确认</h2>
+                <p class="card-sub">请核对当月实际带教您的临床指导老师（工号 + 姓名），系统采用 6 步渐进填报、无预填分值。</p>
+              </div>
+            </div>
+            <div class="item-box" style="background:rgba(5,150,105,0.06);border-color:rgba(5,150,105,0.22);color:var(--success);margin-bottom:14px;">
+              <strong>严格匿名 · 仅聚合反馈</strong>：评价不采集学员真实姓名或学号；单名带教老师不足 3 份有效评价绝不向本人展示任何原始文字建议。
+            </div>
+            <form id="f-ta-step1" class="form-grid">
+              <div class="field">
+                <label>请选择您当月的带教老师 *</label>
+                <select id="ta-fid" name="fid" required>
+                  <option value="">-- 请选择当月带教老师（工号 姓名） --</option>
+                  ${active.map(f=>`<option value="${f.id}" ${String(f.id)===String(taWizard.fid)?'selected':''}>${esc(fmtFaculty(f))}（${esc(f.title)}）</option>`).join('')}
+                </select>
+              </div>
+              <div class="field">
+                <label>轮转出科月份 *</label>
+                <input id="ta-month" name="month" type="month" value="${esc(taWizard.month)}" required/>
+              </div>
+              <div class="field full-col">
+                <label>自动生成的匿名评价编码（严禁填写中文实名）*</label>
+                <div style="display:flex;gap:8px;align-items:center;">
+                  <input id="ta-code" name="code" value="${esc(taWizard.code)}" required style="flex:1;"/>
+                  <button type="button" class="btn btn-soft" onclick="taRegenCode()" style="white-space:nowrap;">换一个编码</button>
                 </div>
               </div>
-            `;
-          }).join('')}
-        </div>
-      `).join('');
-
-      root.innerHTML = `
-        <div class="card">
-          <div class="card-hdr">
-            <div>
-              <h2 class="card-title">🎓 表A · 指导老师教学质量评价表（5分制 · 满分100 · 权重40%）</h2>
-              <p class="card-sub">17位规培学员出科当天扫码免登录填写；按医院《表1》全部 20 项指标逐项打分（5=非常满意…1=不满意），系统自动汇总总分。</p>
+              <div class="full-col">
+                <button type="submit" id="ta-step1-next" class="btn btn-primary" style="width:100%;font-size:15px;">开始分维评价（4 个维度 · 20 题）→</button>
+              </div>
+            </form>
+          </div>
+        `;
+      } else if (step >= 2 && step <= 5) {
+        const sIdx = step - 2;
+        const sec = TABLE_A_RUBRIC[sIdx];
+        const dimStat = st.dims[sIdx];
+        const missing = 5 - dimStat.cnt;
+        const nextLabel = step < 5 ? `下一步：${TABLE_A_RUBRIC[sIdx + 1].short} →` : '下一步：总分回显与评语 →';
+        stepBody = `
+          <div class="card">
+            <div class="card-hdr">
+              <div>
+                <h2 class="card-title">${esc(sec.title)}</h2>
+                <p class="card-sub">对象：<strong>${esc(fmtFaculty(targetFac))}</strong> · ${esc(taWizard.month)} · 请结合实际带教体验逐题点选（无默认预选分）</p>
+              </div>
+              <div style="text-align:right;white-space:nowrap;">
+                <span class="pill pill-primary" id="w-sub-${sec.key}" style="font-size:13px;">本维小计 ${dimStat.sum}/25</span>
+                <div style="font-size:11px;color:var(--muted);margin-top:3px;" id="ta-dim-cnt">本屏已选 ${dimStat.cnt}/5 题</div>
+              </div>
             </div>
-            <div style="text-align:right;white-space:nowrap;">
-              <div style="font-size:11px;color:var(--muted);">当前总分</div>
-              <div id="w-ta-total" style="font-size:22px;font-weight:800;color:var(--primary);">80 <span style="font-size:11px;color:var(--muted);">/100</span></div>
+
+            <div id="ta-q-list">
+              ${sec.items.map((txt, qIdx) => {
+                const qKey = `${sIdx}_${qIdx}`;
+                const chosen = taWizard.answers[qKey];
+                const capText = chosen ? `${chosen} 分 · ${TABLE_A_LABELS[chosen]}` : '请点选分值（5=非常满意 → 1=不满意）';
+                return `
+                  <div class="ta-q-card" id="ta-q-${qKey}" data-qkey="${qKey}">
+                    <div class="ta-q-title">${sIdx * 5 + qIdx + 1}. ${esc(txt)}</div>
+                    <div class="seg-5" role="radiogroup" aria-label="${esc(txt)}">
+                      ${[5,4,3,2,1].map(sc => {
+                        const isSel = chosen === sc;
+                        const activeCls = isSel ? (sc >= 4 ? 'active-high' : sc === 3 ? 'active-mid' : sc === 2 ? 'active-warn' : 'active-low') : '';
+                        return `<button type="button" class="seg-btn ${activeCls}" data-q="${qKey}" data-val="${sc}" aria-pressed="${isSel}">${sc}<span style="font-size:10px;font-weight:500;opacity:0.9;">分</span></button>`;
+                      }).join('')}
+                    </div>
+                    <div class="ta-q-cap">
+                      <span id="ta-cap-${qKey}" style="color:${chosen ? (chosen>=4?'var(--teal)':chosen===3?'var(--muted)':chosen===2?'var(--warning)':'var(--danger)') : 'var(--muted)'};">${capText}</span>
+                      <span style="font-size:11px;color:var(--muted);">第 ${qIdx+1}/5 题</span>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+
+            <div id="ta-low-drawer" class="ta-drawer ${dimStat.hasLow ? 'open' : ''}">
+              <div class="ta-drawer-inner">
+                <div class="ta-drawer-box">
+                  <div style="font-size:13px;font-weight:700;display:flex;align-items:center;gap:6px;">
+                    ${ICO.warn} 方便简单勾选或写明具体环节吗？仅用于匿名改进（选填）
+                  </div>
+                  <div class="tag-cloud" style="margin:8px 0;">
+                    ${sec.chips.map(ch => {
+                      const activeChip = (taWizard.lowChips[sec.key] || []).includes(ch);
+                      return `<button type="button" class="q-tag ${activeChip ? 'active' : ''}" data-low-chip="${esc(ch)}" data-sec="${sec.key}">${esc(ch)}</button>`;
+                    }).join('')}
+                  </div>
+                  <input id="ta-low-note" type="text" value="${esc(taWizard.lowNotes[sec.key] || '')}" placeholder="选填：如具体日期/环节建议（勿含患者姓名或住院号）" style="width:100%;min-height:42px;padding:8px 11px;border-radius:10px;border:1px solid #FCD34D;background:#FFFFFF;font-size:14px;"/>
+                </div>
+              </div>
+            </div>
+
+            <div class="row-between" style="margin-top:16px;padding-top:12px;border-top:1px solid var(--border-soft);">
+              <button type="button" class="btn btn-soft" onclick="taGoStep(${step - 1})">← 上一步</button>
+              <button type="button" id="ta-next-btn" class="btn ${missing > 0 ? 'btn-soft' : 'btn-primary'}" style="${missing > 0 ? 'border-color:#F59E0B;color:#92400E;background:#FFFBEB;' : ''}" onclick="taTryNext(${step})">
+                ${missing > 0 ? `还有 ${missing} 题未选 · 定位漏题` : nextLabel}
+              </button>
             </div>
           </div>
-          <form id="f-ta" class="form-grid">
-            <div class="field"><label>请选择您当月的带教老师 *</label><select name="fid" required><option value="">-- 请选择当月带教老师 --</option>${active.map(f=>`<option value="${f.id}">${esc(fmtFaculty(f))}（${esc(f.title)}）</option>`).join('')}</select></div>
-            <div class="field"><label>轮转出科月份 *</label><input name="month" type="month" value="${nowYm}" required/></div>
-            <div class="field"><label>匿名评价编号（自动生成，严禁填中文实名）*</label><input name="code" value="${randCode}" required/></div>
-            ${rubricHtml}
-            <div class="field full-col"><label>住培医师意见与建议（匿名聚合后反馈，严禁含患者信息）</label><textarea name="comm" placeholder="请写明带教亮点或具体改进建议"></textarea></div>
-            <div class="full-col"><button type="submit" class="btn btn-primary" style="width:100%;padding:12px;font-size:15px;">匿名提交当月带教评价（表A）</button></div>
-          </form>
-        </div>
+        `;
+      } else {
+        const [d0, d1, d2, d3] = st.dims;
+        stepBody = `
+          <div class="card">
+            <div class="card-hdr">
+              <div>
+                <h2 class="card-title">${ICO.grad} Step 6 · 总分回显与轻量评语</h2>
+                <p class="card-sub">被评带教老师：<strong>${esc(fmtFaculty(targetFac))}</strong> · ${esc(taWizard.month)} · 编码 ${esc(taWizard.code)}</p>
+              </div>
+              <div style="text-align:right;white-space:nowrap;">
+                <div style="font-size:11.5px;color:var(--muted);">表A 综合得分</div>
+                <div style="font-size:26px;font-weight:800;color:var(--primary);font-variant-numeric:tabular-nums;">${st.totalScore} <span style="font-size:13px;color:var(--muted);font-weight:600;">/ 100</span></div>
+              </div>
+            </div>
+
+            <div class="grid-2" style="align-items:center;margin-bottom:14px;">
+              <div>${tableARadarSvg(d0.sum, d1.sum, d2.sum, d3.sum)}</div>
+              <div style="display:flex;flex-direction:column;gap:8px;">
+                ${TABLE_A_RUBRIC.map((sec, i) => `
+                  <button type="button" onclick="taGoStep(${i+2})" class="item-box row-between" style="width:100%;margin-bottom:0;cursor:pointer;text-align:left;">
+                    <span style="font-weight:600;color:var(--navy);">${esc(sec.short)}（点击可修改）</span>
+                    <span class="pill ${st.dims[i].sum >= 20 ? 'pill-success' : st.dims[i].sum >= 15 ? 'pill-primary' : 'pill-warning'}">${st.dims[i].sum} / 25</span>
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+
+            <form id="f-ta-submit">
+              <div style="font-size:12.5px;font-weight:700;color:var(--navy);">麻醉带教高频短评标签（点选即自动带入评语框）</div>
+              <div class="tag-cloud" id="ta-quick-tags">
+                ${TABLE_A_QUICK_TAGS.map(t => `<button type="button" class="q-tag ${taWizard.selectedTags.includes(t) ? 'active' : ''}" data-qtag="${esc(t)}">${esc(t)}</button>`).join('')}
+              </div>
+              <div class="field">
+                <label>住培医师意见与建议（匿名聚合后反馈，严禁含患者姓名/住院号）</label>
+                <textarea id="ta-comm" name="comm" placeholder="可直接点选上方短评标签，或补充具体亮点与改进建议">${esc(taWizard.comments)}</textarea>
+              </div>
+              <div class="row-between" style="margin-top:14px;">
+                <button type="button" class="btn btn-soft" onclick="taGoStep(5)">← 返回检查第4维</button>
+                <button type="submit" class="btn btn-primary" style="min-width:190px;font-size:15px;">匿名提交当月评价（表A）</button>
+              </div>
+            </form>
+          </div>
+        `;
+      }
+
+      root.innerHTML = `
+        ${taWizard.submittedInfo ? '' : stickyBar}
+        ${stepBody}
         ${isAdmin ? `
         <div class="card">
           <div class="card-hdr"><h3 class="card-title">已回收表A明细（共 ${DB.tableA.length} 份 · 仅全权限教管可见）</h3></div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>匿名编号</th><th>被评师资</th><th>月份</th><th class="num">态度</th><th class="num">内容</th><th class="num">方法</th><th class="num">效果</th><th class="num">总分</th><th>状态</th></tr></thead>
+              <thead><tr><th>匿名编号</th><th class="col-faculty">被评师资</th><th>月份</th><th class="num">态度</th><th class="num">内容</th><th class="num">方法</th><th class="num">效果</th><th class="num">总分</th><th>状态</th></tr></thead>
               <tbody>
                 ${DB.tableA.slice().reverse().slice(0,25).map(x => {
                   const f = DB.roster.find(r=>r.id===x.fid);
-                  return `<tr><td class="num">${esc(x.rater_code)}</td><td><strong>${esc(fmtFaculty(f))}</strong></td><td class="num">${esc(x.month)}</td><td class="num">${x.a1}</td><td class="num">${x.a2}</td><td class="num">${x.a3}</td><td class="num">${x.a4}</td><td class="num"><strong>${x.total}</strong></td><td><button onclick="toggleValidA(${x.id})" class="btn btn-sm ${x.valid?'btn-success':'btn-danger'}">${x.valid?'有效':'已剔除'}</button></td></tr>`;
+                  return `<tr><td class="num">${esc(x.rater_code)}</td><td class="col-faculty"><strong>${esc(fmtFaculty(f))}</strong></td><td class="num">${esc(x.month)}</td><td class="num">${x.a1}</td><td class="num">${x.a2}</td><td class="num">${x.a3}</td><td class="num">${x.a4}</td><td class="num"><strong>${x.total}</strong></td><td><button onclick="toggleValidA(${x.id})" class="btn btn-sm ${x.valid?'btn-success':'btn-danger'}">${x.valid?'有效':'已剔除'}</button></td></tr>`;
                 }).join('')}
               </tbody>
             </table>
@@ -979,50 +1498,247 @@
         </div>` : ''}
       `;
 
-      const formEl = document.getElementById('f-ta');
-      function calcRubric() {
-        const sums = { a1:0, a2:0, a3:0, a4:0 };
-        formEl.querySelectorAll('input[type="radio"]:checked').forEach(inp => { sums[inp.dataset.sec] += Number(inp.value); });
-        let tot = 0;
-        Object.entries(sums).forEach(([k, v]) => {
-          tot += v;
-          const b = document.getElementById(`w-sub-${k}`);
-          if (b) b.textContent = `小计 ${v}/25`;
-        });
-        const tEl = document.getElementById('w-ta-total');
-        if (tEl) tEl.innerHTML = `${tot} <span style="font-size:11px;color:var(--muted);">/100</span>`;
-        return sums;
+      // Bind Step 1 events
+      const fStep1 = document.getElementById('f-ta-step1');
+      if (fStep1) {
+        fStep1.onsubmit = (e) => {
+          e.preventDefault();
+          const fid = document.getElementById('ta-fid').value;
+          const month = document.getElementById('ta-month').value;
+          const code = document.getElementById('ta-code').value.trim();
+          if (!fid) return toast('请先选择您当月的带教老师', 'warn');
+          if (/[\u4e00-\u9fa5]/.test(code)) return toast('匿名编码严禁填写中文实名，请用流水号如 X2026-108', 'err');
+          taWizard.fid = fid;
+          taWizard.month = month;
+          taWizard.code = code;
+          taWizard.step = 2;
+          renderAll();
+        };
       }
-      formEl.addEventListener('change', calcRubric);
-      calcRubric();
 
-      formEl.onsubmit = (e) => {
-        e.preventDefault();
-        const fd = new FormData(e.target);
-        if (!fd.get('fid')) return toast('请先选择您当月的带教老师', 'warn');
-        const code = fd.get('code').trim();
-        const comm = fd.get('comm') || '';
-        if (/[\u4e00-\u9fa5]/.test(code)) return toast('评价人编号严禁填写中文实名，请用流水号如 X2026-108', 'err');
-        if (hasPii(comm)) return toast('触发隐私脱敏红线：禁止录入手机号/患者住院号', 'err');
-        const { a1, a2, a3, a4 } = calcRubric();
-        const tgt = DB.roster.find(f => f.id === +fd.get('fid'));
-        DB.tableA.push({
-          id: ++DB.nextId, fid: +fd.get('fid'), emp_code: tgt?.emp_code || '',
-          rater_code: code, month: fd.get('month'), a1, a2, a3, a4,
-          total: +(a1+a2+a3+a4).toFixed(1), valid: true, comments: comm,
-          updatedAt: new Date().toISOString(), is_user_entry: true,
+      // Bind Step 2-5 live segment buttons (update DOM smoothly without losing focus/scroll, pop animation)
+      if (step >= 2 && step <= 5) {
+        const sIdx = step - 2;
+        const sec = TABLE_A_RUBRIC[sIdx];
+        root.querySelectorAll('.seg-btn').forEach(btn => {
+          btn.onclick = () => {
+            const qKey = btn.dataset.q;
+            const val = Number(btn.dataset.val);
+            taWizard.answers[qKey] = val;
+
+            // Update group visuals
+            const qCard = document.getElementById(`ta-q-${qKey}`);
+            qCard.classList.remove('q-missing');
+            qCard.querySelectorAll('.seg-btn').forEach(b => {
+              b.className = 'seg-btn';
+              b.setAttribute('aria-pressed', 'false');
+            });
+            const cls = val >= 4 ? 'active-high' : val === 3 ? 'active-mid' : val === 2 ? 'active-warn' : 'active-low';
+            btn.classList.add(cls, 'seg-pop');
+            btn.setAttribute('aria-pressed', 'true');
+            setTimeout(() => btn.classList.remove('seg-pop'), 180);
+
+            const capEl = document.getElementById(`ta-cap-${qKey}`);
+            capEl.textContent = `${val} 分 · ${TABLE_A_LABELS[val]}`;
+            capEl.style.color = val >= 4 ? 'var(--teal)' : val === 3 ? 'var(--muted)' : val === 2 ? 'var(--warning)' : 'var(--danger)';
+
+            // Update live totals & low-score drawer & Next button
+            const ns = taStats();
+            const ds = ns.dims[sIdx];
+            const missing = 5 - ds.cnt;
+            document.getElementById('ta-ans-badge').textContent = `已选 ${ns.answeredCount}/20 题`;
+            document.getElementById('w-ta-total').innerHTML = `实时总分 <strong>${ns.totalScore}</strong>/100`;
+            document.getElementById(`w-sub-${sec.key}`).textContent = `本维小计 ${ds.sum}/25`;
+            document.getElementById('ta-dim-cnt').textContent = `本屏已选 ${ds.cnt}/5 题`;
+
+            const drawer = document.getElementById('ta-low-drawer');
+            if (ds.hasLow) drawer.classList.add('open'); else drawer.classList.remove('open');
+
+            const nextBtn = document.getElementById('ta-next-btn');
+            if (missing > 0) {
+              nextBtn.className = 'btn btn-soft';
+              nextBtn.style.cssText = 'border-color:#F59E0B;color:#92400E;background:#FFFBEB;';
+              nextBtn.textContent = `还有 ${missing} 题未选 · 定位漏题`;
+            } else {
+              nextBtn.className = 'btn btn-primary';
+              nextBtn.style.cssText = '';
+              nextBtn.textContent = step < 5 ? `下一步：${TABLE_A_RUBRIC[sIdx + 1].short} →` : '下一步：总分回显与评语 →';
+            }
+          };
         });
-        saveDB();
-        toast(`已匿名提交对「${fmtFaculty(tgt)}」的当月评价（总分 ${(a1+a2+a3+a4).toFixed(1)}）！`);
-        renderAll();
-      };
+
+        root.querySelectorAll('[data-low-chip]').forEach(chip => {
+          chip.onclick = () => {
+            const c = chip.dataset.lowChip;
+            const list = taWizard.lowChips[sec.key] || [];
+            if (list.includes(c)) {
+              taWizard.lowChips[sec.key] = list.filter(x => x !== c);
+              chip.classList.remove('active');
+            } else {
+              list.push(c);
+              taWizard.lowChips[sec.key] = list;
+              chip.classList.add('active');
+            }
+          };
+        });
+        const lowInp = document.getElementById('ta-low-note');
+        if (lowInp) lowInp.oninput = () => { taWizard.lowNotes[sec.key] = lowInp.value; };
+      }
+
+      // Bind Step 6 quick tags + final submit
+      if (step === 6) {
+        const commEl = document.getElementById('ta-comm');
+        if (commEl) commEl.oninput = () => { taWizard.comments = commEl.value; };
+        root.querySelectorAll('[data-qtag]').forEach(tagBtn => {
+          tagBtn.onclick = () => {
+            const t = tagBtn.dataset.qtag;
+            const idx = taWizard.selectedTags.indexOf(t);
+            const curParts = commEl.value.split(/[；;\n]/).map(s => s.trim()).filter(Boolean);
+            if (idx >= 0) {
+              taWizard.selectedTags.splice(idx, 1);
+              tagBtn.classList.remove('active');
+              commEl.value = curParts.filter(p => p !== t).join('；');
+            } else {
+              taWizard.selectedTags.push(t);
+              tagBtn.classList.add('active');
+              if (!curParts.includes(t)) curParts.push(t);
+              commEl.value = curParts.join('；');
+            }
+            taWizard.comments = commEl.value;
+          };
+        });
+
+        const fSub = document.getElementById('f-ta-submit');
+        if (fSub) fSub.onsubmit = (e) => {
+          e.preventDefault();
+          if (!taWizard.fid) return toast('请先返回第 1 步选择带教老师', 'warn');
+          const curStats = taStats();
+          if (curStats.answeredCount < 20) {
+            const firstMiss = [0,1,2,3].find(s => curStats.dims[s].cnt < 5);
+            toast(`还有 ${20 - curStats.answeredCount} 题未完成，已为您跳转至对应维度`, 'warn');
+            taWizard.step = firstMiss + 2;
+            renderAll();
+            return;
+          }
+          if (/[\u4e00-\u9fa5]/.test(taWizard.code)) return toast('匿名编码严禁填写中文实名', 'err');
+          const extraFollowups = TABLE_A_RUBRIC.map((sec, idx) => {
+            if (!curStats.dims[idx].hasLow) return '';
+            const bits = [...(taWizard.lowChips[sec.key] || []), (taWizard.lowNotes[sec.key] || '').trim()].filter(Boolean);
+            return bits.length ? `[${sec.short}待改进: ${bits.join('、')}]` : '';
+          }).filter(Boolean);
+          const rawComm = [taWizard.comments.trim(), ...extraFollowups].filter(Boolean).join(' ');
+          if (hasPii(rawComm)) return toast('触发隐私脱敏红线：禁止录入手机号/身份证/患者住院号', 'err');
+
+          const tgt = DB.roster.find(f => String(f.id) === String(taWizard.fid));
+          const [a1, a2, a3, a4] = curStats.dims.map(d => d.sum);
+          const total = +(a1 + a2 + a3 + a4).toFixed(1);
+          DB.tableA.push({
+            id: ++DB.nextId, fid: +taWizard.fid, emp_code: tgt?.emp_code || '',
+            rater_code: taWizard.code, month: taWizard.month,
+            a1, a2, a3, a4, item_scores: { ...taWizard.answers },
+            total, valid: true, comments: rawComm,
+            updatedAt: new Date().toISOString(), is_user_entry: true,
+          });
+          saveDB();
+          taWizard.submittedInfo = { facultyLabel: fmtFaculty(tgt), total, code: taWizard.code, month: taWizard.month };
+          toast(`已匿名提交对「${fmtFaculty(tgt)}」的当月评价（总分 ${total}）！`);
+          renderAll();
+        };
+      }
     }
+
+    function taGoStep(targetStep) {
+      if (!taWizard) taWizard = newTaWizard();
+      if (targetStep > 1 && !taWizard.fid) {
+        const fidEl = document.getElementById('ta-fid');
+        if (fidEl && fidEl.value) taWizard.fid = fidEl.value;
+        else return toast('请先在第 1 步选择您当月的带教老师', 'warn');
+      }
+      if (targetStep === 6) {
+        const curStats = taStats();
+        if (curStats.answeredCount < 20) {
+          toast(`尚有 ${20 - curStats.answeredCount} 题未评分，请完成 4 个维度全部 20 题后查看汇总`, 'warn');
+          return;
+        }
+      }
+      taWizard.step = clamp(targetStep, 1, 6);
+      renderAll();
+      window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    }
+
+    function taTryNext(curStep) {
+      const sIdx = curStep - 2;
+      const missingKeys = [];
+      for (let q = 0; q < 5; q++) {
+        const qKey = `${sIdx}_${q}`;
+        if (taWizard.answers[qKey] === undefined) missingKeys.push(qKey);
+      }
+      if (missingKeys.length > 0) {
+        missingKeys.forEach(k => document.getElementById(`ta-q-${k}`)?.classList.add('q-missing'));
+        const firstEl = document.getElementById(`ta-q-${missingKeys[0]}`);
+        if (firstEl) {
+          const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+          firstEl.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'center' });
+        }
+        toast(`本维度还有 ${missingKeys.length} 题未选，已定位到漏题`, 'warn');
+        return;
+      }
+      taWizard.step = curStep + 1;
+      renderAll();
+      window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    }
+
+    function taRegenCode() {
+      if (!taWizard) return;
+      taWizard.code = `X2026-${String(Math.floor(100 + Math.random() * 899))}`;
+      const inp = document.getElementById('ta-code');
+      if (inp) inp.value = taWizard.code;
+    }
+
+    function taResetWizard() {
+      taWizard = newTaWizard();
+      renderAll();
+    }
+
     function toggleValidA(id) {
       const r = DB.tableA.find(x => x.id === id);
       if (!currentActor.is_edu_office && r.fid === currentActor.id) return toast('利益回避拦截：不可修改本人学员评价有效性', 'warn');
       r.valid = !r.valid;
       saveDB();
       renderAll();
+    }
+
+    // ==================== Table B: Slider + Ticks + 0.5 Stepper + No Defaults + Variance Hint ====================
+    const TABLE_B_DIMS = [
+      { key: 'b1', label: '教学投入', max: 30 },
+      { key: 'b2', label: '教学能力', max: 40 },
+      { key: 'b3', label: '教研协作', max: 20 },
+      { key: 'b4', label: '师德师风', max: 10 },
+    ];
+
+    function renderTableBSliders(prefix) {
+      return TABLE_B_DIMS.map(d => {
+        const t30 = +(d.max * 0.3).toFixed(1), t60 = +(d.max * 0.6).toFixed(1), t80 = +(d.max * 0.8).toFixed(1);
+        return `
+          <div class="tb-item" data-tb-dim="${prefix}-${d.key}">
+            <div class="row-between">
+              <label style="font-size:12.5px;font-weight:700;color:var(--navy);">${d.label}（0–${d.max} 分）</label>
+              <span class="pill pill-muted" id="${prefix}-${d.key}-badge">未评分</span>
+            </div>
+            <div class="tb-ctrl-row">
+              <input type="range" class="tb-range" id="${prefix}-${d.key}-range" min="0" max="${d.max}" step="0.5" value="${t60}" data-unset="1" aria-label="${d.label}滑块"/>
+              <div class="tb-stepper">
+                <button type="button" class="tb-step-btn" data-step="${prefix}-${d.key}" data-delta="-0.5" aria-label="${d.label}减0.5">−</button>
+                <input type="number" class="tb-num-inp" id="${prefix}-${d.key}-num" name="${d.key}" min="0" max="${d.max}" step="0.5" placeholder="未填" aria-label="${d.label}数值"/>
+                <button type="button" class="tb-step-btn" data-step="${prefix}-${d.key}" data-delta="0.5" aria-label="${d.label}加0.5">+</button>
+              </div>
+            </div>
+            <div class="tb-ticks">
+              <span>0</span><span>${t30} (30%)</span><span>${t60} (及格)</span><span>${t80} (良好)</span><span>${d.max} (满分)</span>
+            </div>
+          </div>
+        `;
+      }).join('');
     }
 
     function renderTableBView(root) {
@@ -1035,26 +1751,27 @@
       root.innerHTML = `
         <div class="grid-2">
           <div class="card">
-            <div class="card-hdr"><div><h2 class="card-title">🪞 表B · 教师自评（权重 5% · 满分 100）</h2><p class="card-sub">投入30 + 能力40 + 教研协作20 + 师德10</p></div></div>
+            <div class="card-hdr">
+              <div><h2 class="card-title">${ICO.user} 表B · 教师自评（权重 5% · 满分 100）</h2><p class="card-sub">无预设默认分；支持滑块或 0.5 步进微调（投入30+能力40+协作20+师德10）</p></div>
+              <span class="pill pill-muted" id="sb-total-badge">待评分 (0/4)</span>
+            </div>
             ${isEdu ? '<p class="card-sub">科教科复核员不参与教师自评。</p>' : `
             <form id="f-sb" class="form-grid">
-              <div class="field"><label>教学投入 (0-30)</label><input name="b1" type="number" step="0.5" min="0" max="30" value="26" required/></div>
-              <div class="field"><label>教学能力 (0-40)</label><input name="b2" type="number" step="0.5" min="0" max="40" value="35" required/></div>
-              <div class="field"><label>教研协作 (0-20)</label><input name="b3" type="number" step="0.5" min="0" max="20" value="17" required/></div>
-              <div class="field"><label>师德师风 (0-10)</label><input name="b4" type="number" step="0.5" min="0" max="10" value="9" required/></div>
-              <div class="full-col"><button type="submit" class="btn btn-primary" style="width:100%;">保存本人自评(5%)</button></div>
+              ${renderTableBSliders('sb')}
+              <div class="full-col"><button id="sb-submit-btn" type="submit" class="btn btn-primary" style="width:100%;" disabled>请先完成全部 4 项自评打分</button></div>
             </form>`}
           </div>
           <div class="card">
-            <div class="card-hdr"><div><h2 class="card-title">🤝 表B · 同行互评（权重 15% · 满分 100）</h2><p class="card-sub">每位教师 ≥2 份，排除本人，自动监测 Z-score 区分度</p></div></div>
+            <div class="card-hdr">
+              <div><h2 class="card-title">${ICO.peer} 表B · 同行互评（权重 15% · 满分 100）</h2><p class="card-sub">每位教师 ≥2 份，自动监测同行打分方差与 Z-score 区分度</p></div>
+              <span class="pill pill-muted" id="pb-total-badge">待评分 (0/4)</span>
+            </div>
             ${isEdu ? '<p class="card-sub">同行互评由科内医师互相填报。</p>' : `
             <form id="f-pb" class="form-grid">
-              <div class="field full-col"><label>被评同行（排除本人）</label><select name="fid">${optsNoSelf.map(f=>`<option value="${f.id}">${esc(fmtFaculty(f))}（${esc(f.title)}）</option>`).join('')}</select></div>
-              <div class="field"><label>教学投入 (0-30)</label><input name="b1" type="number" step="0.5" min="0" max="30" value="26" required/></div>
-              <div class="field"><label>教学能力 (0-40)</label><input name="b2" type="number" step="0.5" min="0" max="40" value="35" required/></div>
-              <div class="field"><label>教研协作 (0-20)</label><input name="b3" type="number" step="0.5" min="0" max="20" value="17" required/></div>
-              <div class="field"><label>师德师风 (0-10)</label><input name="b4" type="number" step="0.5" min="0" max="10" value="9" required/></div>
-              <div class="full-col"><button type="submit" class="btn btn-primary" style="width:100%;">提交同行互评(15%)</button></div>
+              <div class="field full-col"><label>被评同行（排除本人）*</label><select id="pb-fid" name="fid">${optsNoSelf.map(f=>`<option value="${f.id}">${esc(fmtFaculty(f))}（${esc(f.title)}）</option>`).join('')}</select></div>
+              ${renderTableBSliders('pb')}
+              <div id="peer-var-hint" class="full-col hidden" style="padding:10px 12px;border-radius:12px;background:#FFFBEB;border:1px solid #FDE68A;color:#92400E;font-size:12.5px;font-weight:600;"></div>
+              <div class="full-col"><button id="pb-submit-btn" type="submit" class="btn btn-primary" style="width:100%;" disabled>请先完成全部 4 项同行打分</button></div>
             </form>`}
           </div>
         </div>
@@ -1062,22 +1779,122 @@
           <div class="card-hdr"><h3 class="card-title">${isFullAdmin(currentActor) ? '表B 最近录入记录' : '我提交的表B自评与同行互评记录'}（${myRecords.length} 条）</h3></div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>类型</th><th>被评师资</th><th class="num">投入(30)</th><th class="num">能力(40)</th><th class="num">协作(20)</th><th class="num">师德(10)</th><th class="num">总分</th></tr></thead>
+              <thead><tr><th>类型</th><th class="col-faculty">被评师资</th><th class="num">投入(30)</th><th class="num">能力(40)</th><th class="num">协作(20)</th><th class="num">师德(10)</th><th class="num">总分</th></tr></thead>
               <tbody>
                 ${myRecords.map(x => {
                   const f = DB.roster.find(r => r.id === x.fid);
-                  return `<tr><td><span class="pill ${x.type==='self'?'pill-muted':'pill-primary'}">${x.type==='self'?'自评(5%)':'互评(15%)'}</span></td><td><strong>${esc(fmtFaculty(f))}</strong></td><td class="num">${x.b1}</td><td class="num">${x.b2}</td><td class="num">${x.b3}</td><td class="num">${x.b4}</td><td class="num"><strong>${x.total}</strong></td></tr>`;
+                  return `<tr><td><span class="pill ${x.type==='self'?'pill-muted':'pill-primary'}">${x.type==='self'?'自评(5%)':'互评(15%)'}</span></td><td class="col-faculty"><strong>${esc(fmtFaculty(f))}</strong></td><td class="num">${x.b1}</td><td class="num">${x.b2}</td><td class="num">${x.b3}</td><td class="num">${x.b4}</td><td class="num"><strong>${x.total}</strong></td></tr>`;
                 }).join('')}
               </tbody>
             </table>
           </div>
         </div>
       `;
+
+      function bindTableBForm(prefix, formId, submitBtnId, defaultBtnText, onExtraUpdate) {
+        const formEl = document.getElementById(formId);
+        if (!formEl) return;
+        const state = { b1: null, b2: null, b3: null, b4: null };
+
+        function syncDim(key, val) {
+          const meta = TABLE_B_DIMS.find(d => d.key === key);
+          const numEl = document.getElementById(`${prefix}-${key}-num`);
+          const rngEl = document.getElementById(`${prefix}-${key}-range`);
+          const bdgEl = document.getElementById(`${prefix}-${key}-badge`);
+          if (val === null || val === '' || Number.isNaN(Number(val))) {
+            state[key] = null;
+            numEl.value = '';
+            bdgEl.className = 'pill pill-muted';
+            bdgEl.textContent = '未评分';
+          } else {
+            const v = +clamp(Math.round(Number(val) * 2) / 2, 0, meta.max).toFixed(1);
+            state[key] = v;
+            numEl.value = v;
+            rngEl.value = v;
+            rngEl.dataset.unset = '0';
+            bdgEl.className = 'pill pill-primary';
+            bdgEl.textContent = `${v} / ${meta.max}`;
+          }
+          const filled = TABLE_B_DIMS.filter(d => state[d.key] !== null);
+          const sum = filled.reduce((s, d) => s + state[d.key], 0);
+          const totBadge = document.getElementById(`${prefix}-total-badge`);
+          const subBtn = document.getElementById(submitBtnId);
+          if (filled.length === 4) {
+            totBadge.className = 'pill pill-success';
+            totBadge.textContent = `总分 ${sum.toFixed(1)} / 100`;
+            subBtn.disabled = false;
+            subBtn.textContent = `${defaultBtnText}（${sum.toFixed(1)} 分）`;
+          } else {
+            totBadge.className = 'pill pill-muted';
+            totBadge.textContent = `待评分 (${filled.length}/4)`;
+            subBtn.disabled = true;
+            subBtn.textContent = `请先完成全部 4 项打分 (${filled.length}/4)`;
+          }
+          if (onExtraUpdate) onExtraUpdate(state, filled.length === 4 ? sum : null);
+        }
+
+        TABLE_B_DIMS.forEach(d => {
+          const rngEl = document.getElementById(`${prefix}-${d.key}-range`);
+          const numEl = document.getElementById(`${prefix}-${d.key}-num`);
+          rngEl.addEventListener('input', () => syncDim(d.key, rngEl.value));
+          rngEl.addEventListener('change', () => syncDim(d.key, rngEl.value));
+          numEl.addEventListener('input', () => syncDim(d.key, numEl.value === '' ? null : numEl.value));
+        });
+        formEl.querySelectorAll(`[data-step^="${prefix}-"]`).forEach(btn => {
+          btn.onclick = () => {
+            const key = btn.dataset.step.split('-')[1];
+            const delta = Number(btn.dataset.delta);
+            const meta = TABLE_B_DIMS.find(d => d.key === key);
+            const base = state[key] === null ? +(meta.max * 0.6).toFixed(1) : state[key];
+            syncDim(key, base + delta);
+          };
+        });
+        return state;
+      }
+
+      function updatePeerVarianceHint(peerState, candidateTotal) {
+        const hintEl = document.getElementById('peer-var-hint');
+        const fidSel = document.getElementById('pb-fid');
+        if (!hintEl || !fidSel) return;
+        const targetFid = +fidSel.value;
+        const existingPeers = DB.tableB
+          .filter(x => x.type === 'peer' && x.evalId === currentActor.id && x.fid !== targetFid)
+          .map(x => Number(x.total));
+        const allScores = candidateTotal !== null ? [...existingPeers, candidateTotal] : existingPeers;
+        if (allScores.length < 2) {
+          hintEl.classList.add('hidden');
+          return;
+        }
+        const mean = allScores.reduce((s, v) => s + v, 0) / allScores.length;
+        const sd = Math.sqrt(allScores.reduce((s, v) => s + (v - mean) ** 2, 0) / allScores.length);
+        if (sd <= 1e-6) {
+          hintEl.classList.remove('hidden');
+          hintEl.innerHTML = `${ICO.warn} 当前多位同行打分完全一致（共 ${allScores.length} 位均 ${mean.toFixed(1)} 分），将触发 Z-score 区分度校准，建议适当拉开梯度。`;
+        } else if (sd < 2.0) {
+          hintEl.classList.remove('hidden');
+          hintEl.innerHTML = `${ICO.warn} 当前多位同行打分方差偏低（σ=${sd.toFixed(2)}），可能影响 Z-score 区分度校准，建议适当拉开梯度。`;
+        } else {
+          hintEl.classList.add('hidden');
+        }
+      }
+
+      const sbState = bindTableBForm('sb', 'f-sb', 'sb-submit-btn', '保存本人自评(5%)');
+      const pbState = bindTableBForm('pb', 'f-pb', 'pb-submit-btn', '提交同行互评(15%)', updatePeerVarianceHint);
+      const pbFidEl = document.getElementById('pb-fid');
+      if (pbFidEl) {
+        pbFidEl.onchange = () => {
+          const allOk = pbState && TABLE_B_DIMS.every(d => pbState[d.key] !== null);
+          const sum = allOk ? TABLE_B_DIMS.reduce((s, d) => s + pbState[d.key], 0) : null;
+          updatePeerVarianceHint(pbState, sum);
+        };
+        updatePeerVarianceHint(pbState, null);
+      }
+
       const fs = document.getElementById('f-sb');
       if (fs) fs.onsubmit = (e) => {
         e.preventDefault();
-        const fd = new FormData(e.target);
-        const b1=+fd.get('b1'), b2=+fd.get('b2'), b3=+fd.get('b3'), b4=+fd.get('b4');
+        if (TABLE_B_DIMS.some(d => sbState[d.key] === null)) return toast('请先完成全部 4 项自评打分', 'warn');
+        const { b1, b2, b3, b4 } = sbState;
         DB.tableB = DB.tableB.filter(x => !(x.fid === currentActor.id && x.type === 'self'));
         DB.tableB.push({
           id: ++DB.nextId, fid: currentActor.id, emp_code: currentActor.emp_code,
@@ -1090,10 +1907,10 @@
       const fp = document.getElementById('f-pb');
       if (fp) fp.onsubmit = (e) => {
         e.preventDefault();
-        const fd = new FormData(e.target);
-        const fid = +fd.get('fid');
+        if (TABLE_B_DIMS.some(d => pbState[d.key] === null)) return toast('请先完成全部 4 项同行打分', 'warn');
+        const fid = +document.getElementById('pb-fid').value;
         const tgt = DB.roster.find(f => f.id === fid);
-        const b1=+fd.get('b1'), b2=+fd.get('b2'), b3=+fd.get('b3'), b4=+fd.get('b4');
+        const { b1, b2, b3, b4 } = pbState;
         DB.tableB = DB.tableB.filter(x => !(x.fid === fid && x.type === 'peer' && x.evalId === currentActor.id));
         DB.tableB.push({
           id: ++DB.nextId, fid, emp_code: tgt?.emp_code || '',
@@ -1105,87 +1922,321 @@
       };
     }
 
+    // ==================== Table C: 6-Module Objective Division + Cross Review ====================
     function renderTableCView(root) {
+      const active = DB.roster.filter(f => f.status === 'active');
+      const optsNoSelf = active.filter(f => f.id !== currentActor.id);
+      if (!tcSelectedFid || !optsNoSelf.some(f => f.id === tcSelectedFid)) {
+        tcSelectedFid = optsNoSelf.length ? optsNoSelf[0].id : active[0].id;
+      }
+      const tgt = DB.roster.find(f => f.id === tcSelectedFid) || optsNoSelf[0];
+      const existingTc = DB.tableC[tcSelectedFid] || {
+        ethics_deduct: 0, ethics_note: '', sched_status: '正常排课',
+        n_skill: 0, n_round: 0, n_case: 0, n_lecture: 0, n_super: 0,
+        research_detail: '', research_score: 0, act_note: '',
+        exam_deduct: 0, norm_deduct: 0, norm_note: '',
+        meeting_attend: tgt?.is_teaching_group ? '是' : '否', meeting_deduct: 0, meeting_note: '',
+        super_raw: '未评分', super_note: '', veto: false, status: tgt?.is_teaching_group ? 'pending_cross_review' : 'pending',
+      };
       const pending = Object.entries(DB.tableC).filter(([_, v]) => v.status !== 'approved');
-      const optsNoSelf = DB.roster.filter(f => f.status === 'active' && f.id !== currentActor.id);
+      const isFinalRev = isFinalTableCReviewer(currentActor);
+      const curModMeta = TABLE_C_MODULES.find(m => m.key === tcActiveModule) || TABLE_C_MODULES[0];
+      const curOwner = DB.roster.find(r => r.id === curModMeta.ownerId);
+      const canEditCurMod = (currentActor.id !== tcSelectedFid) && (currentActor.id === curModMeta.ownerId || isFinalRev);
+
+      const modSegHtml = TABLE_C_MODULES.map(m => {
+        const own = DB.roster.find(r => r.id === m.ownerId);
+        return `<button type="button" class="seg-pill ${tcActiveModule === m.key ? 'active' : ''}" onclick="tcSetModule('${m.key}')">${esc(m.label)} · ${esc(own ? own.name : '')}</button>`;
+      }).join('');
+
+      let modFormFields = '';
+      if (tcActiveModule === 'ethics') {
+        modFormFields = `
+          <div class="field"><label>师德违规扣分 (0–10，无违规填 0)</label><input id="tc-ethics-deduct" name="ethics_deduct" type="number" step="0.5" min="0" max="10" value="${existingTc.ethics_deduct ?? 0}" ${canEditCurMod?'':'disabled'}/></div>
+          <div class="field full-col"><label>师德与教学意识依据备注</label><input name="ethics_note" value="${esc(existingTc.ethics_note || '')}" placeholder="如：无违规 或 通报文号/具体事实" ${canEditCurMod?'':'disabled'}/></div>
+        `;
+      } else if (tcActiveModule === 'activity_research') {
+        modFormFields = `
+          <div class="field"><label>排课状态（客观未排课自动 18 分兜底）</label>
+            <select id="tc-sched-status" name="sched_status" ${canEditCurMod?'':'disabled'}>
+              <option value="正常排课" ${existingTc.sched_status!=='客观未排课'?'selected':''}>正常排课</option>
+              <option value="客观未排课" ${existingTc.sched_status==='客观未排课'?'selected':''}>客观未排课（按18分及格兜底）</option>
+            </select>
+          </div>
+          <div class="field"><label>教研与奖项得分 (0–10分封顶)</label><input id="tc-res-score" name="research_score" type="number" step="0.5" min="0" max="10" value="${existingTc.research_score ?? 0}" ${canEditCurMod?'':'disabled'}/></div>
+          <div class="field"><label>技能培训次数 (7分/次)</label><input class="tc-cnt" name="n_skill" type="number" min="0" max="30" value="${existingTc.n_skill ?? 0}" ${canEditCurMod?'':'disabled'}/></div>
+          <div class="field"><label>教学查房次数 (5分/次)</label><input class="tc-cnt" name="n_round" type="number" min="0" max="30" value="${existingTc.n_round ?? 0}" ${canEditCurMod?'':'disabled'}/></div>
+          <div class="field"><label>病例讨论次数 (5分/次)</label><input class="tc-cnt" name="n_case" type="number" min="0" max="30" value="${existingTc.n_case ?? 0}" ${canEditCurMod?'':'disabled'}/></div>
+          <div class="field"><label>小讲课次数 (3分/次)</label><input class="tc-cnt" name="n_lecture" type="number" min="0" max="30" value="${existingTc.n_lecture ?? 0}" ${canEditCurMod?'':'disabled'}/></div>
+          <div class="field"><label>督导次数 (1分/次)</label><input class="tc-cnt" name="n_super" type="number" min="0" max="30" value="${existingTc.n_super ?? 0}" ${canEditCurMod?'':'disabled'}/></div>
+          <div class="field"><label>课题/比赛获奖明细</label><input name="research_detail" value="${esc(existingTc.research_detail || '')}" placeholder="省市/院级课题批文或竞赛获奖" ${canEditCurMod?'':'disabled'}/></div>
+          <div class="field full-col"><label>教学活动/教研依据备注</label><input name="act_note" value="${esc(existingTc.act_note || '')}" placeholder="教学排课及成果核验依据" ${canEditCurMod?'':'disabled'}/></div>
+        `;
+      } else if (tcActiveModule === 'norm_exam') {
+        modFormFields = `
+          <div class="field"><label>出科考未完成扣分 (0–30)</label><input class="tc-norm" name="exam_deduct" type="number" step="0.5" min="0" max="30" value="${existingTc.exam_deduct ?? 0}" ${canEditCurMod?'':'disabled'}/></div>
+          <div class="field"><label>教学规范扣分 (0–30)</label><input class="tc-norm" name="norm_deduct" type="number" step="0.5" min="0" max="30" value="${existingTc.norm_deduct ?? 0}" ${canEditCurMod?'':'disabled'}/></div>
+          <div class="field full-col"><label>考务与规范扣分依据备注</label><input name="norm_note" value="${esc(existingTc.norm_note || '')}" placeholder="住培系统审核日志及出科归档依据" ${canEditCurMod?'':'disabled'}/></div>
+        `;
+      } else if (tcActiveModule === 'meeting') {
+        modFormFields = `
+          <div class="field"><label>是否参会教管成员（非教管记0分）</label>
+            <select id="tc-meeting-attend" name="meeting_attend" ${canEditCurMod && tgt?.is_teaching_group?'':'disabled'}>
+              <option value="是" ${(tgt?.is_teaching_group && existingTc.meeting_attend==='是')?'selected':''}>是（教管参会）</option>
+              <option value="否" ${(!tgt?.is_teaching_group || existingTc.meeting_attend!=='是')?'selected':''}>否（非教管或缺席）</option>
+            </select>
+          </div>
+          <div class="field"><label>无故缺会扣分 (0–5)</label><input id="tc-meeting-deduct" name="meeting_deduct" type="number" step="0.5" min="0" max="5" value="${existingTc.meeting_deduct ?? 0}" ${canEditCurMod && tgt?.is_teaching_group?'':'disabled'}/></div>
+          <div class="field full-col"><label>会议考勤备注</label><input name="meeting_note" value="${esc(existingTc.meeting_note || '')}" placeholder="${tgt?.is_teaching_group?'教学例会签到记录':'非教管成员不计参会赋分(满分95)'}" ${canEditCurMod?'':'disabled'}/></div>
+        `;
+      } else {
+        modFormFields = `
+          <div class="field"><label>督导实得分 (0–15 / 百分制如93 / 填"未评分")</label><input id="tc-super-raw" name="super_raw" type="text" value="${esc(existingTc.super_raw ?? '未评分')}" placeholder='0-15、百分制或"未评分"' ${canEditCurMod?'':'disabled'}/></div>
+          <div class="field full-col"><label>现场督导记录备注</label><input name="super_note" value="${esc(existingTc.super_note || '')}" placeholder="现场教学督导时间与核心反馈" ${canEditCurMod?'':'disabled'}/></div>
+        `;
+      }
+
+      const initComp = computeTableC(tcSelectedFid, existingTc);
+
       root.innerHTML = `
         <div class="card">
           <div class="card-hdr">
             <div>
-              <h2 class="card-title">🔒 利益回避交叉复核（表C 教管评分）</h2>
-              <p class="card-sub">教学秘书审批教管小组成员或本人表C将触发硬拦截，须基地主任（非本人）或科教科复核员批准。</p>
+              <h2 class="card-title">${ICO.shield} 表C · 教管小组客观细化考核与分工系统（6大模块=100分·取消独立加分）</h2>
+              <p class="card-sub">10（师德）+ 30（教学活动）+ 30（规范出科考）+ 5（会议·非教管0分）+ 15（督导）+ 10（教研奖项）= 100；一票否决与终审仅限基地主任+科教科。</p>
+            </div>
+            <div class="seg-bar">
+              <button type="button" class="seg-pill ${tcActiveViewTab==='entry'?'active':''}" onclick="tcSetView('entry')">分工录入与汇总</button>
+              <button type="button" class="seg-pill ${tcActiveViewTab==='review'?'active':''}" onclick="tcSetView('review')">交叉复核与红线(${pending.length})</button>
             </div>
           </div>
-          ${pending.length ? pending.map(([fid, tc]) => {
-            const f = DB.roster.find(x => x.id === +fid);
-            const tot = Math.min(100, tc.c1+tc.c2+tc.c3+tc.c4+tc.c5+tc.c6+(tc.bon||0));
-            return `
-              <div class="item-box row-between">
-                <div>
-                  <strong>${esc(fmtFaculty(f))}</strong> ${f.is_teaching_group ? '<span class="pill pill-warning">教管·需交叉复核</span>' : ''} · 表C拟计 <strong>${tot.toFixed(1)}</strong> 分
-                  <div style="font-size:12px;color:var(--muted);">${esc(tc.note)}</div>
-                </div>
-                <div class="btn-row">
-                  <button onclick="reviewTableC(${fid}, 'approved')" class="btn btn-sm btn-success">通过</button>
-                  <button onclick="reviewTableC(${fid}, 'rejected')" class="btn btn-sm btn-danger">退回</button>
-                </div>
+
+          ${tcActiveViewTab === 'review' ? `
+            <div style="margin-bottom:14px;">
+              <p class="card-sub" style="margin-bottom:10px;">
+                利益回避硬锁：涉及<strong>基地主任本人</strong>须由<strong>科教科复核员(EDU001)</strong>独立复核；<strong>其余教管成员</strong>须由基地主任(非本人)+科教科联合复核；<strong>5位分工录入成员</strong>严禁审批/否决；总分≥85或&lt;70缺依据禁止归档。
+              </p>
+              ${pending.length ? pending.map(([fid, tc]) => {
+                const f = DB.roster.find(x => x.id === +fid);
+                const comp = computeTableC(+fid, tc);
+                return `
+                  <div class="item-box row-between">
+                    <div style="max-width:720px;">
+                      <strong class="col-faculty">${esc(fmtFaculty(f))}</strong>
+                      <span class="pill pill-muted">${esc(comp.recusalReq)}</span>
+                      <span class="pill ${comp.missingEvidence?'pill-warning':'pill-primary'}">拟计 ${comp.total.toFixed(1)} 分（${esc(comp.verdict)}）</span>
+                      <div style="font-size:12px;color:var(--muted);margin-top:4px;">全组依据(R列)：${esc(comp.combinedNote || '⚠️ 暂缺依据')}</div>
+                    </div>
+                    <div class="btn-row">
+                      <button onclick="reviewTableC(${fid}, 'approved')" class="btn btn-sm btn-success">通过</button>
+                      <button onclick="reviewTableC(${fid}, 'rejected')" class="btn btn-sm btn-danger">退回</button>
+                    </div>
+                  </div>
+                `;
+              }).join('') : '<p class="card-sub" style="color:var(--success);font-weight:600;">当前所有表C记录均已复核通过。</p>'}
+            </div>
+
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th class="col-faculty">工号 姓名</th><th>回避要求</th><th class="num">总分</th><th>判定</th><th>一票否决（仅基地主任/科教科）</th><th>操作</th></tr></thead>
+                <tbody>
+                  ${active.map(f => {
+                    const tc = DB.tableC[f.id];
+                    const comp = computeTableC(f.id, tc);
+                    const veto = Boolean(tc && tc.veto);
+                    return `<tr>
+                      <td class="col-faculty"><strong>${esc(fmtFaculty(f))}</strong></td>
+                      <td style="font-size:12px;">${esc(comp.recusalReq)}</td>
+                      <td class="num"><strong>${comp.total.toFixed(1)}</strong></td>
+                      <td><span class="pill ${veto?'pill-danger':comp.missingEvidence?'pill-warning':'pill-primary'}">${esc(comp.verdict)}</span></td>
+                      <td><button onclick="toggleVetoTableC(${f.id})" class="btn btn-sm ${veto?'btn-danger':'btn-soft'}" ${isFinalRev && f.id!==currentActor.id?'':'disabled'}>${veto?'是（点击撤销）':'否（触发否决）'}</button></td>
+                      <td class="btn-row"><button onclick="reviewTableC(${f.id}, 'approved')" class="btn btn-sm btn-success" ${isFinalRev && f.id!==currentActor.id?'':'disabled'}>终审通过</button></td>
+                    </tr>`;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+          ` : `
+            <div class="seg-bar" style="margin-bottom:12px;">${modSegHtml}</div>
+            <div class="item-box row-between" style="margin-bottom:12px;">
+              <div>
+                <strong>当前模块责任人：${esc(fmtFaculty(curOwner))}</strong>
+                <span class="pill ${canEditCurMod ? 'pill-success' : 'pill-muted'}" style="margin-left:6px;">${canEditCurMod ? '您有权限录入/编辑' : '只读预览（仅模块责任人或基地主任/科教科可改）'}</span>
               </div>
-            `;
-          }).join('') : '<p class="card-sub">✅ 当前所有表C记录已完成复核。</p>'}
+              <span class="pill pill-primary" id="tc-mod-preview">模块实时测算：总计 ${initComp.total.toFixed(1)} / 100（${esc(initComp.verdict)}）</span>
+            </div>
+
+            <form id="f-tc-mod" class="form-grid">
+              <div class="field full-col">
+                <label>被评师资（自动排除本人）*</label>
+                <select id="tc-target-fid" name="fid">${optsNoSelf.map(f=>`<option value="${f.id}" ${f.id===tcSelectedFid?'selected':''}>${esc(fmtFaculty(f))}（${esc(f.title)} · ${f.is_teaching_group?'教管成员':'非教管'}）</option>`).join('')}</select>
+              </div>
+              ${modFormFields}
+              <div class="full-col row-between">
+                <span style="font-size:12px;color:var(--muted);">当前复核要求：<strong>${esc(initComp.recusalReq)}</strong></span>
+                <button type="submit" class="btn btn-primary" ${canEditCurMod?'':'disabled'}>保存本模块评分（不覆盖他人分工数据）</button>
+              </div>
+            </form>
+          `}
         </div>
 
         <div class="card">
-          <div class="card-hdr"><div><h2 class="card-title">🏛️ 表C · 教管年度考核评分录入（权重 40% · 封顶 100）</h2><p class="card-sub">基础100分（师德15+活动25+规范25+会议10+督导15+教研10）+ 加分≤10，MIN(100, 基础+加分)</p></div></div>
-          <form id="f-tc" class="form-grid">
-            <div class="field"><label>被评师资（排除本人）</label><select name="fid">${optsNoSelf.map(f=>`<option value="${f.id}">${esc(fmtFaculty(f))}（${esc(f.title)}）</option>`).join('')}</select></div>
-            <div class="field"><label>教学意识与师德 (0-15)</label><input name="c1" type="number" step="0.5" min="0" max="15" value="13.5" required/></div>
-            <div class="field"><label>教学活动 (0-25)</label><input name="c2" type="number" step="0.5" min="0" max="25" value="22" required/></div>
-            <div class="field"><label>教学规范 (0-25)</label><input name="c3" type="number" step="0.5" min="0" max="25" value="22" required/></div>
-            <div class="field"><label>会议与配合 (0-10)</label><input name="c4" type="number" step="0.5" min="0" max="10" value="9" required/></div>
-            <div class="field"><label>督导与教学能力 (0-15)</label><input name="c5" type="number" step="0.5" min="0" max="15" value="13" required/></div>
-            <div class="field"><label>教研与发展 (0-10)</label><input name="c6" type="number" step="0.5" min="0" max="10" value="8" required/></div>
-            <div class="field"><label>加分项 (0-10，总分封顶100)</label><input name="bon" type="number" step="0.5" min="0" max="10" value="0"/></div>
-            <div class="field full-col"><label>督导记录 / 扣分依据（≥85分或&lt;70分必填）</label><input name="note" placeholder="如：Q3现场督导92分，完成年度查房"/></div>
-            <div class="full-col"><label class="chk"><input type="checkbox" name="veto"/> <span style="color:var(--danger);font-weight:700;">一票否决（严重教学事故/违纪/造假 → 直接判定不合格）</span></label></div>
-            <div class="full-col"><button type="submit" class="btn btn-primary">保存表C评分</button></div>
-          </form>
+          <div class="card-hdr">
+            <div><h3 class="card-title">表C · 客观细化考核与分工汇总总表（16位）</h3><p class="card-sub">6 大模块直合 100 分（非教管会议=0分上限95）· R列自动汇集全组 5 位成员依据</p></div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th class="col-faculty">工号 姓名</th><th class="num">师德(10)</th><th class="num">活动(30)</th>
+                  <th class="num">规范考(30)</th><th class="num">会议(5)</th><th class="num">督导(15)</th>
+                  <th class="num">教研(10)</th><th class="num">表C总分</th><th>判定与合规预警</th><th>回避要求</th><th>复核状态</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${active.map(f => {
+                  const tc = DB.tableC[f.id];
+                  const c = computeTableC(f.id, tc);
+                  const stLbl = !tc ? '待录入' : tc.status === 'approved' ? '已通过' : tc.status === 'rejected' ? '已退回' : '待复核';
+                  const stCls = !tc ? 'pill-muted' : tc.status === 'approved' ? 'pill-success' : tc.status === 'rejected' ? 'pill-danger' : 'pill-warning';
+                  const vCls = (tc && tc.veto) ? 'pill-danger' : c.missingEvidence ? 'pill-warning' : c.total >= 90 ? 'pill-success' : 'pill-primary';
+                  return `
+                    <tr>
+                      <td class="col-faculty">
+                        <strong>${esc(fmtFaculty(f))}</strong>
+                        <div style="font-size:11px;color:var(--muted);" title="${esc(c.combinedNote)}">${esc(c.combinedNote ? c.combinedNote.slice(0,22) + (c.combinedNote.length>22?'…':'') : '暂无依据备注')}</div>
+                      </td>
+                      <td class="num">${c.c1.toFixed(1)}</td>
+                      <td class="num">${c.c2.toFixed(1)}${tc?.sched_status==='客观未排课'?' <span class="pill pill-muted" style="font-size:10px;">兜底</span>':''}</td>
+                      <td class="num">${c.c3.toFixed(1)}</td>
+                      <td class="num">${c.c4.toFixed(1)}</td>
+                      <td class="num">${c.c5.toFixed(1)}${(tc && (!tc.super_raw || tc.super_raw==='未评分' || tc.super_raw==='未抽检'))?' <span class="pill pill-muted" style="font-size:10px;">兜底</span>':''}</td>
+                      <td class="num">${c.c6.toFixed(1)}</td>
+                      <td class="num"><strong>${c.total.toFixed(1)}</strong></td>
+                      <td><span class="pill ${vCls}">${esc(c.verdict)}</span></td>
+                      <td style="font-size:11.5px;color:var(--muted);">${esc(c.recusalReq)}</td>
+                      <td><span class="pill ${stCls}">${stLbl}</span></td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
         </div>
       `;
-      document.getElementById('f-tc').onsubmit = (e) => {
-        e.preventDefault();
-        const fd = new FormData(e.target);
-        const fid = +fd.get('fid');
-        const note = fd.get('note') || '';
-        if (hasPii(note)) return toast('触发隐私红线拦截', 'err');
-        const c1=+fd.get('c1'), c2=+fd.get('c2'), c3=+fd.get('c3'), c4=+fd.get('c4'), c5=+fd.get('c5'), c6=+fd.get('c6'), bon=Math.min(10, +fd.get('bon')||0);
-        const tot = Math.min(100, c1+c2+c3+c4+c5+c6+bon);
-        if (tot < 70 && !note.trim()) return toast('表C低于70分须填写明确扣分依据', 'err');
-        const tgt = DB.roster.find(f => f.id === fid);
-        const status = (tgt.is_teaching_group && currentActor.system_role !== 'director') ? 'pending_cross_review' : 'approved';
-        DB.tableC[fid] = {
-          c1, c2, c3, c4, c5, c6, bon, veto: fd.get('veto') === 'on', note, status,
-          emp_code: tgt.emp_code,
-          updatedAt: new Date().toISOString(),
-          reviewedByRole: status === 'approved' ? currentActor.system_role : null,
-          reviewedByCode: status === 'approved' ? currentActor.emp_code : null,
-          is_user_entry: true,
+
+      const selEl = document.getElementById('tc-target-fid');
+      if (selEl) selEl.onchange = () => { tcSelectedFid = +selEl.value; renderAll(); };
+
+      const modForm = document.getElementById('f-tc-mod');
+      if (modForm) {
+        const updateLivePreview = () => {
+          const fd = new FormData(modForm);
+          const draft = { ...existingTc };
+          for (const [k, v] of fd.entries()) {
+            if (['ethics_deduct','research_score','exam_deduct','norm_deduct','meeting_deduct','n_skill','n_round','n_case','n_lecture','n_super'].includes(k)) {
+              draft[k] = Number(v || 0);
+            } else {
+              draft[k] = v;
+            }
+          }
+          const c = computeTableC(tcSelectedFid, draft);
+          const pv = document.getElementById('tc-mod-preview');
+          if (pv) pv.textContent = `实时测算：总计 ${c.total.toFixed(1)} / 100（${c.verdict}）`;
         };
-        saveDB();
-        toast(`表C已保存（${tot.toFixed(1)}分，状态：${status === 'approved' ? '已生效' : '待交叉复核'}）`);
-        renderAll();
-      };
+        modForm.addEventListener('input', updateLivePreview);
+        modForm.addEventListener('change', updateLivePreview);
+
+        modForm.onsubmit = (e) => {
+          e.preventDefault();
+          if (!canEditCurMod) return toast('权限隔离：仅该模块责任人或基地主任/科教科可修改', 'err');
+          const fd = new FormData(e.target);
+          for (const v of fd.values()) {
+            if (hasPii(String(v))) return toast('触发隐私红线拦截：严禁录入患者信息或手机号', 'err');
+          }
+          const nowIso = new Date().toISOString();
+          const cur = { ...(DB.tableC[tcSelectedFid] || existingTc) };
+          if (tcActiveModule === 'ethics') {
+            cur.ethics_deduct = clamp(Number(fd.get('ethics_deduct') || 0), 0, 10);
+            cur.ethics_note = String(fd.get('ethics_note') || '').trim();
+          } else if (tcActiveModule === 'activity_research') {
+            cur.sched_status = fd.get('sched_status') === '客观未排课' ? '客观未排课' : '正常排课';
+            cur.n_skill = Math.max(0, parseInt(fd.get('n_skill') || '0', 10));
+            cur.n_round = Math.max(0, parseInt(fd.get('n_round') || '0', 10));
+            cur.n_case = Math.max(0, parseInt(fd.get('n_case') || '0', 10));
+            cur.n_lecture = Math.max(0, parseInt(fd.get('n_lecture') || '0', 10));
+            cur.n_super = Math.max(0, parseInt(fd.get('n_super') || '0', 10));
+            cur.research_detail = String(fd.get('research_detail') || '').trim();
+            cur.research_score = clamp(Number(fd.get('research_score') || 0), 0, 10);
+            cur.act_note = String(fd.get('act_note') || '').trim();
+          } else if (tcActiveModule === 'norm_exam') {
+            cur.exam_deduct = clamp(Number(fd.get('exam_deduct') || 0), 0, 30);
+            cur.norm_deduct = clamp(Number(fd.get('norm_deduct') || 0), 0, 30);
+            cur.norm_note = String(fd.get('norm_note') || '').trim();
+          } else if (tcActiveModule === 'meeting') {
+            cur.meeting_attend = tgt?.is_teaching_group ? (fd.get('meeting_attend') === '是' ? '是' : '否') : '否';
+            cur.meeting_deduct = clamp(Number(fd.get('meeting_deduct') || 0), 0, 5);
+            cur.meeting_note = String(fd.get('meeting_note') || '').trim();
+          } else if (tcActiveModule === 'supervision') {
+            cur.super_raw = String(fd.get('super_raw') || '未评分').trim() || '未评分';
+            cur.super_note = String(fd.get('super_note') || '').trim();
+          }
+          cur[curModMeta.tsKey] = nowIso;
+          cur.updatedAt = nowIso;
+          cur.emp_code = tgt.emp_code;
+          cur.is_user_entry = true;
+
+          // Keep Checker Fix #4/#5: non-final reviewers revert status to pending/pending_cross_review; base director must be reviewed by EDU001
+          const comp = computeTableC(tcSelectedFid, cur);
+          if (!isFinalRev || (isBaseDirector(tgt) && !currentActor.is_edu_office) || comp.missingEvidence) {
+            cur.status = tgt.is_teaching_group ? 'pending_cross_review' : 'pending';
+            cur.reviewedByRole = null;
+            cur.reviewedByCode = null;
+          }
+          DB.tableC[tcSelectedFid] = cur;
+          saveDB();
+          toast(`已保存「${fmtFaculty(tgt)}」的 ${curModMeta.label}（总计 ${comp.total.toFixed(1)}分，状态：${cur.status==='approved'?'已生效':'待交叉复核'}）`);
+          renderAll();
+        };
+      }
+    }
+
+    function tcSetModule(k) { tcActiveModule = k; renderAll(); }
+    function tcSetView(v) { tcActiveViewTab = v; renderAll(); }
+
+    function toggleVetoTableC(fid) {
+      const tgt = DB.roster.find(f => f.id === +fid);
+      if (!currentActor.is_edu_office && currentActor.id === tgt.id) return toast('🔒 利益回避硬拦截：严禁对本人判定一票否决！', 'warn');
+      if (isBaseDirector(tgt) && !currentActor.is_edu_office) return toast('🔒 利益回避硬拦截：基地主任本人考核须由科教科复核员(EDU001)独立裁定！', 'warn');
+      if (!isFinalTableCReviewer(currentActor)) return toast('🔒 分工与权限隔离：一票否决仅限基地主任及科教科执行！', 'warn');
+      const cur = DB.tableC[fid];
+      if (!cur) return toast('请先录入该师资表C数据', 'warn');
+      cur.veto = !cur.veto;
+      cur.updatedAt = new Date().toISOString();
+      cur.ts_review = cur.updatedAt;
+      saveDB();
+      toast(`已${cur.veto ? '触发' : '解除'}「${fmtFaculty(tgt)}」一票否决`);
+      renderAll();
     }
 
     function reviewTableC(fid, dec) {
       const tgt = DB.roster.find(f => f.id === +fid);
       if (!currentActor.is_edu_office && currentActor.id === tgt.id) return toast('🔒 利益回避硬拦截：严禁审批本人表C评分！', 'warn');
-      if (tgt.is_teaching_group && currentActor.system_role !== 'director') return toast(`🔒 利益回避硬拦截：「${fmtFaculty(tgt)}」为教管小组成员，须基地主任或科教科复核员审批！`, 'warn');
-      DB.tableC[fid].status = dec;
-      DB.tableC[fid].emp_code = tgt.emp_code;
-      DB.tableC[fid].updatedAt = new Date().toISOString();
-      DB.tableC[fid].reviewedByRole = currentActor.system_role;
-      DB.tableC[fid].reviewedByCode = currentActor.emp_code;
-      DB.tableC[fid].is_user_entry = true;
+      if (isBaseDirector(tgt) && !currentActor.is_edu_office) return toast('🔒 利益回避硬拦截：基地主任本人须由科教科复核员(EDU001)独立复核！', 'warn');
+      if (!isFinalTableCReviewer(currentActor)) return toast(`🔒 利益回避硬拦截：仅基地主任或科教科复核员可审批终审！`, 'warn');
+      const cur = DB.tableC[fid];
+      if (!cur) return toast('表C记录不存在', 'err');
+      const comp = computeTableC(fid, cur);
+      if (dec === 'approved' && comp.missingEvidence) {
+        return toast('⚠️缺督导/扣分依据：总分≥85或<70须补充客观依据后方可归档通过', 'err');
+      }
+      cur.status = dec;
+      cur.emp_code = tgt.emp_code;
+      cur.updatedAt = new Date().toISOString();
+      cur.ts_review = cur.updatedAt;
+      cur.reviewedByRole = currentActor.system_role;
+      cur.reviewedByCode = currentActor.emp_code;
+      cur.is_user_entry = true;
       saveDB();
       toast(`已由 ${fmtFaculty(currentActor)} 交叉复核「${dec === 'approved' ? '通过' : '退回'}」`);
       renderAll();
@@ -1196,11 +2247,11 @@
         <div class="card">
           <div class="card-hdr">
             <div>
-              <h2 class="card-title">👥 动态师资名册与工号（在岗 ${DB.roster.filter(f=>f.status==='active').length} 位）</h2>
-              <p class="card-sub">账号即工号，初始密码 88888888；仅李宇、韩晓东、徐时好、王静、林立、陈颖、李力拥有全权限。</p>
+              <h2 class="card-title">${ICO.users} 动态师资名册与工号（在岗 ${DB.roster.filter(f=>f.status==='active').length} 位）</h2>
+              <p class="card-sub">账号即工号，初始密码 88888888；仅 7 位授权教管成员拥有全科权限，其余 9 位为普通带教老师权限。</p>
             </div>
           </div>
-          <form id="f-add" class="form-grid" style="margin-bottom:12px;">
+          <form id="f-add" class="form-grid" style="margin-bottom:14px;">
             <div class="field"><label>工号 *</label><input name="emp_code" required placeholder="如 2023001"/></div>
             <div class="field"><label>姓名 *</label><input name="name" required placeholder="师资姓名"/></div>
             <div class="field"><label>职称</label><select name="title"><option value="主治医师">主治医师</option><option value="副主任医师">副主任医师</option><option value="主任医师">主任医师</option></select></div>
@@ -1211,7 +2262,7 @@
             ${DB.roster.map(f => `
               <div class="item-box row-between">
                 <div>
-                  <strong>${esc(fmtFaculty(f))}</strong>
+                  <strong class="col-faculty">${esc(fmtFaculty(f))}</strong>
                   <div style="font-size:12px;color:var(--muted);">${esc(f.title)} · ${esc(f.role_label)} · 在岗${f.active_months}月</div>
                 </div>
                 <div class="btn-row">
@@ -1263,13 +2314,14 @@
       const r = ev.all.find(x => x.id === targetId) || ev.all[0];
       const f1 = v => v === null || v === undefined ? '-' : Number(v).toFixed(1);
       const resComms = r.vaCount >= 3 ? DB.tableA.filter(x => x.fid === r.id && x.valid && x.comments).map(x => x.comments) : [];
+      const tc = r.tcComp;
 
       root.innerHTML = `
         <div class="card">
           <div class="card-hdr">
-            <div><h2 class="card-title">🪞 个人评价诊断 — ${esc(fmtFaculty(r))}</h2><p class="card-sub">${esc(r.title)} · 在岗 ${r.active_months} 个月 · 严格匿名保护</p></div>
+            <div><h2 class="card-title">${ICO.user} 个人评价诊断 — ${esc(fmtFaculty(r))}</h2><p class="card-sub">${esc(r.title)} · 在岗 ${r.active_months} 个月 · 严格匿名保护</p></div>
             <div style="text-align:right;">
-              <div style="font-size:22px;font-weight:700;color:var(--primary);">${f1(r.total)} <span style="font-size:12px;color:var(--muted);">/ 100</span></div>
+              <div style="font-size:24px;font-weight:800;color:var(--primary);font-variant-numeric:tabular-nums;">${f1(r.total)} <span style="font-size:12px;color:var(--muted);">/ 100</span></div>
               <div>${gradeBadge(r.grade)} <span style="font-size:12px;color:var(--muted);margin-left:4px;">${esc(r.action)}</span></div>
             </div>
           </div>
@@ -1278,11 +2330,15 @@
               <div class="item-box"><strong>表A · 规培学员评价 (40%)</strong>：<strong class="num">${f1(r.effA)}</strong>（有效 ${r.vaCount} 份${r.dataInsuff ? ' · 数据不足按中位数替代且不得评优' : ''}）</div>
               <div class="item-box"><strong>表B · 教师自评 (5%)</strong>：<strong class="num">${f1(r.selfScore)}</strong>${r.selfGap !== null ? `（与同行差值 ${r.selfGap>0?'+':''}${r.selfGap}）` : ''}</div>
               <div class="item-box"><strong>表B · 同行互评 (15%)</strong>：<strong class="num">${f1(r.peerScore)}</strong>（共 ${r.peerCount} 份同行盲评）</div>
-              <div class="item-box"><strong>表C · 教管考核评分 (40%)</strong>：<strong class="num">${f1(r.mgmtScore)}</strong>（基础 ${f1(r.mgmtBase)} + 加分 ${r.mgmtBon} · 否决：${r.veto ? '是' : '否'}）</div>
+              <div class="item-box">
+                <strong>表C · 教管考核评分 (40%)</strong>：<strong class="num">${f1(r.mgmtScore)}</strong>（状态：${esc(r.tcStatus==='approved'?'已通过':r.tcStatus==='rejected'?'已退回':'待交叉复核')} · 否决：${r.veto ? '是' : '否'}）
+                <div style="font-size:12px;color:var(--muted);margin-top:4px;">师德 ${tc.c1}/10 · 活动 ${tc.c2}/30 · 规范考 ${tc.c3}/30 · 会议 ${tc.c4}/5 · 督导 ${tc.c5}/15 · 教研 ${tc.c6}/10</div>
+              </div>
             </div>
             <div>${radarSvg(r)}</div>
           </div>
           ${r.warns.length ? `<div class="item-box pill-warning" style="margin-top:8px;"><strong>改进提示：</strong>${esc(r.warns.join('；'))}</div>` : ''}
+          ${r.tcNote ? `<div class="item-box" style="margin-top:8px;"><strong>全组教管督导与扣分依据(R列)：</strong>${esc(r.tcNote)}</div>` : ''}
           <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border-soft);">
             <strong style="font-size:13px;">规培学员匿名建议（有效份数≥3合并释放）</strong>
             <ul style="margin:6px 0 0;padding-left:18px;font-size:13px;color:var(--muted);">
@@ -1296,18 +2352,18 @@
     function renderSyncView(root) {
       root.innerHTML = `
         <div class="card">
-          <div class="card-hdr"><div><h2 class="card-title">💾 数据同步与归档导出（仅全权限教管可见）</h2><p class="card-sub">本机填报自动保存；支持多部手机 JSON 增量合并（严格按工号映射、时间戳防旧覆盖、防越权提权），或导出年度汇总 CSV 与 AKB 脱敏 Markdown。</p></div></div>
+          <div class="card-hdr"><div><h2 class="card-title">${ICO.sync} 多端同步与归档导出（仅全权限教管可见）</h2><p class="card-sub">本机编辑自动保存到当前设备；手机端与电脑端可通过「导出 JSON 同步包」+「合并导入」按工号与模块时间戳增量同步，不互相覆盖表C不同分工成员的评分。</p></div></div>
           <div class="btn-row" style="margin-bottom:12px;">
-            <button onclick="downloadJson()" class="btn btn-primary">📦 导出 JSON 同步包</button>
-            <label class="btn btn-success">🔀 合并导入多部手机填报包(JSON)<input type="file" accept=".json" multiple onchange="mergeJsonFiles(event)" class="hidden"/></label>
-            <label class="btn">📥 整库覆盖导入 JSON<input type="file" accept=".json" onchange="importJson(event)" class="hidden"/></label>
-            <button onclick="downloadCsv(false)" class="btn">📊 导出年度汇总 CSV</button>
-            <button onclick="downloadCsv(true)" class="btn">🛡️ 导出公示脱敏 CSV</button>
-            <button onclick="downloadMd()" class="btn">📝 导出 AKB 脱敏 MD</button>
+            <button onclick="downloadJson()" class="btn btn-primary">导出 JSON 同步包</button>
+            <label class="btn btn-success">合并导入多端填报包(JSON)<input type="file" accept=".json" multiple onchange="mergeJsonFiles(event)" class="hidden"/></label>
+            <label class="btn">整库覆盖导入 JSON<input type="file" accept=".json" onchange="importJson(event)" class="hidden"/></label>
+            <button onclick="downloadCsv(false)" class="btn">导出年度汇总 CSV</button>
+            <button onclick="downloadCsv(true)" class="btn">导出公示脱敏 CSV</button>
+            <button onclick="downloadMd()" class="btn">导出 AKB 脱敏 MD</button>
           </div>
           <div class="btn-row" style="padding-top:10px;border-top:1px solid var(--border-soft);">
-            <button onclick="clearDemoData()" class="btn btn-sm btn-danger">🧹 清空演示流水（保留16位名册）</button>
-            <button onclick="resetDemoData()" class="btn btn-sm">🔄 恢复演示数据</button>
+            <button onclick="clearDemoData()" class="btn btn-sm btn-danger">清空演示流水（保留16位名册）</button>
+            <button onclick="resetDemoData()" class="btn btn-sm">恢复演示数据</button>
           </div>
         </div>
       `;
@@ -1343,7 +2399,7 @@
       const localCodeToId = Object.fromEntries(snap.roster.map(r => [r.emp_code, r.id]));
       const incIdToCode = {};
 
-      // Fix #7: Roster merge — force newly imported members to teacher / non-teaching-group (block privilege escalation)
+      // Fix #7: block privilege escalation on imported new roster entries
       if (Array.isArray(d.roster)) {
         d.roster.forEach(r => {
           if (!r || !r.emp_code) return;
@@ -1372,13 +2428,12 @@
         });
       }
 
-      // Fix #6: Strict emp_code mapping — ZERO raw numeric ID fallback
+      // Fix #6: Strict emp_code mapping
       const mapFid = (rawId, directCode) => {
         const code = (directCode && String(directCode).trim()) || incIdToCode[rawId];
         return code && localCodeToId[code] ? localCodeToId[code] : null;
       };
 
-      // Merge Table A (deduplicate by fid + rater_code + month + total)
       if (Array.isArray(d.tableA)) {
         const existingA = new Set(snap.tableA.map(x => `${x.fid}|${x.rater_code}|${x.month}|${x.total}`));
         d.tableA.forEach(x => {
@@ -1393,7 +2448,6 @@
         });
       }
 
-      // Fix #5: Merge Table B with updatedAt timestamp guard (newer beats older; never let older overwrite newer)
       if (Array.isArray(d.tableB)) {
         const bIdx = new Map();
         snap.tableB.forEach((x, i) => bIdx.set(`${x.type}|${x.fid}|${x.evalId}`, i));
@@ -1422,30 +2476,65 @@
         });
       }
 
-      // Fix #5: Merge Table C — allow authorized pending->approved/rejected or newer timestamp update; block unauthorized self-approval or downgrade
+      // Per-module Table C timestamp merge + Fix #5/#7 authorization guard
+      const modGroups = [
+        { tsKey: 'ts_ethics', fields: ['ethics_deduct', 'ethics_note'] },
+        { tsKey: 'ts_act', fields: ['sched_status', 'n_skill', 'n_round', 'n_case', 'n_lecture', 'n_super', 'research_detail', 'research_score', 'act_note'] },
+        { tsKey: 'ts_norm', fields: ['exam_deduct', 'norm_deduct', 'norm_note'] },
+        { tsKey: 'ts_meeting', fields: ['meeting_attend', 'meeting_deduct', 'meeting_note'] },
+        { tsKey: 'ts_super', fields: ['super_raw', 'super_note'] },
+      ];
       if (d.tableC && typeof d.tableC === 'object') {
-        Object.entries(d.tableC).forEach(([rawFid, inc]) => {
-          if (!inc || typeof inc !== 'object') return;
-          const fid = mapFid(+rawFid, inc.emp_code);
+        Object.entries(d.tableC).forEach(([rawFid, rawInc]) => {
+          if (!rawInc || typeof rawInc !== 'object') return;
+          const fid = mapFid(+rawFid, rawInc.emp_code);
           if (!fid) { stats.skippedUnmapped++; return; }
           const tgt = snap.roster.find(r => r.id === fid);
           const cur = snap.tableC[fid];
-          const isDirectorReviewed = inc.reviewedByRole === 'director' && inc.reviewedByCode !== tgt?.emp_code;
-          const incClean = { ...inc, emp_code: tgt?.emp_code || '' };
-          if (tgt?.is_teaching_group && incClean.status === 'approved' && !isDirectorReviewed) {
+          const incClean = { ...normalizeTableCEntry(fid, rawInc), emp_code: tgt?.emp_code || '' };
+          const isFinalRevAuth = (
+            incClean.reviewedByCode === EDU_ACTOR.emp_code
+            || (incClean.reviewedByRole === 'director' && incClean.reviewedByCode !== tgt?.emp_code && !isBaseDirector(tgt))
+          );
+          if ((tgt?.is_teaching_group || isBaseDirector(tgt)) && incClean.status === 'approved' && !isFinalRevAuth) {
             incClean.status = 'pending_cross_review';
           }
           if (!cur) {
             snap.tableC[fid] = incClean;
             stats.addedC++;
           } else {
-            const curTs = parseTs(cur.updatedAt);
-            const incTs = parseTs(incClean.updatedAt);
-            const isPromotionFromPending = cur.status === 'pending_cross_review' && (incClean.status === 'approved' || incClean.status === 'rejected');
-            const authorized = !tgt?.is_teaching_group || isDirectorReviewed || incClean.status === 'pending_cross_review';
-            const blocksDowngrade = tgt?.is_teaching_group && cur.status === 'approved' && incClean.status !== 'approved' && !isDirectorReviewed;
-            if (!blocksDowngrade && authorized && ((isPromotionFromPending && incTs >= curTs) || (incTs > curTs))) {
-              snap.tableC[fid] = incClean;
+            let changed = false;
+            const curNorm = normalizeTableCEntry(fid, cur);
+            const merged = { ...curNorm };
+            const incHasPerMod = modGroups.some(mg => Boolean(incClean[mg.tsKey]));
+            const curHasPerMod = modGroups.some(mg => Boolean(curNorm[mg.tsKey]));
+            modGroups.forEach(mg => {
+              const incRawTs = incHasPerMod ? incClean[mg.tsKey] : incClean.updatedAt;
+              const curRawTs = curHasPerMod ? curNorm[mg.tsKey] : curNorm.updatedAt;
+              const incTs = parseTs(incRawTs);
+              const curTs = parseTs(curRawTs);
+              if (incTs > curTs) {
+                mg.fields.forEach(fn => { if (incClean[fn] !== undefined) merged[fn] = incClean[fn]; });
+                if (incRawTs) merged[mg.tsKey] = incRawTs;
+                changed = true;
+              }
+            });
+            const curRevTs = parseTs(curNorm.ts_review || (!curHasPerMod ? curNorm.updatedAt : 0));
+            const incRevTs = parseTs(incClean.ts_review || ((!incHasPerMod || isFinalRevAuth) ? incClean.updatedAt : 0));
+            const isPromotion = curNorm.status === 'pending_cross_review' && (incClean.status === 'approved' || incClean.status === 'rejected');
+            const authorized = (!tgt?.is_teaching_group && !isBaseDirector(tgt)) || isFinalRevAuth || incClean.status === 'pending_cross_review';
+            const blocksDowngrade = tgt?.is_teaching_group && curNorm.status === 'approved' && incClean.status !== 'approved' && !isFinalRevAuth;
+            if (!blocksDowngrade && authorized && ((isPromotion && incRevTs >= curRevTs) || (incRevTs > curRevTs))) {
+              merged.status = incClean.status;
+              merged.veto = incClean.veto;
+              merged.reviewedByRole = incClean.reviewedByRole;
+              merged.reviewedByCode = incClean.reviewedByCode;
+              if (incClean.ts_review || incClean.updatedAt) merged.ts_review = incClean.ts_review || incClean.updatedAt;
+              changed = true;
+            }
+            if (changed) {
+              merged.updatedAt = new Date(Math.max(parseTs(curNorm.updatedAt), parseTs(incClean.updatedAt))).toISOString();
+              snap.tableC[fid] = merged;
               stats.updatedC++;
             }
           }
@@ -1472,7 +2561,16 @@
     function importJson(evt) {
       const f = evt.target.files[0]; if (!f) return;
       const rd = new FileReader();
-      rd.onload = () => { try { const d = JSON.parse(rd.result); if (!Array.isArray(d.roster)) throw new Error('无效格式'); DB = d; if (!DB.passwords) { DB.passwords = {}; DB.roster.forEach(r => DB.passwords[r.emp_code] = DEFAULT_INIT_PW); } saveDB(); toast('整库导入成功'); renderAll(); } catch(err) { toast('导入失败：'+err.message,'err'); } };
+      rd.onload = () => {
+        try {
+          const d = JSON.parse(rd.result);
+          if (!Array.isArray(d.roster)) throw new Error('无效格式');
+          if (d.tableC) Object.keys(d.tableC).forEach(k => { d.tableC[k] = normalizeTableCEntry(+k, d.tableC[k]); });
+          DB = d;
+          if (!DB.passwords) { DB.passwords = {}; DB.roster.forEach(r => DB.passwords[r.emp_code] = DEFAULT_INIT_PW); }
+          saveDB(); toast('整库导入成功'); renderAll();
+        } catch(err) { toast('导入失败：'+err.message,'err'); }
+      };
       rd.readAsText(f);
     }
     function clearDemoData() {
@@ -1481,7 +2579,7 @@
     }
     function resetDemoData() { DB = defaultDB(); saveDB(); toast('已恢复演示数据'); renderAll(); }
 
-    // Fix #8: OWASP CSV Formula Injection Defense (preserves plain negative numbers like -12.5)
+    // Fix #8: OWASP CSV Formula Injection Defense
     function formatCsvCell(val) {
       let s = val === null || val === undefined ? '' : String(val);
       const isPlainNeg = /^\s*-\d+(\.\d+)?\s*$/.test(s);
@@ -1502,7 +2600,6 @@
       return arr;
     }
 
-    // Fix #8: Redacted CSV grouped by public grade bucket + Fisher-Yates shuffle (anti-de-anonymization); Full CSV uses gpaDisplay
     function buildCsvContent(redacted) {
       const ev = evaluateAll();
       let lines;
@@ -1510,12 +2607,7 @@
         const buckets = { '优秀': [], '良好': [], '已反馈本人(非公示)': [] };
         ev.all.forEach(r => {
           const pubGrade = ['优秀', '良好'].includes(r.grade) ? r.grade : '已反馈本人(非公示)';
-          buckets[pubGrade].push({
-            label: fmtFaculty(r),
-            title: r.title,
-            pubGrade,
-            action: r.grade === '优秀' ? '表彰奖励' : '-',
-          });
+          buckets[pubGrade].push({ label: fmtFaculty(r), title: r.title, pubGrade, action: r.grade === '优秀' ? '表彰奖励' : '-' });
         });
         const ordered = [
           ...shuffleInPlace(buckets['优秀']),
@@ -1545,15 +2637,14 @@
         '---','stage: output','review: pending','source: "[[麻醉师资评价方案.docx]] & 麻醉基地师资年度评价汇总计算表 (脱敏导出)"',
         `updated: "${today}"`,'next_review: "2027-03-01"','tags:','  - 规培/师资管理','  - 质量分析/PDCA','---','',
         '# 2026年度麻醉专业基地师资三方加权评价结果分析（脱敏归档版）','',
-        '- 权重结构：规培学员评价 40% + 教师自评 5% + 同行互评 15% + 教管评价 40%',
+        '- 权重结构：规培学员评价 40% + 教师自评 5% + 同行互评 15% + 教管评价 40%（6大模块直合100分，取消独立加分项）',
         `- 在岗参评师资：${ev.all.length} 位（正式排名 ${ev.ranked.length} 位，优秀 ${ev.excCount}/${ev.excCap}，加权总均分 ${ev.avgTotal}）`,
         `- 有效学员评价总份数：${ev.validResTotal} 份（科室中位数 ${ev.deptMedian ?? '-'} 分）`,
       ].join('\n');
       saveFile('2026_麻醉基地师资评价结果分析_脱敏归档.md', md, 'text/markdown;charset=utf-8');
     }
 
-    // Expose pure helpers for automated Checker regression tests
-    window.__AEVAL__ = { evaluateAll, mergeJsonData, buildCsvContent, formatCsvCell, getDB: () => DB, setDB: (v) => { DB = v; }, defaultDB };
+    window.__AEVAL__ = { evaluateAll, mergeJsonData, buildCsvContent, formatCsvCell, computeTableC, getDB: () => DB, setDB: (v) => { DB = v; }, defaultDB };
 
     if (new URLSearchParams(window.location.search).get('mode') === 'resident') {
       enterResidentMode();

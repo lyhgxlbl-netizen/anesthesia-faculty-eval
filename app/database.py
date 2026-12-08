@@ -18,7 +18,7 @@ DEFAULT_DB_PATH = Path(
 
 # Aligned 1:1 with 《麻醉基地师资年度评价汇总计算表.xlsx》 (2026 修订版)
 DEFAULT_RULE_CONFIG: dict[str, Any] = {
-    "version": "2026.2-triparty",
+    "version": "2026.3-tableC-division",
     "weights": {
         "resident": 0.40,   # 表A 规培学员评价均分 (40%)
         "self_eval": 0.05,  # 表B 教师自评分 (5%)
@@ -27,9 +27,9 @@ DEFAULT_RULE_CONFIG: dict[str, Any] = {
     },
     "resident_min_valid_n": 3,           # 少于3份标记「数据不足」，中位数替代且不得评优
     "peer_zscore": {"min_n": 3, "target_mean": 85.0, "target_sd": 6.0},
-    "mgmt_bonus_cap": 10.0,              # 表C 加分项 ≤ 10，基础+加分封顶 100
+    "mgmt_bonus_cap": 0.0,               # 取消独立加分项，6大模块直合100分
     "mgmt_total_cap": 100.0,
-    "mgmt_high_evidence_threshold": 85.0,# ≥85分须附督导记录
+    "mgmt_high_evidence_threshold": 85.0,# ≥85分须附督导/扣分依据
     "mgmt_low_evidence_threshold": 70.0, # <70分须附扣分依据
     "grading": {
         "excellent_min_total": 90.0,
@@ -122,22 +122,41 @@ CREATE TABLE IF NOT EXISTS table_b_peer_self_evals (
     created_at TEXT NOT NULL
 );
 
--- 表C：教学管理人员年度考核评分（权重 40%，基础100 + 加分≤10，封顶100 + 一票否决）
+-- 表C：教管小组客观细化考核（6大模块直合100分：10+30+30+5+15+10，取消独立加分项 + 一票否决）
 CREATE TABLE IF NOT EXISTS table_c_mgmt_evals (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     cycle_id INTEGER NOT NULL REFERENCES evaluation_cycles(id) ON DELETE CASCADE,
     faculty_id INTEGER NOT NULL REFERENCES faculty_roster(id) ON DELETE CASCADE,
-    ethics_awareness REAL NOT NULL CHECK (ethics_awareness BETWEEN 0 AND 15),   -- 教学意识与师德(15)
-    teaching_activity REAL NOT NULL CHECK (teaching_activity BETWEEN 0 AND 25), -- 教学活动(25)
-    teaching_norm REAL NOT NULL CHECK (teaching_norm BETWEEN 0 AND 25),         -- 教学规范(25)
-    meeting_coop REAL NOT NULL CHECK (meeting_coop BETWEEN 0 AND 10),           -- 会议与配合(10)
+    ethics_awareness REAL NOT NULL CHECK (ethics_awareness BETWEEN 0 AND 10),   -- 师德与教学意识(10)
+    teaching_activity REAL NOT NULL CHECK (teaching_activity BETWEEN 0 AND 30), -- 教学活动(30)
+    teaching_norm REAL NOT NULL CHECK (teaching_norm BETWEEN 0 AND 30),         -- 教学规范与出科考(30)
+    meeting_coop REAL NOT NULL CHECK (meeting_coop BETWEEN 0 AND 5),            -- 会议与配合(5)
     supervision_cap REAL NOT NULL CHECK (supervision_cap BETWEEN 0 AND 15),     -- 督导与教学能力(15)
-    research_dev REAL NOT NULL CHECK (research_dev BETWEEN 0 AND 10),           -- 教研与发展(10)
+    research_dev REAL NOT NULL CHECK (research_dev BETWEEN 0 AND 10),           -- 教研与奖项(10)
     base_score REAL NOT NULL CHECK (base_score BETWEEN 0 AND 100),
-    bonus_score REAL NOT NULL DEFAULT 0 CHECK (bonus_score BETWEEN 0 AND 10),   -- 加分项(≤10)
-    mgmt_total REAL NOT NULL CHECK (mgmt_total BETWEEN 0 AND 100),              -- MIN(100, base+bonus)
+    bonus_score REAL NOT NULL DEFAULT 0 CHECK (bonus_score BETWEEN 0 AND 10),   -- 兼容保留列(默认0)
+    mgmt_total REAL NOT NULL CHECK (mgmt_total BETWEEN 0 AND 100),              -- MIN(100, SUM(6模块))
     veto_flag INTEGER NOT NULL DEFAULT 0,                                       -- 一票否决(0否/1是)
-    evidence_note TEXT NOT NULL DEFAULT '',                                     -- ≥85须附督导记录/<70须附扣分依据
+    evidence_note TEXT NOT NULL DEFAULT '',                                     -- 全组TEXTJOIN依据(≥85或<70必填)
+    ethics_deduct REAL NOT NULL DEFAULT 0,
+    ethics_note TEXT NOT NULL DEFAULT '',
+    sched_status TEXT NOT NULL DEFAULT '正常排课',
+    n_skill INTEGER NOT NULL DEFAULT 0,
+    n_round INTEGER NOT NULL DEFAULT 0,
+    n_case INTEGER NOT NULL DEFAULT 0,
+    n_lecture INTEGER NOT NULL DEFAULT 0,
+    n_super INTEGER NOT NULL DEFAULT 0,
+    research_detail TEXT NOT NULL DEFAULT '',
+    research_score REAL NOT NULL DEFAULT 0,
+    act_note TEXT NOT NULL DEFAULT '',
+    exam_deduct REAL NOT NULL DEFAULT 0,
+    norm_deduct REAL NOT NULL DEFAULT 0,
+    norm_note TEXT NOT NULL DEFAULT '',
+    meeting_attend TEXT NOT NULL DEFAULT '否',
+    meeting_deduct REAL NOT NULL DEFAULT 0,
+    meeting_note TEXT NOT NULL DEFAULT '',
+    super_raw TEXT NOT NULL DEFAULT '未评分',
+    super_note TEXT NOT NULL DEFAULT '',
     review_status TEXT NOT NULL DEFAULT 'approved' CHECK (review_status IN ('pending', 'pending_cross_review', 'approved', 'rejected')),
     submitted_by_id INTEGER REFERENCES faculty_roster(id),
     approved_by_id INTEGER REFERENCES faculty_roster(id),
@@ -232,6 +251,31 @@ def init_db(db_path: Path | None = None) -> Path:
         cols = {row[1] for row in conn.execute("PRAGMA table_info(faculty_roster)").fetchall()}
         if "password_hash" not in cols:
             conn.execute("ALTER TABLE faculty_roster ADD COLUMN password_hash TEXT NOT NULL DEFAULT ''")
+        tc_cols = {row[1] for row in conn.execute("PRAGMA table_info(table_c_mgmt_evals)").fetchall()}
+        migrations = [
+            ("ethics_deduct", "REAL NOT NULL DEFAULT 0"),
+            ("ethics_note", "TEXT NOT NULL DEFAULT ''"),
+            ("sched_status", "TEXT NOT NULL DEFAULT '正常排课'"),
+            ("n_skill", "INTEGER NOT NULL DEFAULT 0"),
+            ("n_round", "INTEGER NOT NULL DEFAULT 0"),
+            ("n_case", "INTEGER NOT NULL DEFAULT 0"),
+            ("n_lecture", "INTEGER NOT NULL DEFAULT 0"),
+            ("n_super", "INTEGER NOT NULL DEFAULT 0"),
+            ("research_detail", "TEXT NOT NULL DEFAULT ''"),
+            ("research_score", "REAL NOT NULL DEFAULT 0"),
+            ("act_note", "TEXT NOT NULL DEFAULT ''"),
+            ("exam_deduct", "REAL NOT NULL DEFAULT 0"),
+            ("norm_deduct", "REAL NOT NULL DEFAULT 0"),
+            ("norm_note", "TEXT NOT NULL DEFAULT ''"),
+            ("meeting_attend", "TEXT NOT NULL DEFAULT '否'"),
+            ("meeting_deduct", "REAL NOT NULL DEFAULT 0"),
+            ("meeting_note", "TEXT NOT NULL DEFAULT ''"),
+            ("super_raw", "TEXT NOT NULL DEFAULT '未评分'"),
+            ("super_note", "TEXT NOT NULL DEFAULT ''"),
+        ]
+        for col_name, col_def in migrations:
+            if col_name not in tc_cols:
+                conn.execute(f"ALTER TABLE table_c_mgmt_evals ADD COLUMN {col_name} {col_def}")
         conn.commit()
     finally:
         conn.close()

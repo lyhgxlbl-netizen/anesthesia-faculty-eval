@@ -113,24 +113,76 @@ class TableBEvalCreate(BaseModel):
         return assert_no_pii(v, "表B意见建议")
 
 
-# 表C：教学管理人员年度考核评分（40%）
+# 表C：教管小组客观细化考核（6大模块直合100分 + 5位教管分工录入 + 基地主任/科教科终审）
 class TableCMgmtUpsert(BaseModel):
     cycle_id: int
     faculty_id: int
-    ethics_awareness: float = Field(..., ge=0, le=15)   # 教学意识与师德(15)
-    teaching_activity: float = Field(..., ge=0, le=25)  # 教学活动(25)
-    teaching_norm: float = Field(..., ge=0, le=25)      # 教学规范(25)
-    meeting_coop: float = Field(..., ge=0, le=10)       # 会议与配合(10)
-    supervision_cap: float = Field(..., ge=0, le=15)    # 督导与教学能力(15)
-    research_dev: float = Field(..., ge=0, le=10)       # 教研与发展(10)
-    bonus_score: float = Field(default=0.0, ge=0, le=10)
+    ethics_deduct: float = Field(default=0.0, ge=0, le=10)
+    ethics_note: str = Field(default="", max_length=300)
+    sched_status: Literal["正常排课", "客观未排课"] = "正常排课"
+    n_skill: int = Field(default=0, ge=0, le=50)
+    n_round: int = Field(default=0, ge=0, le=50)
+    n_case: int = Field(default=0, ge=0, le=50)
+    n_lecture: int = Field(default=0, ge=0, le=50)
+    n_super: int = Field(default=0, ge=0, le=50)
+    research_detail: str = Field(default="", max_length=300)
+    research_score: float = Field(default=0.0, ge=0, le=10)
+    act_note: str = Field(default="", max_length=300)
+    exam_deduct: float = Field(default=0.0, ge=0, le=30)
+    norm_deduct: float = Field(default=0.0, ge=0, le=30)
+    norm_note: str = Field(default="", max_length=300)
+    meeting_attend: Literal["是", "否"] = "是"
+    meeting_deduct: float = Field(default=0.0, ge=0, le=5)
+    meeting_note: str = Field(default="", max_length=300)
+    super_raw: str = Field(default="未评分", max_length=32)
+    super_note: str = Field(default="", max_length=300)
     veto_flag: bool = False
     evidence_note: str = Field(default="", max_length=500)
 
-    @field_validator("evidence_note")
+    @field_validator(
+        "ethics_note", "research_detail", "act_note", "norm_note",
+        "meeting_note", "super_raw", "super_note", "evidence_note",
+    )
     @classmethod
     def check_pii(cls, v: str) -> str:
         return assert_no_pii(v, "表C依据说明")
+
+
+class TableCModulePatch(BaseModel):
+    cycle_id: int
+    faculty_id: int
+    module: Literal["ethics", "activity_research", "norm_exam", "meeting", "supervision"]
+    ethics_deduct: float | None = Field(default=None, ge=0, le=10)
+    ethics_note: str | None = Field(default=None, max_length=300)
+    sched_status: Literal["正常排课", "客观未排课"] | None = None
+    n_skill: int | None = Field(default=None, ge=0, le=50)
+    n_round: int | None = Field(default=None, ge=0, le=50)
+    n_case: int | None = Field(default=None, ge=0, le=50)
+    n_lecture: int | None = Field(default=None, ge=0, le=50)
+    n_super: int | None = Field(default=None, ge=0, le=50)
+    research_detail: str | None = Field(default=None, max_length=300)
+    research_score: float | None = Field(default=None, ge=0, le=10)
+    act_note: str | None = Field(default=None, max_length=300)
+    exam_deduct: float | None = Field(default=None, ge=0, le=30)
+    norm_deduct: float | None = Field(default=None, ge=0, le=30)
+    norm_note: str | None = Field(default=None, max_length=300)
+    meeting_attend: Literal["是", "否"] | None = None
+    meeting_deduct: float | None = Field(default=None, ge=0, le=5)
+    meeting_note: str | None = Field(default=None, max_length=300)
+    super_raw: str | None = Field(default=None, max_length=32)
+    super_note: str | None = Field(default=None, max_length=300)
+
+    @field_validator(
+        "ethics_note", "research_detail", "act_note", "norm_note",
+        "meeting_note", "super_raw", "super_note",
+    )
+    @classmethod
+    def check_pii(cls, v: str | None) -> str | None:
+        return assert_no_pii(v, "表C模块依据") if v is not None else None
+
+
+class TableCVetoUpdate(BaseModel):
+    veto_flag: bool
 
 
 class ReviewDecision(BaseModel):

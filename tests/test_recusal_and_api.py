@@ -222,8 +222,11 @@ class TestRecusalAndAPIV3(unittest.TestCase):
             self.assertEqual(len(ev["leaderboard"]), 16, f"Admin {admin_code} should see all 16 faculty")
 
     def test_03_table_c_recusal_403_and_evidence_gate(self) -> None:
-        sec_tok, _ = self._login("2004868")  # 王静
-        dir_tok, _ = self._login("2000725")  # 李宇
+        sec_tok, _ = self._login("2004868")  # 王静 (entry admin)
+        dir_tok, _ = self._login("2000725")  # 李宇 (基地主任)
+        sup_tok, _ = self._login("2003819")  # 韩晓东 (终审成员)
+        xu_tok, xu_act = self._login("2006022")  # 徐时好 (师德录入责任人)
+        edu_tok, _ = self._login("EDU001")   # 科教科复核员
         _, cyc = self._req("GET", "/api/cycles", token=sec_tok)
         cid = cyc["cycles"][0]["id"]
 
@@ -239,6 +242,13 @@ class TestRecusalAndAPIV3(unittest.TestCase):
         self.assertEqual(code_403, 403)
         self.assertIn("利益回避", body_403["detail"])
 
+        # 5 entry admins (e.g. 徐时好) blocked from final review/approval -> 403
+        c_entry_rev, _ = self._req(
+            "POST", f"/api/table-c/{wj_tc['id']}/review",
+            {"decision": "approved", "review_note": "越权审批"}, token=xu_tok,
+        )
+        self.assertEqual(c_entry_rev, 403)
+
         # 李宇 cross-review approved 200
         code_ok, body_ok = self._req(
             "POST", f"/api/table-c/{wj_tc['id']}/review",
@@ -247,18 +257,80 @@ class TestRecusalAndAPIV3(unittest.TestCase):
         self.assertEqual(code_ok, 200, body_ok)
         self.assertEqual(body_ok["review_status"], "approved")
 
-        # Table C < 70 without evidence_note -> 422
+        # 徐时好 edits ethics on 黄晓敏 (id=8) -> 200; blocked on norm_exam -> 403; blocked on self -> 403
+        c_patch_ok, p_ok = self._req(
+            "PATCH", "/api/table-c/module",
+            {"cycle_id": cid, "faculty_id": 8, "module": "ethics", "ethics_deduct": 1.0, "ethics_note": "调休记录微瑕扣1分"},
+            token=xu_tok,
+        )
+        self.assertEqual(c_patch_ok, 200, p_ok)
+        self.assertEqual(p_ok["ethics_awareness"], 9.0)
+        self.assertEqual(self._req(
+            "PATCH", "/api/table-c/module",
+            {"cycle_id": cid, "faculty_id": 8, "module": "norm_exam", "exam_deduct": 1.0, "norm_deduct": 0.0, "norm_note": ""},
+            token=xu_tok,
+        )[0], 403)
+        self.assertEqual(self._req(
+            "PATCH", "/api/table-c/module",
+            {"cycle_id": cid, "faculty_id": xu_act["id"], "module": "ethics", "ethics_deduct": 0.0, "ethics_note": ""},
+            token=xu_tok,
+        )[0], 403)
+
+        # 基地主任(李宇 id=1) review blocked for 韩晓东 (must be EDU001), succeeds for EDU001
+        _, all_tc = self._req("GET", f"/api/table-c?cycle_id={cid}", token=dir_tok)
+        li_tc = next(c for c in all_tc["records"] if c["faculty_name"] == "李宇")
+        self.assertEqual(self._req(
+            "POST", f"/api/table-c/{li_tc['id']}/review",
+            {"decision": "approved", "review_note": "基地主任回避测试"}, token=sup_tok,
+        )[0], 403)
+        self.assertEqual(self._req(
+            "POST", f"/api/table-c/{li_tc['id']}/review",
+            {"decision": "approved", "review_note": "科教科独立复核"}, token=edu_tok,
+        )[0], 200)
+
+        # Table C < 70 without combined evidence note -> 422
         code_low, _ = self._req(
             "POST", "/api/table-c",
             {
                 "cycle_id": cid, "faculty_id": 14,
-                "ethics_awareness": 10, "teaching_activity": 15, "teaching_norm": 15,
-                "meeting_coop": 5, "supervision_cap": 10, "research_dev": 5,
-                "bonus_score": 0, "veto_flag": False, "evidence_note": "",
+                "ethics_deduct": 5, "ethics_note": "",
+                "sched_status": "正常排课", "n_skill": 0, "n_round": 1, "n_case": 1, "n_lecture": 1, "n_super": 0,
+                "research_detail": "", "research_score": 0, "act_note": "",
+                "exam_deduct": 10, "norm_deduct": 5, "norm_note": "",
+                "meeting_attend": "否", "meeting_deduct": 0, "meeting_note": "",
+                "super_raw": "9.5", "super_note": "",
+                "veto_flag": False, "evidence_note": "",
             },
             token=dir_tok,
         )
         self.assertEqual(code_low, 422)
+
+        # Approving Table C >= 85 with empty evidence note -> 422
+        self._req(
+            "PATCH", "/api/table-c/module",
+            {"cycle_id": cid, "faculty_id": 8, "module": "ethics", "ethics_deduct": 0, "ethics_note": ""},
+            token=sup_tok,
+        )
+        # Clear all notes via dir_tok full upsert on 黄晓敏 (>=85 empty evidence) -> pending, then approve -> 422
+        _, up_res = self._req(
+            "POST", "/api/table-c",
+            {
+                "cycle_id": cid, "faculty_id": 8,
+                "ethics_deduct": 0, "ethics_note": "",
+                "sched_status": "正常排课", "n_skill": 4, "n_round": 1, "n_case": 0, "n_lecture": 0, "n_super": 0,
+                "research_detail": "", "research_score": 10, "act_note": "",
+                "exam_deduct": 0, "norm_deduct": 0, "norm_note": "",
+                "meeting_attend": "否", "meeting_deduct": 0, "meeting_note": "",
+                "super_raw": "15", "super_note": "",
+                "veto_flag": False, "evidence_note": "",
+            },
+            token=dir_tok,
+        )
+        self.assertEqual(up_res["review_status"], "pending")
+        self.assertEqual(self._req(
+            "POST", f"/api/table-c/{up_res['id']}/review",
+            {"decision": "approved", "review_note": ""}, token=dir_tok,
+        )[0], 422)
 
     def test_04_personal_pdca_n_ge_3_masking(self) -> None:
         ljj_tok, ljj = self._login("2019222")  # 李俊杰 (n=2 < 3)

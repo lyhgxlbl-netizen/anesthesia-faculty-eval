@@ -17,9 +17,15 @@ from app.models import (
     SupervisionCreate,
     TableBEvalCreate,
     TableCMgmtUpsert,
+    TableCModulePatch,
+    TableCVetoUpdate,
 )
 from app.recusal import (
+    BASE_DIRECTOR_EMP_CODE,
+    TABLE_C_FINAL_REVIEWERS,
     assert_can_approve_target,
+    assert_can_edit_table_c_module,
+    assert_can_final_review_table_c,
     assert_cycle_mutable,
     assert_not_self_eval,
     get_token_header,
@@ -27,7 +33,11 @@ from app.recusal import (
     require_roles,
     resolve_actor,
 )
-from app.scoring_engine import check_activity_four_gates, compute_supervision_raw_score
+from app.scoring_engine import (
+    check_activity_four_gates,
+    compute_supervision_raw_score,
+    compute_table_c_modules,
+)
 
 router = APIRouter(prefix="/api", tags=["evaluations"])
 
@@ -194,7 +204,8 @@ def list_table_c(
     with get_conn() as conn:
         actor = resolve_actor(conn, token)
         sql = """
-            SELECT c.*, f.name AS faculty_name, f.emp_code, f.is_teaching_group
+            SELECT c.*, f.name AS faculty_name, f.emp_code, f.title AS faculty_title,
+                   f.active_months, f.is_teaching_group
             FROM table_c_mgmt_evals c
             JOIN faculty_roster f ON f.id = c.faculty_id
             WHERE c.cycle_id = ?
@@ -204,7 +215,122 @@ def list_table_c(
             sql += " AND c.faculty_id = ?"
             params.append(actor.id)
         sql += " ORDER BY f.id ASC"
-        return {"records": [dict(r) for r in conn.execute(sql, params).fetchall()]}
+        out = []
+        for r in conn.execute(sql, params).fetchall():
+            d = dict(r)
+            comp = compute_table_c_modules(
+                d,
+                bool(d["is_teaching_group"]),
+                str(d["emp_code"]) == BASE_DIRECTOR_EMP_CODE,
+            )
+            d.update(comp)
+            out.append(d)
+        return {"records": out}
+
+
+def _save_table_c_row(
+    conn: Any,
+    cycle_id: int,
+    faculty_id: int,
+    raw_fields: dict[str, Any],
+    is_teaching_group: bool,
+    is_base_director: bool,
+    veto_flag: bool,
+    review_status: str,
+    submitted_by_id: int | None,
+    approved_by_id: int | None,
+) -> tuple[int, dict[str, Any]]:
+    comp = compute_table_c_modules(
+        {**raw_fields, "veto_flag": int(veto_flag)},
+        is_teaching_group,
+        is_base_director,
+    )
+    ts = now_iso()
+    conn.execute(
+        """
+        INSERT INTO table_c_mgmt_evals (
+            cycle_id, faculty_id,
+            ethics_awareness, teaching_activity, teaching_norm,
+            meeting_coop, supervision_cap, research_dev,
+            base_score, bonus_score, mgmt_total, veto_flag, evidence_note,
+            ethics_deduct, ethics_note, sched_status, n_skill, n_round, n_case, n_lecture, n_super,
+            research_detail, research_score, act_note,
+            exam_deduct, norm_deduct, norm_note,
+            meeting_attend, meeting_deduct, meeting_note,
+            super_raw, super_note,
+            review_status, submitted_by_id, approved_by_id, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(cycle_id, faculty_id) DO UPDATE SET
+            ethics_awareness = excluded.ethics_awareness,
+            teaching_activity = excluded.teaching_activity,
+            teaching_norm = excluded.teaching_norm,
+            meeting_coop = excluded.meeting_coop,
+            supervision_cap = excluded.supervision_cap,
+            research_dev = excluded.research_dev,
+            base_score = excluded.base_score,
+            bonus_score = excluded.bonus_score,
+            mgmt_total = excluded.mgmt_total,
+            veto_flag = excluded.veto_flag,
+            evidence_note = excluded.evidence_note,
+            ethics_deduct = excluded.ethics_deduct,
+            ethics_note = excluded.ethics_note,
+            sched_status = excluded.sched_status,
+            n_skill = excluded.n_skill,
+            n_round = excluded.n_round,
+            n_case = excluded.n_case,
+            n_lecture = excluded.n_lecture,
+            n_super = excluded.n_super,
+            research_detail = excluded.research_detail,
+            research_score = excluded.research_score,
+            act_note = excluded.act_note,
+            exam_deduct = excluded.exam_deduct,
+            norm_deduct = excluded.norm_deduct,
+            norm_note = excluded.norm_note,
+            meeting_attend = excluded.meeting_attend,
+            meeting_deduct = excluded.meeting_deduct,
+            meeting_note = excluded.meeting_note,
+            super_raw = excluded.super_raw,
+            super_note = excluded.super_note,
+            review_status = excluded.review_status,
+            submitted_by_id = excluded.submitted_by_id,
+            approved_by_id = excluded.approved_by_id,
+            updated_at = excluded.updated_at
+        """,
+        (
+            cycle_id, faculty_id,
+            comp["ethics_awareness"], comp["teaching_activity"], comp["teaching_norm"],
+            comp["meeting_coop"], comp["supervision_cap"], comp["research_dev"],
+            comp["mgmt_total"], 0.0, comp["mgmt_total"], int(veto_flag), comp["combined_note"],
+            float(raw_fields.get("ethics_deduct", 0.0) or 0.0),
+            str(raw_fields.get("ethics_note", "") or ""),
+            str(raw_fields.get("sched_status", "正常排课") or "正常排课"),
+            int(raw_fields.get("n_skill", 0) or 0),
+            int(raw_fields.get("n_round", 0) or 0),
+            int(raw_fields.get("n_case", 0) or 0),
+            int(raw_fields.get("n_lecture", 0) or 0),
+            int(raw_fields.get("n_super", 0) or 0),
+            str(raw_fields.get("research_detail", "") or ""),
+            float(raw_fields.get("research_score", 0.0) or 0.0),
+            str(raw_fields.get("act_note", "") or ""),
+            float(raw_fields.get("exam_deduct", 0.0) or 0.0),
+            float(raw_fields.get("norm_deduct", 0.0) or 0.0),
+            str(raw_fields.get("norm_note", "") or ""),
+            str(raw_fields.get("meeting_attend", "是" if is_teaching_group else "否") or "否"),
+            float(raw_fields.get("meeting_deduct", 0.0) or 0.0),
+            str(raw_fields.get("meeting_note", "") or ""),
+            str(raw_fields.get("super_raw", "未评分") or "未评分"),
+            str(raw_fields.get("super_note", "") or ""),
+            review_status,
+            submitted_by_id,
+            approved_by_id,
+            ts,
+        ),
+    )
+    row = conn.execute(
+        "SELECT id FROM table_c_mgmt_evals WHERE cycle_id = ? AND faculty_id = ?",
+        (cycle_id, faculty_id),
+    ).fetchone()
+    return int(row["id"]), comp
 
 
 @router.post("/table-c")
@@ -216,64 +342,135 @@ def upsert_table_c(
         require_roles(actor, {"secretary", "director"})
         assert_cycle_mutable(conn, req.cycle_id)
         assert_not_self_eval(actor, req.faculty_id, "录入本人表C教管评分")
+        if actor.emp_code not in TABLE_C_FINAL_REVIEWERS:
+            raise HTTPException(
+                status_code=403,
+                detail="分工权限隔离：日常录入请使用专属模块接口，整表核准提交仅限基地主任及科教科执行",
+            )
 
-        base = round(
-            req.ethics_awareness + req.teaching_activity + req.teaching_norm
-            + req.meeting_coop + req.supervision_cap + req.research_dev,
-            1,
-        )
-        bon = round(min(10.0, req.bonus_score), 1)
-        tot = round(min(100.0, base + bon), 1)
-        if tot < 70.0 and not req.evidence_note.strip():
-            raise HTTPException(status_code=422, detail="表C得分低于70分时，须在依据说明中填写明确扣分依据")
-
-        # Conflict-of-interest recusal: teaching-group member Table C requires director/edu_office cross-review
-        target = conn.execute("SELECT is_teaching_group FROM faculty_roster WHERE id = ?", (req.faculty_id,)).fetchone()
+        target = conn.execute(
+            "SELECT emp_code, is_teaching_group FROM faculty_roster WHERE id = ?",
+            (req.faculty_id,),
+        ).fetchone()
         if not target:
             raise HTTPException(status_code=404, detail="师资不存在")
-        if bool(target["is_teaching_group"]):
-            review_status = "approved" if actor.system_role == "director" else "pending_cross_review"
+
+        is_tg = bool(target["is_teaching_group"])
+        is_dir = str(target["emp_code"]) == BASE_DIRECTOR_EMP_CODE
+        raw_fields = req.model_dump()
+        comp = compute_table_c_modules(raw_fields, is_tg, is_dir)
+        if comp["mgmt_total"] < 70.0 and not comp["combined_note"]:
+            raise HTTPException(status_code=422, detail="表C得分低于70分时，须在依据说明中填写明确扣分依据")
+
+        if is_dir and not actor.is_edu_office:
+            review_status = "pending_cross_review"
+        elif comp["missing_evidence"]:
+            review_status = "pending_cross_review" if is_tg else "pending"
         else:
             review_status = "approved"
 
-        ts = now_iso()
-        conn.execute(
-            """
-            INSERT INTO table_c_mgmt_evals (
-                cycle_id, faculty_id, ethics_awareness, teaching_activity, teaching_norm,
-                meeting_coop, supervision_cap, research_dev, base_score, bonus_score,
-                mgmt_total, veto_flag, evidence_note, review_status, submitted_by_id, approved_by_id, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(cycle_id, faculty_id) DO UPDATE SET
-                ethics_awareness = excluded.ethics_awareness,
-                teaching_activity = excluded.teaching_activity,
-                teaching_norm = excluded.teaching_norm,
-                meeting_coop = excluded.meeting_coop,
-                supervision_cap = excluded.supervision_cap,
-                research_dev = excluded.research_dev,
-                base_score = excluded.base_score,
-                bonus_score = excluded.bonus_score,
-                mgmt_total = excluded.mgmt_total,
-                veto_flag = excluded.veto_flag,
-                evidence_note = excluded.evidence_note,
-                review_status = excluded.review_status,
-                submitted_by_id = excluded.submitted_by_id,
-                approved_by_id = excluded.approved_by_id,
-                updated_at = excluded.updated_at
-            """,
-            (
-                req.cycle_id, req.faculty_id, req.ethics_awareness, req.teaching_activity,
-                req.teaching_norm, req.meeting_coop, req.supervision_cap, req.research_dev,
-                base, bon, tot, int(req.veto_flag), req.evidence_note, review_status,
-                None if actor.is_edu_office else actor.id,
-                (None if actor.is_edu_office else actor.id) if review_status == "approved" else None,
-                ts,
-            ),
+        cid, comp = _save_table_c_row(
+            conn,
+            req.cycle_id,
+            req.faculty_id,
+            raw_fields,
+            is_tg,
+            is_dir,
+            req.veto_flag,
+            review_status,
+            None if actor.is_edu_office else actor.id,
+            (None if actor.is_edu_office else actor.id) if review_status == "approved" else None,
         )
-        row = conn.execute("SELECT id FROM table_c_mgmt_evals WHERE cycle_id = ? AND faculty_id = ?", (req.cycle_id, req.faculty_id)).fetchone()
-        cid = int(row["id"])
-        write_audit(conn, actor.emp_code, actor.system_role, "upsert_table_c", "table_c", cid, {"total": tot, "status": review_status, "veto": req.veto_flag})
-        return {"id": cid, "base_score": base, "mgmt_total": tot, "review_status": review_status}
+        write_audit(
+            conn, actor.emp_code, actor.system_role, "upsert_table_c", "table_c", cid,
+            {"total": comp["mgmt_total"], "status": review_status, "veto": req.veto_flag},
+        )
+        return {
+            "id": cid,
+            "base_score": comp["mgmt_total"],
+            "mgmt_total": comp["mgmt_total"],
+            "review_status": review_status,
+            **comp,
+        }
+
+
+_MODULE_ALLOWED_FIELDS: dict[str, tuple[str, ...]] = {
+    "ethics": ("ethics_deduct", "ethics_note"),
+    "activity_research": (
+        "sched_status", "n_skill", "n_round", "n_case", "n_lecture", "n_super",
+        "research_detail", "research_score", "act_note",
+    ),
+    "norm_exam": ("exam_deduct", "norm_deduct", "norm_note"),
+    "meeting": ("meeting_attend", "meeting_deduct", "meeting_note"),
+    "supervision": ("super_raw", "super_note"),
+}
+
+
+@router.patch("/table-c/module")
+def patch_table_c_module(
+    req: TableCModulePatch, token: str | None = Depends(get_token_header)
+) -> dict[str, Any]:
+    with get_conn() as conn:
+        actor = resolve_actor(conn, token)
+        require_roles(actor, {"secretary", "director"})
+        assert_cycle_mutable(conn, req.cycle_id)
+        assert_can_edit_table_c_module(actor, req.faculty_id, req.module)
+
+        target = conn.execute(
+            "SELECT emp_code, is_teaching_group FROM faculty_roster WHERE id = ?",
+            (req.faculty_id,),
+        ).fetchone()
+        if not target:
+            raise HTTPException(status_code=404, detail="师资不存在")
+
+        is_tg = bool(target["is_teaching_group"])
+        is_dir = str(target["emp_code"]) == BASE_DIRECTOR_EMP_CODE
+        existing = conn.execute(
+            "SELECT * FROM table_c_mgmt_evals WHERE cycle_id = ? AND faculty_id = ?",
+            (req.cycle_id, req.faculty_id),
+        ).fetchone()
+
+        merged: dict[str, Any] = dict(existing) if existing else {
+            "ethics_deduct": 0.0, "ethics_note": "",
+            "sched_status": "正常排课", "n_skill": 0, "n_round": 0, "n_case": 0, "n_lecture": 0, "n_super": 0,
+            "research_detail": "", "research_score": 0.0, "act_note": "",
+            "exam_deduct": 0.0, "norm_deduct": 0.0, "norm_note": "",
+            "meeting_attend": "是" if is_tg else "否", "meeting_deduct": 0.0, "meeting_note": "",
+            "super_raw": "未评分", "super_note": "",
+            "veto_flag": 0, "evidence_note": "", "review_status": "pending_cross_review" if is_tg else "pending",
+        }
+        payload = req.model_dump(exclude_unset=True)
+        for field_name in _MODULE_ALLOWED_FIELDS[req.module]:
+            if field_name in payload and payload[field_name] is not None:
+                merged[field_name] = payload[field_name]
+
+        veto_flag = bool(merged.get("veto_flag", 0))
+        review_status = "pending_cross_review" if is_tg else "pending"
+        approved_by_id = None
+        if actor.emp_code in TABLE_C_FINAL_REVIEWERS and not (is_dir and not actor.is_edu_office):
+            prev_st = str(merged.get("review_status", ""))
+            comp_chk = compute_table_c_modules(merged, is_tg, is_dir)
+            if prev_st == "approved" and not comp_chk["missing_evidence"]:
+                review_status = "approved"
+                approved_by_id = existing["approved_by_id"] if existing else None
+
+        cid, comp = _save_table_c_row(
+            conn,
+            req.cycle_id,
+            req.faculty_id,
+            merged,
+            is_tg,
+            is_dir,
+            veto_flag,
+            review_status,
+            None if actor.is_edu_office else actor.id,
+            approved_by_id,
+        )
+        write_audit(
+            conn, actor.emp_code, actor.system_role, f"patch_table_c_{req.module}", "table_c", cid,
+            {"module": req.module, "total": comp["mgmt_total"], "status": review_status},
+        )
+        return {"id": cid, "module": req.module, "review_status": review_status, **comp}
 
 
 @router.post("/table-c/{record_id}/review")
@@ -286,13 +483,39 @@ def review_table_c(
         if not row:
             raise HTTPException(status_code=404, detail="表C评分记录不存在")
         assert_cycle_mutable(conn, int(row["cycle_id"]))
-        assert_can_approve_target(conn, actor, int(row["faculty_id"]), "表C教管年度考核评分复核")
+        assert_can_final_review_table_c(conn, actor, int(row["faculty_id"]), "表C教管年度考核评分复核")
+        tgt = conn.execute("SELECT emp_code, is_teaching_group FROM faculty_roster WHERE id = ?", (int(row["faculty_id"]),)).fetchone()
+        comp = compute_table_c_modules(dict(row), bool(tgt["is_teaching_group"]), str(tgt["emp_code"]) == BASE_DIRECTOR_EMP_CODE)
+        if req.decision == "approved" and comp["missing_evidence"]:
+            raise HTTPException(
+                status_code=422,
+                detail="⚠️缺督导/扣分依据：总分≥85或<70须补充客观依据后方可归档通过",
+            )
         conn.execute(
             "UPDATE table_c_mgmt_evals SET review_status = ?, approved_by_id = ?, updated_at = ? WHERE id = ?",
             (req.decision, None if actor.is_edu_office else actor.id, now_iso(), record_id),
         )
-        write_audit(conn, actor.emp_code, actor.system_role, f"review_table_c_{req.decision}", "table_c", record_id, {})
+        write_audit(conn, actor.emp_code, actor.system_role, f"review_table_c_{req.decision}", "table_c", record_id, {"note": req.review_note})
         return {"id": record_id, "review_status": req.decision, "reviewer": actor.name}
+
+
+@router.post("/table-c/{record_id}/veto")
+def toggle_veto_table_c(
+    record_id: int, req: TableCVetoUpdate, token: str | None = Depends(get_token_header)
+) -> dict[str, Any]:
+    with get_conn() as conn:
+        actor = resolve_actor(conn, token)
+        row = conn.execute("SELECT * FROM table_c_mgmt_evals WHERE id = ?", (record_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="表C评分记录不存在")
+        assert_cycle_mutable(conn, int(row["cycle_id"]))
+        assert_can_final_review_table_c(conn, actor, int(row["faculty_id"]), "表C一票否决判定")
+        conn.execute(
+            "UPDATE table_c_mgmt_evals SET veto_flag = ?, updated_at = ? WHERE id = ?",
+            (int(req.veto_flag), now_iso(), record_id),
+        )
+        write_audit(conn, actor.emp_code, actor.system_role, "veto_table_c", "table_c", record_id, {"veto_flag": req.veto_flag})
+        return {"id": record_id, "veto_flag": req.veto_flag}
 
 
 # =============================================================================

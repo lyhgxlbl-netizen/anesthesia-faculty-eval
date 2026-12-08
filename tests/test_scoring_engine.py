@@ -113,7 +113,13 @@ class TestScoringEngineV2(unittest.TestCase):
             # Give 李俊杰 12 active months & high scores so only n<3 blocks 优秀
             conn.execute("UPDATE faculty_roster SET active_months = 12 WHERE name = '李俊杰'")
             conn.execute(
-                "UPDATE table_c_mgmt_evals SET base_score = 98, bonus_score = 2, mgmt_total = 100 WHERE faculty_id = (SELECT id FROM faculty_roster WHERE name = '李俊杰')"
+                """
+                UPDATE table_c_mgmt_evals
+                SET ethics_deduct = 0, ethics_note = '满分依据', sched_status = '正常排课',
+                    n_skill = 5, research_score = 10, exam_deduct = 0, norm_deduct = 0,
+                    super_raw = '15'
+                WHERE faculty_id = (SELECT id FROM faculty_roster WHERE name = '李俊杰')
+                """
             )
             conn.execute(
                 "UPDATE table_b_peer_self_evals SET total_score = 98 WHERE faculty_id = (SELECT id FROM faculty_roster WHERE name = '李俊杰')"
@@ -137,7 +143,13 @@ class TestScoringEngineV2(unittest.TestCase):
             )
             conn.execute("UPDATE table_b_peer_self_evals SET total_score=100 WHERE faculty_id = ?", (fid,))
             conn.execute(
-                "UPDATE table_c_mgmt_evals SET base_score=100, bonus_score=0, mgmt_total=100, review_status='approved' WHERE faculty_id = ?",
+                """
+                UPDATE table_c_mgmt_evals
+                SET ethics_deduct=0, ethics_note='全满分依据', sched_status='正常排课',
+                    n_skill=5, research_score=10, exam_deduct=0, norm_deduct=0,
+                    meeting_attend='是', meeting_deduct=0, super_raw='15', review_status='approved'
+                WHERE faculty_id = ?
+                """,
                 (fid,),
             )
             data = evaluate_cycle(conn, self.cycle_id)
@@ -150,20 +162,27 @@ class TestScoringEngineV2(unittest.TestCase):
 
     def test_table_c_cap_100_and_veto_forces_unqualified(self) -> None:
         with get_conn(self.db_path) as conn:
-            fid = int(conn.execute("SELECT id FROM faculty_roster WHERE name = '刘中砥'").fetchone()["id"])
-            # Base 96 + Bonus 10 -> capped at 100
+            # 李力 is teaching_group=1 -> max 10+30+30+5+15+10=100, and activity 5*7=35 capped at 30
+            fid = int(conn.execute("SELECT id FROM faculty_roster WHERE name = '李力'").fetchone()["id"])
             conn.execute(
-                "UPDATE table_c_mgmt_evals SET base_score=96, bonus_score=10, mgmt_total=100, veto_flag=0 WHERE faculty_id = ?",
+                """
+                UPDATE table_c_mgmt_evals
+                SET ethics_deduct=0, ethics_note='全满分督导依据', sched_status='正常排课',
+                    n_skill=5, research_score=10, exam_deduct=0, norm_deduct=0,
+                    meeting_attend='是', meeting_deduct=0, super_raw='100', veto_flag=0
+                WHERE faculty_id = ?
+                """,
                 (fid,),
             )
             data1 = evaluate_cycle(conn, self.cycle_id)
-            row1 = next(r for r in data1["leaderboard"] if r["name"] == "刘中砥")
+            row1 = next(r for r in data1["leaderboard"] if r["name"] == "李力")
             self.assertAlmostEqual(row1["table_c"]["score"], 100.0)
+            self.assertAlmostEqual(row1["table_c"]["dims"]["teaching_activity"], 30.0)
 
             # Trigger one-vote veto -> forced 不合格 + 重点整改 + GPA 0.9
             conn.execute("UPDATE table_c_mgmt_evals SET veto_flag=1 WHERE faculty_id = ?", (fid,))
             data2 = evaluate_cycle(conn, self.cycle_id)
-            row2 = next(r for r in data2["leaderboard"] if r["name"] == "刘中砥")
+            row2 = next(r for r in data2["leaderboard"] if r["name"] == "李力")
             self.assertTrue(row2["veto_flag"])
             self.assertEqual(row2["grade"], "不合格")
             self.assertEqual(row2["action_suggestion"], "重点整改")
@@ -181,7 +200,7 @@ class TestScoringEngineV2(unittest.TestCase):
         self.assertEqual(len(an["dimension_averages"]), 10)
         labels = [d["label"] for d in an["dimension_averages"]]
         self.assertIn("学员评价·带教态度", labels)
-        self.assertIn("教管·教学规范", labels)
+        self.assertIn("教管·教学规范与出科考", labels)
 
         # 林峥 gave 3 identical 96 peer ratings -> low_variance_flag True
         peer_diag = data["zscore_diagnostics"]["peer_raters"]
@@ -262,7 +281,13 @@ class TestScoringEngineV2(unittest.TestCase):
             )
             conn.execute("UPDATE table_b_peer_self_evals SET total_score=100 WHERE faculty_id = ?", (fid,))
             conn.execute(
-                "UPDATE table_c_mgmt_evals SET base_score=100, bonus_score=0, mgmt_total=100, review_status='approved' WHERE faculty_id = ?",
+                """
+                UPDATE table_c_mgmt_evals
+                SET ethics_deduct=0, ethics_note='依据充足', sched_status='正常排课',
+                    n_skill=5, research_score=10, exam_deduct=0, norm_deduct=0,
+                    meeting_attend='是', meeting_deduct=0, super_raw='15', review_status='approved'
+                WHERE faculty_id = ?
+                """,
                 (fid,),
             )
             data = evaluate_cycle(conn, self.cycle_id)
@@ -277,7 +302,14 @@ class TestScoringEngineV2(unittest.TestCase):
             # Raise everyone's scores >= 86 so bottom-3 ranked still have weighted_total >= 85
             conn.execute("UPDATE table_a_resident_evals SET attitude_score=22, content_score=22, method_score=22, effect_score=22, total_score=88")
             conn.execute("UPDATE table_b_peer_self_evals SET total_score=88")
-            conn.execute("UPDATE table_c_mgmt_evals SET base_score=88, bonus_score=0, mgmt_total=88, veto_flag=0")
+            conn.execute(
+                """
+                UPDATE table_c_mgmt_evals
+                SET ethics_deduct=0, ethics_note='高分依据', sched_status='正常排课',
+                    n_skill=4, n_round=1, research_score=7, exam_deduct=0, norm_deduct=0,
+                    super_raw='13', veto_flag=0
+                """
+            )
             data = evaluate_cycle(conn, self.cycle_id)
         ranked = [r for r in data["leaderboard"] if r["rank"] is not None]
         bottom3 = ranked[-3:]
@@ -295,6 +327,46 @@ class TestScoringEngineV2(unittest.TestCase):
         wj = next(r for r in data["leaderboard"] if r["name"] == "王静")
         self.assertFalse(wj["veto_flag"])
         self.assertEqual(wj["grade"], "待评")
+
+    def test_new_table_c_6_modules_fallbacks_evidence_and_recusal(self) -> None:
+        from app.scoring_engine import compute_table_c_modules
+        # 1. 客观未排课 -> 18, 未评分 -> 9, percentage super_raw='93' -> 14.0, non-teaching meeting -> 0
+        res1 = compute_table_c_modules(
+            {
+                "ethics_deduct": 1.0, "ethics_note": "",
+                "sched_status": "客观未排课", "n_skill": 2, "n_round": 2,
+                "exam_deduct": 2.0, "norm_deduct": 3.0,
+                "meeting_attend": "是", "meeting_deduct": 0.0,
+                "super_raw": "未评分", "research_score": 5.0,
+                "veto_flag": 0, "evidence_note": "",
+            },
+            is_teaching_group=False,
+            is_base_director=False,
+        )
+        self.assertEqual(res1["ethics_awareness"], 9.0)
+        self.assertEqual(res1["teaching_activity"], 18.0)
+        self.assertEqual(res1["teaching_norm"], 25.0)
+        self.assertEqual(res1["meeting_coop"], 0.0)
+        self.assertEqual(res1["supervision_cap"], 9.0)
+        self.assertEqual(res1["research_dev"], 5.0)
+        self.assertEqual(res1["mgmt_total"], 66.0)
+        self.assertTrue(res1["missing_evidence"])
+        self.assertEqual(res1["verdict"], "⚠️缺督导/扣分依据")
+        self.assertEqual(res1["recusal_req"], "常规审核(基地主任+科教科终审)")
+
+        # 2. Percentage super_raw conversion + base director recusal
+        res2 = compute_table_c_modules(
+            {
+                "ethics_deduct": 0, "sched_status": "正常排课", "n_skill": 5,
+                "exam_deduct": 0, "norm_deduct": 0, "meeting_attend": "是",
+                "super_raw": "93", "research_score": 10, "ethics_note": "无违规",
+            },
+            is_teaching_group=True,
+            is_base_director=True,
+        )
+        self.assertEqual(res2["supervision_cap"], 14.0)
+        self.assertEqual(res2["mgmt_total"], 99.0)
+        self.assertEqual(res2["recusal_req"], "须科教科独立复核(基地主任回避)")
 
     def test_checker_fix8_owasp_csv_sanitization(self) -> None:
         from app.exporters import _safe_csv_cell
