@@ -1,3 +1,4 @@
+import re
 import functools
 import http.server
 import json
@@ -17,6 +18,19 @@ from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parent.parent
 DOCS_DIR = ROOT / 'docs'
 CLOUDBASE_ENTRY = ROOT / 'cloudbase' / 'functions' / 'aeval-api' / 'index.js'
+
+
+
+def _is_action(resp, action):
+    """CloudBase calls are urlencoded POSTs (action in body) or GET ?action=."""
+    needle = f'action={action}'
+    if needle in resp.url:
+        return True
+    try:
+        body = resp.request.post_data or ''
+    except Exception:
+        body = ''
+    return re.search(r'(^|&)' + re.escape(needle) + r'(&|$)', body) is not None
 
 
 class QuietHandler(http.server.SimpleHTTPRequestHandler):
@@ -115,7 +129,7 @@ class CloudBaseSyncE2ETests(unittest.TestCase):
                         page_res.locator(f'button[data-q="{s_idx}_{q_idx}"][data-val="5"]').click()
                     page_res.locator('#ta-next-btn').click()
                 page_res.locator('#ta-comm').fill('床旁带教耐心细致')
-                with page_res.expect_response(lambda r: 'action=resident_table_a' in r.url and r.status == 200):
+                with page_res.expect_response(lambda r: _is_action(r, 'resident_table_a') and r.status == 200):
                     page_res.locator('#f-ta-submit button[type="submit"]').click()
                 page_res.wait_for_selector('text=已匿名提交并实时同步至云端', timeout=5000)
 
@@ -125,7 +139,7 @@ class CloudBaseSyncE2ETests(unittest.TestCase):
                 page_tea.goto(cloud_url, wait_until='networkidle')
                 page_tea.locator('#inp-emp').fill('2007112')
                 page_tea.locator('#inp-pwd').fill('88888888')
-                with page_tea.expect_response(lambda r: 'action=auth_login' in r.url) as login_resp_info:
+                with page_tea.expect_response(lambda r: _is_action(r, 'auth_login')) as login_resp_info:
                     page_tea.locator('#btn-login-submit').click()
                 login_json = login_resp_info.value.json()
                 self.assertNotIn('passwordHashes', login_json['state'])
@@ -146,7 +160,7 @@ class CloudBaseSyncE2ETests(unittest.TestCase):
                 page_tea.locator('#sb-b3-num').dispatch_event('input')
                 page_tea.locator('#sb-b4-num').fill('10')
                 page_tea.locator('#sb-b4-num').dispatch_event('input')
-                with page_tea.expect_response(lambda r: 'action=table_b_save' in r.url and r.status == 200):
+                with page_tea.expect_response(lambda r: _is_action(r, 'table_b_save') and r.status == 200):
                     page_tea.locator('#sb-submit-btn').click()
 
                 # 3. Device 3 (Director 2000725 Desktop): Login sees Resident A (100.0) + Teacher B (95.0) live!
@@ -155,7 +169,7 @@ class CloudBaseSyncE2ETests(unittest.TestCase):
                 page_dir.goto(cloud_url, wait_until='networkidle')
                 page_dir.locator('#inp-emp').fill('2000725')
                 page_dir.locator('#inp-pwd').fill('88888888')
-                with page_dir.expect_response(lambda r: 'action=auth_login' in r.url and r.status == 200):
+                with page_dir.expect_response(lambda r: _is_action(r, 'auth_login') and r.status == 200):
                     page_dir.locator('#btn-login-submit').click()
                 page_dir.wait_for_selector('text=2007112 黄晓敏')
                 row_text = page_dir.locator('tr:has-text("2007112 黄晓敏")').inner_text()
@@ -166,11 +180,11 @@ class CloudBaseSyncE2ETests(unittest.TestCase):
                 page_dir.locator('.tab-btn:has-text("表C")').click()
                 page_dir.locator('#tc-target-fid').select_option('3')
                 page_dir.locator('input[name="ethics_note"]').fill('师德规范达标')
-                with page_dir.expect_response(lambda r: 'action=table_c_module' in r.url and r.status == 200):
+                with page_dir.expect_response(lambda r: _is_action(r, 'table_c_module') and r.status == 200):
                     page_dir.locator('#f-tc-mod button[type="submit"]').click()
                 page_dir.wait_for_selector('button:has-text("交叉复核与红线")')
                 page_dir.locator('button:has-text("交叉复核与红线")').click()
-                with page_dir.expect_response(lambda r: 'action=table_c_review' in r.url and r.status == 200):
+                with page_dir.expect_response(lambda r: _is_action(r, 'table_c_review') and r.status == 200):
                     page_dir.locator('.item-box:has-text("2004868 王静") button:has-text("签核通过")').click()
                 # Must remain pending EDU001 countersign
                 page_dir.wait_for_selector('text=基地:2000725')
@@ -182,17 +196,17 @@ class CloudBaseSyncE2ETests(unittest.TestCase):
                 page_edu.goto(web_base, wait_until='networkidle')
                 page_edu.locator('#btn-cloud-cfg').click()
                 page_edu.locator('#cloud-url-inp').fill(api_base)
-                with page_edu.expect_response(lambda r: 'action=health' in r.url and r.status == 200):
+                with page_edu.expect_response(lambda r: _is_action(r, 'health') and r.status == 200):
                     page_edu.locator('#cloud-modal button:has-text("测试连通")').click()
                 page_edu.wait_for_selector('text=连通成功')
                 page_edu.locator('#cloud-modal button:has-text("保存并启用云同步")').click()
                 page_edu.locator('#inp-emp').fill('EDU001')
                 page_edu.locator('#inp-pwd').fill('88888888')
-                with page_edu.expect_response(lambda r: 'action=auth_login' in r.url and r.status == 200):
+                with page_edu.expect_response(lambda r: _is_action(r, 'auth_login') and r.status == 200):
                     page_edu.locator('#btn-login-submit').click()
                 page_edu.locator('.tab-btn:has-text("表C")').click()
                 page_edu.locator('button:has-text("交叉复核与红线")').click()
-                with page_edu.expect_response(lambda r: 'action=table_c_review' in r.url and r.status == 200) as rev2_info:
+                with page_edu.expect_response(lambda r: _is_action(r, 'table_c_review') and r.status == 200) as rev2_info:
                     page_edu.locator('.item-box:has-text("2004868 王静") button:has-text("签核通过")').click()
                 self.assertEqual(rev2_info.value.json()['status'], 'approved')
 
