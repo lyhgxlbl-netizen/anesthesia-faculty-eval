@@ -405,15 +405,15 @@ def evaluate_cycle(conn: sqlite3.Connection, cycle_id: int) -> dict[str, Any]:
                 mgmt_bonus = 0.0
                 mgmt_score = tc_comp["mgmt_total"]
                 if mgmt_score >= float(cfg["mgmt_high_evidence_threshold"]) and not tc_comp["combined_note"]:
-                    warnings.append("⚠️缺督导/扣分依据(表C≥85分)")
+                    warnings.append("⚠️缺督导/扣分依据(表B≥85分)")
                 if mgmt_score < float(cfg["mgmt_low_evidence_threshold"]) and not tc_comp["combined_note"]:
-                    warnings.append("⚠️缺督导/扣分依据(表C<70分)")
+                    warnings.append("⚠️缺督导/扣分依据(表B<70分)")
                 if veto_flag:
                     warnings.append("触发一票否决：直接判定不合格")
             elif mgmt_status == "rejected":
-                warnings.append("表C已退回重填")
+                warnings.append("表B已退回重填")
             else:
-                warnings.append(f"表C待复核({mgmt_status})")
+                warnings.append(f"表B待复核({mgmt_status})")
 
         # Zero-eval guard: do not substitute dept median if faculty has zero raw evaluations across A/B/C
         has_any_raw_eval = any(
@@ -452,7 +452,7 @@ def evaluate_cycle(conn: sqlite3.Connection, cycle_id: int) -> dict[str, Any]:
             if res_effective_score is None:
                 missing_parts.append("表A学员评价")
             if mgmt_score is None:
-                missing_parts.append("表C已批教管评分")
+                missing_parts.append("表B已批教管评分")
             warnings.append(f"缺核心维度({'/'.join(missing_parts)})，暂不纳入正式排名")
 
         eligible_rank = (

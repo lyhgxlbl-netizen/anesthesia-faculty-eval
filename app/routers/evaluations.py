@@ -357,7 +357,7 @@ def upsert_table_c(
         actor = resolve_actor(conn, token)
         require_roles(actor, {"secretary", "director"})
         assert_cycle_mutable(conn, req.cycle_id)
-        assert_not_self_eval(actor, req.faculty_id, "录入本人表C教管评分")
+        assert_not_self_eval(actor, req.faculty_id, "录入本人表B教管评分")
         if actor.emp_code not in TABLE_C_FINAL_REVIEWERS:
             raise HTTPException(
                 status_code=403,
@@ -376,7 +376,7 @@ def upsert_table_c(
         raw_fields = req.model_dump()
         comp = compute_table_c_modules(raw_fields, is_tg, is_dir)
         if comp["mgmt_total"] < 70.0 and not comp["combined_note"]:
-            raise HTTPException(status_code=422, detail="表C得分低于70分时，须在依据说明中填写明确扣分依据")
+            raise HTTPException(status_code=422, detail="表B得分低于70分时，须在依据说明中填写明确扣分依据")
 
         ts_now = now_iso()
         rev_base_code, rev_base_at, rev_edu_code, rev_edu_at = "", "", "", ""
@@ -518,9 +518,9 @@ def review_table_c(
         actor = resolve_actor(conn, token)
         row = conn.execute("SELECT * FROM table_c_mgmt_evals WHERE id = ?", (record_id,)).fetchone()
         if not row:
-            raise HTTPException(status_code=404, detail="表C评分记录不存在")
+            raise HTTPException(status_code=404, detail="表B评分记录不存在")
         assert_cycle_mutable(conn, int(row["cycle_id"]))
-        assert_can_final_review_table_c(conn, actor, int(row["faculty_id"]), "表C教管年度考核评分复核")
+        assert_can_final_review_table_c(conn, actor, int(row["faculty_id"]), "表B教管年度考核评分复核")
         tgt = conn.execute("SELECT emp_code, is_teaching_group FROM faculty_roster WHERE id = ?", (int(row["faculty_id"]),)).fetchone()
         is_tg = bool(tgt["is_teaching_group"])
         tgt_code = str(tgt["emp_code"])
@@ -540,7 +540,7 @@ def review_table_c(
                 (ts_now, record_id),
             )
             write_audit(conn, actor.emp_code, actor.system_role, "review_table_c_rejected", "table_c", record_id, {"note": req.review_note})
-            return {"id": record_id, "review_status": "rejected", "reviewer": actor.name, "message": "表C已退回重评，既有的复核签核已清零"}
+            return {"id": record_id, "review_status": "rejected", "reviewer": actor.name, "message": "表B已退回重评，既有的复核签核已清零"}
 
         if comp["missing_evidence"]:
             raise HTTPException(
@@ -568,7 +568,7 @@ def review_table_c(
             has_edu = bool(rev_edu_code)
             if has_base and has_edu:
                 new_status = "approved"
-                msg = f"联合双签完成（基地 {rev_base_code} + 科教科 {rev_edu_code}），表C已正式生效"
+                msg = f"联合双签完成（基地 {rev_base_code} + 科教科 {rev_edu_code}），表B已正式生效"
             else:
                 new_status = "pending_cross_review"
                 waiting = "科教科(EDU001)" if has_base else "基地主任/非本人督导"
@@ -618,9 +618,9 @@ def toggle_veto_table_c(
         actor = resolve_actor(conn, token)
         row = conn.execute("SELECT * FROM table_c_mgmt_evals WHERE id = ?", (record_id,)).fetchone()
         if not row:
-            raise HTTPException(status_code=404, detail="表C评分记录不存在")
+            raise HTTPException(status_code=404, detail="表B评分记录不存在")
         assert_cycle_mutable(conn, int(row["cycle_id"]))
-        assert_can_final_review_table_c(conn, actor, int(row["faculty_id"]), "表C一票否决判定")
+        assert_can_final_review_table_c(conn, actor, int(row["faculty_id"]), "表B一票否决判定")
         tgt = conn.execute("SELECT emp_code, is_teaching_group FROM faculty_roster WHERE id = ?", (int(row["faculty_id"]),)).fetchone()
         is_tg = bool(tgt["is_teaching_group"])
         is_dir = str(tgt["emp_code"]) == BASE_DIRECTOR_EMP_CODE

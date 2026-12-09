@@ -194,7 +194,7 @@ class CloudBaseSyncE2ETests(unittest.TestCase):
                 self.assertIn('50%', page_dir.locator('.hdr-sub').inner_text())
 
                 # Director saves Table C for teaching-group member id=3 王静 & gives first base-side signature
-                page_dir.locator('.tab-btn:has-text("表C")').click()
+                page_dir.locator('.tab-btn:has-text("表B")').click()
                 page_dir.locator('#tc-target-fid').select_option('3')
                 page_dir.locator('input[name="ethics_note"]').fill('师德规范达标')
                 with page_dir.expect_response(lambda r: _is_action(r, 'table_c_module') and r.status == 200):
@@ -221,7 +221,7 @@ class CloudBaseSyncE2ETests(unittest.TestCase):
                 page_edu.locator('#inp-pwd').fill('88888888')
                 with page_edu.expect_response(lambda r: _is_action(r, 'auth_login') and r.status == 200):
                     page_edu.locator('#btn-login-submit').click()
-                page_edu.locator('.tab-btn:has-text("表C")').click()
+                page_edu.locator('.tab-btn:has-text("表B")').click()
                 page_edu.locator('button:has-text("交叉复核与红线")').click()
                 with page_edu.expect_response(lambda r: _is_action(r, 'table_c_review') and r.status == 200) as rev2_info:
                     page_edu.locator('.item-box:has-text("2004868 王静") button:has-text("签核通过")').click()
@@ -229,7 +229,7 @@ class CloudBaseSyncE2ETests(unittest.TestCase):
 
                 # 5. Director refreshes page -> session restores cleanly & sees 王静 approved!
                 page_dir.reload(wait_until='networkidle')
-                page_dir.locator('.tab-btn:has-text("表C")').click()
+                page_dir.locator('.tab-btn:has-text("表B")').click()
                 page_dir.locator('button:has-text("分工录入与汇总")').click()
                 self.assertIn('已生效', page_dir.locator('tr:has-text("2004868 王静")').inner_text())
 

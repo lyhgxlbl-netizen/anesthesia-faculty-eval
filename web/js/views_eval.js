@@ -755,14 +755,14 @@ window.ViewsEval = (() => {
       <div class="card">
         <div class="card-header">
           <div>
-            <h2 class="card-title">🔒 利益回避与联合双签复核待办（表C 终审区 · 仅基地主任与科教科操作）</h2>
+            <h2 class="card-title">🔒 利益回避与联合双签复核待办（表B 终审区 · 仅基地主任与科教科操作）</h2>
             <p class="card-sub">基地主任本人须由科教科(EDU001)独立复核；其余教管成员强制「基地侧(非本人)+科教科」双签通过方生效；普通师资常规终审即可；5位分工录入成员审批将触发 HTTP 403 硬拦截。</p>
           </div>
         </div>
         ${qRes.table_c.length ? `
           <div class="table-wrap" style="margin-bottom:10px;">
             <table style="min-width:660px;">
-              <thead><tr><th class="col-faculty">被评师资</th><th class="num">表C总分</th><th>判定与预警</th><th>回避与签核进度</th><th>全组依据(R列)</th><th>交叉复核</th></tr></thead>
+              <thead><tr><th class="col-faculty">被评师资</th><th class="num">表B总分</th><th>判定与预警</th><th>回避与签核进度</th><th>全组依据(R列)</th><th>交叉复核</th></tr></thead>
               <tbody>
                 ${qRes.table_c.map(c => {
                   const signMeta = c.emp_code === '2000725'
@@ -788,13 +788,13 @@ window.ViewsEval = (() => {
               </tbody>
             </table>
           </div>
-        ` : `<p class="card-sub">${tcRes.records.length ? '✅ 当前所有已录入表C记录均已交叉复核完成。' : '⏳ 当前暂无表C录入记录，请在下方按分工录入后再执行交叉复核。'}</p>`}
+        ` : `<p class="card-sub">${tcRes.records.length ? '✅ 当前所有已录入表B记录均已交叉复核完成。' : '⏳ 当前暂无表B录入记录，请在下方按分工录入后再执行交叉复核。'}</p>`}
       </div>
 
       <div class="card">
         <div class="card-header">
           <div>
-            <h2 class="card-title">🏛️ 表C · 教管分工模块录入（6大模块 10+30+30+5+15+10=100 · 无独立加分）</h2>
+            <h2 class="card-title">🏛️ 表B · 教管分工模块录入（6大模块 10+30+30+5+15+10=100 · 无独立加分）</h2>
             <p class="card-sub">当前模块责任人：<strong>${esc(modOwner ? `${modOwner.emp_code} ${modOwner.name}` : '')}</strong></p>
           </div>
         </div>
@@ -812,10 +812,10 @@ window.ViewsEval = (() => {
       </div>
 
       <div class="card">
-        <div class="card-header"><h3 class="card-title">表C 全员客观细化自动汇总台账（${tcRes.records.length} 条）</h3></div>
+        <div class="card-header"><h3 class="card-title">表B 全员客观细化自动汇总台账（${tcRes.records.length} 条）</h3></div>
         <div class="table-wrap">
           <table>
-            <thead><tr><th class="col-faculty">工号 姓名</th><th class="num">师德(10)</th><th class="num">活动(30)</th><th class="num">规范考(30)</th><th class="num">会议(5)</th><th class="num">督导(15)</th><th class="num">教研(10)</th><th class="num">表C总分</th><th>判定预警</th><th>否决/状态</th></tr></thead>
+            <thead><tr><th class="col-faculty">工号 姓名</th><th class="num">师德(10)</th><th class="num">活动(30)</th><th class="num">规范考(30)</th><th class="num">会议(5)</th><th class="num">督导(15)</th><th class="num">教研(10)</th><th class="num">表B总分</th><th>判定预警</th><th>否决/状态</th></tr></thead>
             <tbody>
               ${tcRes.records.length ? tcRes.records.map(r => `
                 <tr>
@@ -830,7 +830,7 @@ window.ViewsEval = (() => {
                   <td><span class="pill ${r.veto_flag ? 'pill-danger' : r.missing_evidence ? 'pill-warning' : 'pill-primary'}">${esc(r.verdict || '')}</span></td>
                   <td>${r.veto_flag ? '<span class="pill pill-danger">一票否决</span>' : `<span class="pill ${r.review_status === 'approved' ? 'pill-success' : 'pill-warning'}">${esc(r.review_status)}</span>`}</td>
                 </tr>
-              `).join('') : '<tr><td colspan="10" style="text-align:center;color:var(--muted);padding:18px;">暂无表C考核录入记录，分工录入后自动汇总。</td></tr>'}
+              `).join('') : '<tr><td colspan="10" style="text-align:center;color:var(--muted);padding:18px;">暂无表B考核录入记录，分工录入后自动汇总。</td></tr>'}
             </tbody>
           </table>
         </div>
@@ -850,7 +850,7 @@ window.ViewsEval = (() => {
             method: 'POST',
             json: { decision: btn.dataset.dec, review_note: '交叉复核确认' },
           });
-          toast(res.message || '表C复核操作已记录');
+          toast(res.message || '表B复核操作已记录');
           renderTableCView(root, state);
         } catch (_) {}
       };
@@ -869,7 +869,7 @@ window.ViewsEval = (() => {
       }
       try {
         const res = await request('/api/table-c/module', { method: 'PATCH', json: body });
-        toast(`表C模块已更新（汇总 ${res.mgmt_total} 分 · 状态：${res.review_status}）`);
+        toast(`表B模块已更新（汇总 ${res.mgmt_total} 分 · 状态：${res.review_status}）`);
         renderTableCView(root, state);
       } catch (_) {}
     };
