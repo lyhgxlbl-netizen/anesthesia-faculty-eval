@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>温州市中心医院麻醉专业基地 — 师资年度评价系统（2026三方加权版）</title>
+  <title>温州市中心医院麻醉专业基地 — 师资年度评价系统（2026年度加权版）</title>
   <style>
     /* Apple System Clinical Design System (WCAG 2.2 AA · Zero External CDN · WeChat Offline Ready) */
     :root {
@@ -2930,7 +2930,7 @@
       const { passwords: _pw, passwordHashes: _pwh, ...safeDb } = DB;
       return { ...safeDb, tableA, tableB, tableC, schemaVersion: 8, exportedAt: new Date().toISOString() };
     }
-    function downloadJson() { saveFile(`麻醉师资三方评价同步包_${new Date().toISOString().slice(0,10)}.json`, JSON.stringify(buildExportPayload(), null, 2), 'application/json'); }
+    function downloadJson() { saveFile(`麻醉师资年度评价同步包_${new Date().toISOString().slice(0,10)}.json`, JSON.stringify(buildExportPayload(), null, 2), 'application/json'); }
 
     function parseTs(ts) {
       if (!ts) return 0;
