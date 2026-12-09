@@ -23,7 +23,7 @@ window.ViewsAdmin = (() => {
     root.innerHTML = `
       ${isBlankState ? `
         <div class="banner-info" style="margin-bottom:14px;">
-          <span><strong>初始待评状态已就绪（已预置 ${s.faculty_count} 位在岗师资名册）：</strong>当前暂无评分记录；规培学员扫码提交表A（50%）、教管小组成员分工录入复核表C（50%）后，系统将自动计算加权总分与动态排名。</span>
+          <span><strong>初始待评状态已就绪（已预置 ${s.faculty_count} 位在岗师资名册）：</strong>当前暂无评分记录；规培学员扫码提交表A（50%）、教管小组成员分工录入复核表B（50%）后，系统将自动计算加权总分与动态排名。</span>
         </div>
       ` : ''}
       <div class="kpi-grid">
@@ -53,7 +53,7 @@ window.ViewsAdmin = (() => {
         <div class="card-header">
           <div>
             <h2 class="card-title">麻醉专业基地住培师资年度评价汇总表（${esc(s.cycle_name)}）</h2>
-            <p class="card-sub">公式：年度加权总分 = 50%×学员评价(表A) + 50%×教管评价(表C)；一票否决直接判不合格。</p>
+            <p class="card-sub">公式：年度加权总分 = 50%×学员评价(表A) + 50%×教管评价(表B)；一票否决直接判不合格。</p>
           </div>
           <div class="btn-group">
             ${freezeBtn}
@@ -177,7 +177,7 @@ window.ViewsAdmin = (() => {
           <div class="card-header">
             <div>
               <h3 class="card-title">结果分析 · 10 项核心维度均分（对齐 Sheet 2）</h3>
-              <p class="card-sub">表A 学员评价 4 维均分（各25分）+ 表C 教管评分 6 维均分（合计100分）</p>
+              <p class="card-sub">表A 学员评价 4 维均分（各25分）+ 表B 教管评分 6 维均分（合计100分）</p>
             </div>
           </div>
           <div style="display:flex;flex-direction:column;gap:9px;margin-bottom:16px;">
@@ -371,7 +371,7 @@ window.ViewsAdmin = (() => {
                 <label>导入目标表</label>
                 <select name="import_type" required>
                   <option value="table_a">表A · 学员评价明细（权重 50%）</option>
-                  <option value="table_c">表C · 教管年度考核评分（权重 50%）</option>
+                  <option value="table_c">表B · 教管年度考核评分（权重 50%）</option>
                   <option value="activities">辅助 · 钉钉教学活动台账(月度津贴)</option>
                 </select>
               </div>

@@ -23,7 +23,7 @@ window.EvalApp = (() => {
       return [
         { id: 'dashboard',     label: '📊 年度汇总与结果分析' },
         { id: 'resident_form', label: '🎓 学员评价明细(表A·50%)' },
-        { id: 'table_c',       label: '🏛️ 教管评分50%(表C)与复核' },
+        { id: 'table_c',       label: '🏛️ 教管评分50%(表B)与复核' },
         { id: 'roster',        label: '👥 16+师资名册与工号' },
         { id: 'io',            label: '📥 Excel导入与脱敏导出' },
         { id: 'personal',      label: '🪞 个人PDCA诊断' },
@@ -180,7 +180,7 @@ window.EvalApp = (() => {
 
     const a = state.actor;
     const roleDesc = isFullAdmin(a)
-      ? '全权限账号：可查看全科年度汇总与结果分析、维护师资名册与工号、管理表A与表C评分与导入导出（本人表C仍受利益回避约束）。'
+      ? '全权限账号：可查看全科年度汇总与结果分析、维护师资名册与工号、管理表A与表B评分与导入导出（本人表B仍受利益回避约束）。'
       : '带教老师个人权限：可查阅本人评价诊断与匿名建议。';
     const banner = document.getElementById('role-banner');
     banner.style.display = 'flex';

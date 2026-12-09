@@ -343,7 +343,7 @@
         </div>
         <div>
           <h1 class="hdr-title">温州市中心医院麻醉专业基地 · 师资年度评价系统</h1>
-          <p class="hdr-sub">2026 年度加权：学员评价 50%（表A）+ 教管评价 50%（表C）</p>
+          <p class="hdr-sub">2026 年度加权：学员评价 50%（表A）+ 教管评价 50%（表B）</p>
         </div>
       </div>
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -838,7 +838,7 @@
       if (msg) msg.textContent = '正在测试 CloudBase 接口连通性…';
       try {
         const res = await cloudCall('health', {}, 'GET', clean);
-        if (msg) msg.innerHTML = `<span style="color:var(--success);font-weight:700;">✓ 连通成功！在岗师资 ${res.rosterCount} 位 · 表A ${res.tableACount} · 表B ${res.tableBCount} · 表C ${res.tableCCount}</span>`;
+        if (msg) msg.innerHTML = `<span style="color:var(--success);font-weight:700;">✓ 连通成功！在岗师资 ${res.rosterCount} 位 · 表A ${res.tableACount} · 表B ${res.tableCCount}</span>`;
       } catch (err) {
         if (msg) msg.innerHTML = `<span style="color:var(--danger);">✕ 连接失败：${esc(err.message)}</span>`;
       }
@@ -1034,7 +1034,7 @@
             if (tcComp.missingEvidence) warns.push('⚠️缺督导/扣分依据');
             if (veto) warns.push('触发一票否决');
           } else {
-            warns.push(tcStatus === 'rejected' ? '表C已退回待重评' : '表C待交叉复核');
+            warns.push(tcStatus === 'rejected' ? '表B已退回待重评' : '表B待交叉复核');
             if (tc.veto) warns.push('一票否决待交叉复核生效');
           }
         }
@@ -1067,7 +1067,7 @@
 
         const coreComplete = mgmtScore !== null && effA !== null;
         if (hasAnyRawEval && !coreComplete && !veto) {
-          warns.push('核心维度未齐(待表A/表C齐备后参与排名)');
+          warns.push('核心维度未齐(待表A/表B齐备后参与排名)');
         }
 
         return {
@@ -1231,7 +1231,7 @@
       const colors = { '优秀':'#059669', '良好':'#0891B2', '合格':'#D97706', '不合格':'#DC2626' };
       const entries = Object.entries(gCounts || {});
       const total = entries.reduce((s, [, c]) => s + c, 0);
-      if (!total) return '<p class="card-sub">当前全员均处于「待评」状态，齐备表A与表C核心维度后将自动统计等级占比。</p>';
+      if (!total) return '<p class="card-sub">当前全员均处于「待评」状态，齐备表A与表B核心维度后将自动统计等级占比。</p>';
       const cx = 88, cy = 88, r = 68;
       let acc = -Math.PI / 2;
       const slices = entries.filter(([, c]) => c > 0).map(([g, c]) => {
@@ -1315,7 +1315,7 @@
         return [
           { id:'dashboard', ico: ICO.chart,  label:'年度汇总与分析' },
           { id:'table_a',   ico: ICO.grad,   label:'学员评价(表A·50%)' },
-          { id:'table_c',   ico: ICO.shield, label:'教管50%(表C)与复核' },
+          { id:'table_c',   ico: ICO.shield, label:'教管50%(表B)与复核' },
           { id:'roster',    ico: ICO.users,  label:'16+名册与工号' },
           { id:'personal',  ico: ICO.user,   label:'个人PDCA诊断' },
           { id:'sync',      ico: ICO.sync,   label:'同步与导出' },
@@ -1433,7 +1433,7 @@
             <div style="font-size:12px;color:var(--muted);margin-top:14px;padding-top:10px;border-top:1px solid var(--border-soft);">
               ${isCloudEnabled()
                 ? '☁️ 当前已连接腾讯云开发 CloudBase 实时同步：全科手机扫码与电脑端填报自动实时汇总与排名。'
-                : '权限分级：仅基地授权教管成员拥有全科管理与表C分工权限；当前为本机离线模式（可点击右上角配置云端同步）。'}
+                : '权限分级：仅基地授权教管成员拥有全科管理与表B分工权限；当前为本机离线模式（可点击右上角配置云端同步）。'}
             </div>
           </div>
         </div>
@@ -1522,7 +1522,7 @@
       navTabs.innerHTML = tabs.map(t => `<button class="tab-btn" role="tab" aria-selected="${t.id===activeTab}" onclick="switchTab('${t.id}')">${t.ico}<span>${t.label}</span></button>`).join('');
 
       const desc = isFullAdmin(a)
-        ? '全权限账号：可查看全科年度汇总、维护名册、管理表A与表C分工考核与导入导出（本人表C仍受利益回避硬约束）。'
+        ? '全权限账号：可查看全科年度汇总、维护名册、管理表A与表B分工考核与导入导出（本人表B仍受利益回避硬约束）。'
         : '带教老师个人权限：可查阅本人评价诊断与匿名合并建议。';
       roleBanner.innerHTML = `${ICO.shield}<span><strong>${esc(fmtFaculty(a))}（${esc(a.role_label)}）</strong>：${desc}</span>`;
 
@@ -1544,7 +1544,7 @@
         ${isBlankState ? `
           <div class="banner-info" style="margin-bottom:14px;">
             ${ICO.shield}
-            <span><strong>系统处于初始待评状态（已保留 ${ev.all.length} 位在岗师资名册）：</strong>当前暂无评分流水；当规培学员扫码提交表A（50%）及教管录入复核表C（50%）后，系统将实时自动计算加权总分与动态排名。</span>
+            <span><strong>系统处于初始待评状态（已保留 ${ev.all.length} 位在岗师资名册）：</strong>当前暂无评分流水；当规培学员扫码提交表A（50%）及教管录入复核表B（50%）后，系统将实时自动计算加权总分与动态排名。</span>
           </div>
         ` : ''}
         <div class="kpi-grid">
@@ -1633,7 +1633,7 @@
           </div>
 
           <div class="card">
-            <div class="card-hdr"><h3 class="card-title">10 项核心维度均分（表A四维 + 表C六大模块）</h3></div>
+            <div class="card-hdr"><h3 class="card-title">10 项核心维度均分（表A四维 + 表B六大模块）</h3></div>
             <div style="display:flex;flex-direction:column;gap:9px;margin-bottom:14px;">
               ${ev.dimAvgs.map(d => {
                 const pct = d.max ? Math.min(100, (d.avg / d.max) * 100) : 0;
@@ -2438,7 +2438,7 @@
         <div class="card">
           <div class="card-hdr">
             <div>
-              <h2 class="card-title">${ICO.shield} 表C · 教管小组客观细化考核与分工系统（6大模块=100分·取消独立加分）</h2>
+              <h2 class="card-title">${ICO.shield} 表B · 教管小组客观细化考核与分工系统（6大模块=100分·取消独立加分）</h2>
               <p class="card-sub">10（师德）+ 30（教学活动）+ 30（规范出科考）+ 5（会议·非教管0分）+ 15（督导）+ 10（教研奖项）= 100；一票否决与终审仅限基地主任+科教科。</p>
             </div>
             <div class="seg-bar">
@@ -2475,7 +2475,7 @@
                     </div>
                   </div>
                 `;
-              }).join('') : `<p class="card-sub" style="font-weight:600;color:${Object.keys(DB.tableC).length ? 'var(--success)' : 'var(--muted)'};">${Object.keys(DB.tableC).length ? '当前所有已录入的表C记录均已完成复核。' : '当前暂无表C录入记录，请在「分工录入与汇总」录入评分后再执行交叉复核。'}</p>`}
+              }).join('') : `<p class="card-sub" style="font-weight:600;color:${Object.keys(DB.tableC).length ? 'var(--success)' : 'var(--muted)'};">${Object.keys(DB.tableC).length ? '当前所有已录入的表B记录均已完成复核。' : '当前暂无表B录入记录，请在「分工录入与汇总」录入评分后再执行交叉复核。'}</p>`}
             </div>
 
             <div class="table-wrap">
@@ -2529,7 +2529,7 @@
 
         <div class="card">
           <div class="card-hdr">
-            <div><h3 class="card-title">表C · 客观细化考核与分工汇总总表（16位）</h3><p class="card-sub">6 大模块直合 100 分（非教管会议=0分上限95）· R列自动汇集全组 5 位成员依据</p></div>
+            <div><h3 class="card-title">表B · 客观细化考核与分工汇总总表（16位）</h3><p class="card-sub">6 大模块直合 100 分（非教管会议=0分上限95）· R列自动汇集全组 5 位成员依据</p></div>
           </div>
           <div class="table-wrap">
             <table>
@@ -2537,7 +2537,7 @@
                 <tr>
                   <th class="col-faculty">工号 姓名</th><th class="num">师德(10)</th><th class="num">活动(30)</th>
                   <th class="num">规范考(30)</th><th class="num">会议(5)</th><th class="num">督导(15)</th>
-                  <th class="num">教研(10)</th><th class="num">表C总分</th><th>判定与合规预警</th><th>回避要求</th><th>复核状态</th>
+                  <th class="num">教研(10)</th><th class="num">表B总分</th><th>判定与合规预警</th><th>回避要求</th><th>复核状态</th>
                 </tr>
               </thead>
               <tbody>
@@ -2665,7 +2665,7 @@
       if (isBaseDirector(tgt) && !currentActor.is_edu_office) return toast('🔒 利益回避硬拦截：基地主任本人考核须由科教科复核员(EDU001)独立裁定！', 'warn');
       if (!isFinalTableCReviewer(currentActor)) return toast('🔒 分工与权限隔离：一票否决仅限基地主任及科教科执行！', 'warn');
       const cur = DB.tableC[fid];
-      if (!cur) return toast('请先录入该师资表C数据', 'warn');
+      if (!cur) return toast('请先录入该师资表B数据', 'warn');
       mutateCloudOrLocal('table_c_veto', { fid: +fid }, () => {
         const nowIso = new Date().toISOString();
         cur.veto = !cur.veto;
@@ -2688,11 +2688,11 @@
 
     function reviewTableC(fid, dec) {
       const tgt = DB.roster.find(f => f.id === +fid);
-      if (!currentActor.is_edu_office && currentActor.id === tgt.id) return toast('🔒 利益回避硬拦截：严禁审批本人表C评分！', 'warn');
+      if (!currentActor.is_edu_office && currentActor.id === tgt.id) return toast('🔒 利益回避硬拦截：严禁审批本人表B评分！', 'warn');
       if (isBaseDirector(tgt) && !currentActor.is_edu_office) return toast('🔒 利益回避硬拦截：基地主任本人须由科教科复核员(EDU001)独立复核！', 'warn');
       if (!isFinalTableCReviewer(currentActor)) return toast(`🔒 利益回避硬拦截：仅基地主任或科教科复核员可审批终审！`, 'warn');
       const cur = DB.tableC[fid];
-      if (!cur) return toast('表C记录不存在', 'err');
+      if (!cur) return toast('表B记录不存在', 'err');
       if (dec !== 'rejected') {
         const comp = computeTableC(fid, cur);
         if (comp.missingEvidence) {
@@ -2865,7 +2865,7 @@
             <div>
               <div class="item-box"><strong>表A · 规培学员评价 (50%)</strong>：<strong class="num">${f1(r.effA)}</strong>（有效 ${r.vaCount} 份${r.dataInsuff ? ' · 数据不足按中位数替代且不得评优' : ''}）</div>
               <div class="item-box">
-                <strong>表C · 教管考核评分 (50%)</strong>：<strong class="num">${f1(r.mgmtScore)}</strong>（状态：${esc(r.tcStatus==='approved'?'已通过':r.tcStatus==='rejected'?'已退回':r.tcStatus==='missing'?'待录入':'待交叉复核')} · 否决：${r.veto ? '是' : '否'}）
+                <strong>表B · 教管考核评分 (50%)</strong>：<strong class="num">${f1(r.mgmtScore)}</strong>（状态：${esc(r.tcStatus==='approved'?'已通过':r.tcStatus==='rejected'?'已退回':r.tcStatus==='missing'?'待录入':'待交叉复核')} · 否决：${r.veto ? '是' : '否'}）
                 <div style="font-size:12px;color:var(--muted);margin-top:4px;">师德 ${tc.c1}/10 · 活动 ${tc.c2}/30 · 规范考 ${tc.c3}/30 · 会议 ${tc.c4}/5 · 督导 ${tc.c5}/15 · 教研 ${tc.c6}/10</div>
               </div>
             </div>
@@ -2894,7 +2894,7 @@
           </div>
         </div>
         <div class="card">
-          <div class="card-hdr"><div><h2 class="card-title">${ICO.sync} 多端同步与归档导出（仅全权限教管可见）</h2><p class="card-sub">导出同步包已自动剥离账号密码字段，导入不会覆盖登录密码，且表C联合双签记录（基地+科教科）支持分别导出后再合并生效。</p></div></div>
+          <div class="card-hdr"><div><h2 class="card-title">${ICO.sync} 多端同步与归档导出（仅全权限教管可见）</h2><p class="card-sub">导出同步包已自动剥离账号密码字段，导入不会覆盖登录密码，且表B联合双签记录（基地+科教科）支持分别导出后再合并生效。</p></div></div>
           <div class="btn-row" style="margin-bottom:12px;">
             <button onclick="downloadJson()" class="btn btn-primary">导出安全 JSON 同步包（不含密码）</button>
             <label class="btn btn-success">合并导入多端填报包(JSON)<input type="file" accept=".json" multiple onchange="mergeJsonFiles(event)" class="hidden"/></label>
@@ -3152,7 +3152,7 @@
             if (res.stats) Object.keys(tot).forEach(k => tot[k] += (res.stats[k] || 0));
           }
           if (lastState) applyCloudState(lastState);
-          toast(`云端合并完成：表A+${tot.addedA} 表B+${tot.addedB}(更${tot.updatedB}) 表C+${tot.addedC}(更${tot.updatedC})${tot.skippedUnmapped ? ` 跳过未映射${tot.skippedUnmapped}` : ''}`);
+          toast(`云端合并完成：表A+${tot.addedA} 表B+${tot.addedC}(更${tot.updatedC})${tot.skippedUnmapped ? ` 跳过未映射${tot.skippedUnmapped}` : ''}`);
           renderAll();
           return;
         }
@@ -3162,7 +3162,7 @@
           Object.keys(tot).forEach(k => tot[k] += (s[k] || 0));
         });
         saveDB();
-        toast(`合并完成：表A+${tot.addedA} 表B+${tot.addedB}(更${tot.updatedB}) 表C+${tot.addedC}(更${tot.updatedC})${tot.skippedUnmapped ? ` 跳过未映射${tot.skippedUnmapped}` : ''}`);
+        toast(`合并完成：表A+${tot.addedA} 表B+${tot.addedC}(更${tot.updatedC})${tot.skippedUnmapped ? ` 跳过未映射${tot.skippedUnmapped}` : ''}`);
         renderAll();
       }).catch(err => toast('合并失败：' + err.message, 'err'));
     }

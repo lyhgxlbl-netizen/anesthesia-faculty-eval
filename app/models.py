@@ -113,7 +113,7 @@ class TableBEvalCreate(BaseModel):
         return assert_no_pii(v, "表B意见建议")
 
 
-# 表C：教管小组客观细化考核（6大模块直合100分 + 5位教管分工录入 + 基地主任/科教科终审）
+# 表B：教管小组客观细化考核（6大模块直合100分 + 5位教管分工录入 + 基地主任/科教科终审）
 class TableCMgmtUpsert(BaseModel):
     cycle_id: int
     faculty_id: int
@@ -145,7 +145,7 @@ class TableCMgmtUpsert(BaseModel):
     )
     @classmethod
     def check_pii(cls, v: str) -> str:
-        return assert_no_pii(v, "表C依据说明")
+        return assert_no_pii(v, "表B依据说明")
 
 
 class TableCModulePatch(BaseModel):
@@ -178,7 +178,7 @@ class TableCModulePatch(BaseModel):
     )
     @classmethod
     def check_pii(cls, v: str | None) -> str | None:
-        return assert_no_pii(v, "表C模块依据") if v is not None else None
+        return assert_no_pii(v, "表B模块依据") if v is not None else None
 
 
 class TableCVetoUpdate(BaseModel):

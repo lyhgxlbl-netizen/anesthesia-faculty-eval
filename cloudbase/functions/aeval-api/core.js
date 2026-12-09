@@ -1146,7 +1146,7 @@ function createHandler(store) {
         const fid = Number(payload.fid);
         const modKey = String(payload.module || '').trim();
         const modMeta = TABLE_C_MODULES.find((m) => m.key === modKey);
-        if (!modMeta) throw HttpError(400, '未知的表C分工模块');
+        if (!modMeta) throw HttpError(400, '未知的表B分工模块');
         const data = (payload.data && typeof payload.data === 'object') ? payload.data : payload;
         for (const v of Object.values(data)) {
           if (hasPii(String(v ?? ''))) throw HttpError(400, '触发隐私红线拦截：严禁录入患者信息或手机号');
@@ -1158,10 +1158,10 @@ function createHandler(store) {
         const out = await store.mutateState(createInitialState, (draft) => {
           const actor = requireAuth(draft, token);
           updatedActor = actor;
-          if (!isFullAdmin(actor)) throw HttpError(403, '权限隔离：仅授权教管可录入表C');
+          if (!isFullAdmin(actor)) throw HttpError(403, '权限隔离：仅授权教管可录入表B');
           const tgt = (draft.roster || []).find((f) => f.id === fid);
           if (!tgt) throw HttpError(404, '未找到对应师资');
-          if (actor.id === tgt.id) throw HttpError(403, '利益回避硬拦截：严禁修改本人表C评分');
+          if (actor.id === tgt.id) throw HttpError(403, '利益回避硬拦截：严禁修改本人表B评分');
           const canEdit = actor.id === modMeta.ownerId || isFinalTableCReviewer(actor);
           if (!canEdit) throw HttpError(403, '权限隔离：仅该模块责任人或基地主任/科教科可修改');
 
@@ -1236,13 +1236,13 @@ function createHandler(store) {
           const actor = requireAuth(draft, token);
           updatedActor = actor;
           const tgt = (draft.roster || []).find((f) => f.id === fid);
-          if (!tgt) throw HttpError(404, '表C记录或师资不存在');
-          if (!actor.is_edu_office && actor.id === tgt.id) throw HttpError(403, '利益回避硬拦截：严禁审批本人表C评分');
+          if (!tgt) throw HttpError(404, '表B记录或师资不存在');
+          if (!actor.is_edu_office && actor.id === tgt.id) throw HttpError(403, '利益回避硬拦截：严禁审批本人表B评分');
           if (isBaseDirector(tgt) && !actor.is_edu_office) throw HttpError(403, '利益回避硬拦截：基地主任本人须由科教科(EDU001)独立复核');
           if (!isFinalTableCReviewer(actor)) throw HttpError(403, '权限隔离：仅基地主任/教管督导或科教科可审批终审');
 
           const cur = draft.tableC[fid];
-          if (!cur) throw HttpError(404, '表C记录不存在');
+          if (!cur) throw HttpError(404, '表B记录不存在');
           const nowIso = new Date().toISOString();
 
           if (dec === 'rejected') {
@@ -1322,7 +1322,7 @@ function createHandler(store) {
           if (isBaseDirector(tgt) && !actor.is_edu_office) throw HttpError(403, '利益回避硬拦截：基地主任本人须由科教科(EDU001)裁定');
           if (!isFinalTableCReviewer(actor)) throw HttpError(403, '权限隔离：一票否决仅限基地主任及科教科执行');
           const cur = draft.tableC[fid];
-          if (!cur) throw HttpError(400, '请先录入该师资表C数据');
+          if (!cur) throw HttpError(400, '请先录入该师资表B数据');
           const nowIso = new Date().toISOString();
           cur.veto = !cur.veto;
           cur.updatedAt = nowIso;
@@ -1502,7 +1502,7 @@ function createHandler(store) {
         return jsonResp(200, {
           ok: true,
           stats,
-          message: `云端合并完成：表A+${stats.addedA} 表B+${stats.addedB}(更${stats.updatedB}) 表C+${stats.addedC}(更${stats.updatedC})`,
+          message: `云端合并完成：表A+${stats.addedA} 表B+${stats.addedC}(更${stats.updatedC})`,
           state: projectStateForActor(out.state, updatedActor),
         });
       }

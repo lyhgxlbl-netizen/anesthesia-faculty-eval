@@ -182,10 +182,10 @@ TABLE_C_MODULE_OWNERS = {
 
 
 def assert_can_edit_table_c_module(actor: Actor, target_faculty_id: int, module_key: str) -> None:
-    assert_not_self_eval(actor, target_faculty_id, "录入本人表C分工考核")
+    assert_not_self_eval(actor, target_faculty_id, "录入本人表B分工考核")
     owner_code = TABLE_C_MODULE_OWNERS.get(module_key)
     if not owner_code:
-        raise HTTPException(status_code=400, detail=f"未知表C模块: {module_key}")
+        raise HTTPException(status_code=400, detail=f"未知表B模块: {module_key}")
     if actor.emp_code != owner_code and actor.emp_code not in TABLE_C_FINAL_REVIEWERS:
         raise HTTPException(
             status_code=403,

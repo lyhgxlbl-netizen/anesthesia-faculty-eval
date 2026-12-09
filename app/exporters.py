@@ -218,7 +218,7 @@ def export_personal_pdca_html(
         <thead><tr><th>评价来源</th><th>权重</th><th>得分</th><th>说明</th></tr></thead>
         <tbody>
           <tr><td>表A · 规培学员评价</td><td>50%</td><td>{ta:.1f}</td><td>有效 {r['table_a']['valid_count']} 份{'（数据不足·中位数替代）' if r['table_a']['data_insufficient'] else ''}</td></tr>
-          <tr><td>表C · 教管考核评分</td><td>50%</td><td>{tc:.1f}</td><td>师德{r['table_c']['dims']['ethics_awareness']:.1f}/活动{r['table_c']['dims']['teaching_activity']:.1f}/规范{r['table_c']['dims']['teaching_norm']:.1f}/会议{r['table_c']['dims']['meeting_coop']:.1f}/督导{r['table_c']['dims']['supervision_cap']:.0f}/教研{r['table_c']['dims']['research_dev']:.1f}</td></tr>
+          <tr><td>表B · 教管考核评分</td><td>50%</td><td>{tc:.1f}</td><td>师德{r['table_c']['dims']['ethics_awareness']:.1f}/活动{r['table_c']['dims']['teaching_activity']:.1f}/规范{r['table_c']['dims']['teaching_norm']:.1f}/会议{r['table_c']['dims']['meeting_coop']:.1f}/督导{r['table_c']['dims']['supervision_cap']:.0f}/教研{r['table_c']['dims']['research_dev']:.1f}</td></tr>
           <tr><th colspan="2">年度加权总分</th><th colspan="2">{r['weighted_total'] if r['weighted_total'] is not None else '-'}（一票否决：{'是' if r['veto_flag'] else '否'}）</th></tr>
         </tbody>
       </table>
@@ -230,7 +230,7 @@ def export_personal_pdca_html(
 
     <h2>2. 现场督导与教管反馈</h2>
     <div class="box">
-      <p><strong>表C依据说明：</strong>{esc(r['table_c']['evidence_note'] or '无')}</p>
+      <p><strong>表B依据说明：</strong>{esc(r['table_c']['evidence_note'] or '无')}</p>
       <ul>{sup_html}</ul>
     </div>
   </div>

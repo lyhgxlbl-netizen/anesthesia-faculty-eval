@@ -23,7 +23,7 @@ window.EvalCharts = (() => {
   /* Sheet 2 (IMG_3519): 教师年度加权总分柱状图 */
   function renderTotalBarChartSvg(rows) {
     const list = (rows || []).filter(r => r.weighted_total !== null && r.weighted_total !== undefined);
-    if (!list.length) return '<p class="card-sub">当前处于初始待评状态：规培学员提交表A、教管完成已复核表C后，此处将自动生成加权总分对比柱状图。</p>';
+    if (!list.length) return '<p class="card-sub">当前处于初始待评状态：规培学员提交表A、教管完成已复核表B后，此处将自动生成加权总分对比柱状图。</p>';
     const W = 680, H = 240, padL = 38, padR = 14, padT = 22, padB = 48;
     const plotW = W - padL - padR, plotH = H - padT - padB;
     const minY = 50, maxY = 100;
@@ -60,7 +60,7 @@ window.EvalCharts = (() => {
   function renderGradePieSvg(gradeDist) {
     const colors = { '优秀': '#15803D', '良好': '#2563EB', '合格': '#D97706', '不合格': '#DC2626' };
     const total = (gradeDist || []).reduce((s, g) => s + (g.count || 0), 0);
-    if (!total) return '<p class="card-sub">当前全员均处于「待评」状态，齐备表A与表C核心维度后将自动统计等级占比。</p>';
+    if (!total) return '<p class="card-sub">当前全员均处于「待评」状态，齐备表A与表B核心维度后将自动统计等级占比。</p>';
     const cx = 92, cy = 92, r = 72;
     let acc = -Math.PI / 2;
     const slices = gradeDist.filter(g => g.count > 0).map(g => {
