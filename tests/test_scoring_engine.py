@@ -1,4 +1,4 @@
-"""Unit tests for the 2026 3-Party Weighted Scoring Engine (Resident 40% + Self 5% + Peer 15% + Mgmt 40%)."""
+"""Unit tests for the 2026 weighted scoring engine (resident 50% + management 50%)."""
 from __future__ import annotations
 
 import os
@@ -59,12 +59,11 @@ class TestScoringEngineV2(unittest.TestCase):
         self.assertEqual(len(teachers), 9)
         self.assertIn("黄晓敏", teachers)
 
-        # Verify weights match Excel Sheet 6 (40% / 5% / 15% / 40%)
         w = s["rule_config"]["weights"]
-        self.assertAlmostEqual(w["resident"], 0.40)
-        self.assertAlmostEqual(w["self_eval"], 0.05)
-        self.assertAlmostEqual(w["peer_eval"], 0.15)
-        self.assertAlmostEqual(w["mgmt_eval"], 0.40)
+        self.assertAlmostEqual(w["resident"], 0.50)
+        self.assertAlmostEqual(w["self_eval"], 0.0)
+        self.assertAlmostEqual(w["peer_eval"], 0.0)
+        self.assertAlmostEqual(w["mgmt_eval"], 0.50)
 
         # Verify ROUNDUP(14 * 0.20) = 3 excellent cap (14 officially ranked: 王静 pending Table C, 李俊杰 5m<6m)
         self.assertEqual(s["ranked_count"], 14)
@@ -72,41 +71,79 @@ class TestScoringEngineV2(unittest.TestCase):
         self.assertLessEqual(s["excellent_count"], 3)
         self.assertGreaterEqual(s["excellent_count"], 3)
 
-        # Verify exact weighted total calculation for 徐时好 (all 4 parts present)
+        # 徐时好 has Table A, stored Table B, and approved Table C.
+        # The annual total is only 50% resident + 50% management.
         xu = next(r for r in lb if r["name"] == "徐时好")
+        self.assertIsNotNone(xu["table_b"]["self_score"])
+        self.assertGreater(xu["table_b"]["peer_count"], 0)
         expected_xu = round(
-            0.40 * xu["table_a"]["effective_score"]
-            + 0.05 * xu["table_b"]["self_score"]
-            + 0.15 * xu["table_b"]["peer_score"]
-            + 0.40 * xu["table_c"]["score"],
+            0.50 * xu["table_a"]["effective_score"] + 0.50 * xu["table_c"]["score"],
             1,
         )
         self.assertAlmostEqual(xu["weighted_total"], expected_xu, places=1)
+        self.assertFalse(any("同行互评不足" in w or "自评与同行" in w for r in lb for w in r["warnings"]))
         self.assertEqual(xu["grade"], "优秀")
         self.assertEqual(xu["action_suggestion"], "表彰奖励")
         self.assertEqual(xu["gpa"], 1.1)
 
-    def test_missing_component_dynamic_weight_normalization(self) -> None:
-        # 王静 starts with Table C pending_cross_review -> mgmt_score is None -> preview normalized over 0.60,
-        # but Fix #1 blocks her from official ranking (grade='待评', rank=None) until Table C is approved.
+    def test_missing_table_c_stays_unranked_and_ignores_table_b(self) -> None:
+        # 王静 has Table A and stored Table B, but Table C is not approved.
+        # She stays out of the official ranking. Changing Table B must not move the total.
         with get_conn(self.db_path) as conn:
             data = evaluate_cycle(conn, self.cycle_id)
-        wj = next(r for r in data["leaderboard"] if r["name"] == "王静")
-        self.assertIsNone(wj["table_c"]["score"])
-        self.assertEqual(wj["table_c"]["review_status"], "pending_cross_review")
-        self.assertFalse(wj["eligible_for_ranking"])
-        self.assertIsNone(wj["rank"])
-        self.assertEqual(wj["grade"], "待评")
-        expected = round(
-            (
-                0.40 * wj["table_a"]["effective_score"]
-                + 0.05 * wj["table_b"]["self_score"]
-                + 0.15 * wj["table_b"]["peer_score"]
+            wj = next(r for r in data["leaderboard"] if r["name"] == "王静")
+            self.assertIsNone(wj["table_c"]["score"])
+            self.assertEqual(wj["table_c"]["review_status"], "pending_cross_review")
+            self.assertIsNotNone(wj["table_b"]["self_score"])
+            self.assertFalse(wj["eligible_for_ranking"])
+            self.assertIsNone(wj["rank"])
+            self.assertEqual(wj["grade"], "待评")
+            self.assertTrue(any("暂不纳入正式排名" in w for w in wj["warnings"]))
+            resident = wj["table_a"]["effective_score"]
+            self.assertAlmostEqual(wj["weighted_total"], resident, places=1)
+
+            conn.execute(
+                "UPDATE table_b_peer_self_evals SET total_score = 1 WHERE faculty_id = ?",
+                (wj["faculty_id"],),
             )
-            / 0.60,
-            1,
-        )
-        self.assertAlmostEqual(wj["weighted_total"], expected, places=1)
+            data2 = evaluate_cycle(conn, self.cycle_id)
+        wj2 = next(r for r in data2["leaderboard"] if r["name"] == "王静")
+        self.assertAlmostEqual(wj2["table_b"]["self_score"], 1.0, places=1)
+        self.assertAlmostEqual(wj2["weighted_total"], resident, places=1)
+        self.assertFalse(wj2["eligible_for_ranking"])
+        self.assertEqual(wj2["grade"], "待评")
+
+    def test_stored_table_b_does_not_change_complete_total_or_exports(self) -> None:
+        from app.exporters import export_leaderboard_csv, export_personal_pdca_html, export_vault_markdown
+
+        with get_conn(self.db_path) as conn:
+            before = evaluate_cycle(conn, self.cycle_id)
+            xu = next(r for r in before["leaderboard"] if r["name"] == "徐时好")
+            original = xu["weighted_total"]
+            conn.execute(
+                "UPDATE table_b_peer_self_evals SET total_score = 100 WHERE faculty_id = ?",
+                (xu["faculty_id"],),
+            )
+            after = evaluate_cycle(conn, self.cycle_id)
+        xu2 = next(r for r in after["leaderboard"] if r["name"] == "徐时好")
+        self.assertAlmostEqual(xu2["table_b"]["self_score"], 100.0, places=1)
+        self.assertAlmostEqual(xu2["weighted_total"], original, places=1)
+        self.assertEqual(len(after["leaderboard"]), len(before["leaderboard"]))
+
+        csv_text = export_leaderboard_csv(after)
+        self.assertIn("学员评价均分(50%)", csv_text)
+        self.assertIn("教管评价得分(50%)", csv_text)
+        self.assertNotIn("自评", csv_text)
+        self.assertNotIn("同行", csv_text)
+        md = export_vault_markdown(after)
+        self.assertIn("学员评价 50% + 教管评价 50%", md)
+        self.assertNotIn("自评", md)
+        self.assertNotIn("同行互评", md)
+        report = export_personal_pdca_html(after, xu2, [], [])
+        self.assertIn("学员评价(50%)", report)
+        self.assertIn("教管评价(50%)", report)
+        self.assertNotIn("教师自评", report)
+        self.assertNotIn("同行互评", report)
 
     def test_resident_n_less_than_3_median_substitution_and_blocks_excellent(self) -> None:
         with get_conn(self.db_path) as conn:

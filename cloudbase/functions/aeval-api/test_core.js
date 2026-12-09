@@ -148,7 +148,10 @@ async function runTests() {
     bodyObj: { type: 'self', b1: 27, b2: 36, b3: 18, b4: 9 },
   });
   assert.strictEqual(okSelf.statusCode, 200);
-  assert.strictEqual(jsonBody(okSelf).state.tableB.length, 1);
+  const selfSaved = jsonBody(okSelf);
+  assert.strictEqual(selfSaved.state.tableB.length, 1);
+  assert.match(selfSaved.message, /已云端保存/);
+  assert.doesNotMatch(selfSaved.message, /5%|15%|权重/);
 
   // Add 2 more Table A for id=5 -> 3 valid evals -> now comments unlock!
   for (const code of ['X2026-202', 'X2026-203']) {

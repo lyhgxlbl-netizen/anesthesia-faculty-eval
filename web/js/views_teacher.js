@@ -1,4 +1,4 @@
-/* Personal Faculty Portal: Strictly Scoped to Logged-in Teacher (40/5/15/40 Radar, n>=3 Anon Resident Comments, Appeals) */
+/* Personal Faculty Portal: resident 50% + management 50%, n>=3 anonymous resident comments, appeals. */
 window.ViewsTeacher = (() => {
   const { request, toast, esc, getToken } = window.EvalAPI;
   const { renderRadarSvg, gradePill } = window.EvalCharts;
@@ -41,14 +41,12 @@ window.ViewsTeacher = (() => {
               </div>
             </div>
             <div style="font-size:13px;display:flex;flex-direction:column;gap:7px;">
-              <div><strong>表A · 规培学员评价 (40%)</strong>：<strong>${f1(r.table_a.effective_score)}</strong> 分（有效 ${r.table_a.valid_count} 份${r.table_a.data_insufficient ? ' · 数据不足按中位数替代且不得评优' : ''}）</div>
-              <div><strong>表B · 教师自评 (5%)</strong>：<strong>${f1(r.table_b.self_score)}</strong> 分${r.table_b.self_gap !== null ? `（与同行差值 ${r.table_b.self_gap > 0 ? '+' : ''}${r.table_b.self_gap} 分）` : ''}</div>
-              <div><strong>表B · 同行互评 (15%)</strong>：<strong>${f1(r.table_b.peer_score)}</strong> 分（共 ${r.table_b.peer_count} 份同行盲评）</div>
-              <div><strong>表C · 教管考核评分 (40%)</strong>：<strong>${f1(r.table_c.score)}</strong> 分（师德${r.table_c.dims.ethics_awareness}/活动${r.table_c.dims.teaching_activity}/规范${r.table_c.dims.teaching_norm}/会议${r.table_c.dims.meeting_coop}/督导${r.table_c.dims.supervision_cap}/教研${r.table_c.dims.research_dev} · 一票否决：${r.veto_flag ? '是' : '否'}）</div>
+              <div><strong>表A · 规培学员评价 (50%)</strong>：<strong>${f1(r.table_a.effective_score)}</strong> 分（有效 ${r.table_a.valid_count} 份${r.table_a.data_insufficient ? ' · 数据不足按中位数替代且不得评优' : ''}）</div>
+              <div><strong>表C · 教管考核评分 (50%)</strong>：<strong>${f1(r.table_c.score)}</strong> 分（师德${r.table_c.dims.ethics_awareness}/活动${r.table_c.dims.teaching_activity}/规范${r.table_c.dims.teaching_norm}/会议${r.table_c.dims.meeting_coop}/督导${r.table_c.dims.supervision_cap}/教研${r.table_c.dims.research_dev} · 一票否决：${r.veto_flag ? '是' : '否'}）</div>
             </div>
           </div>
           <div style="text-align:center;">
-            ${renderRadarSvg(r.table_a.effective_score || 0, r.table_c.score || 0, r.table_b.peer_score || 0, r.table_b.self_score || 0)}
+            ${renderRadarSvg(r.table_a.effective_score || 0, r.table_c.score || 0)}
           </div>
         </div>
 
@@ -79,9 +77,8 @@ window.ViewsTeacher = (() => {
           <div class="field">
             <label>申诉目标表</label>
             <select name="target_table">
-              <option value="表A-学员评价">表A-学员评价(40%)</option>
-              <option value="表B-同行互评">表B-同行互评(15%)</option>
-              <option value="表C-教管评分">表C-教管评分(40%)</option>
+              <option value="表A-学员评价">表A-学员评价(50%)</option>
+              <option value="表C-教管评分">表C-教管评分(50%)</option>
             </select>
           </div>
           <div class="field"><label>申诉事由（严禁患者PII）*</label><input name="reason" type="text" required placeholder="简述异议事实与核查请求" /></div>

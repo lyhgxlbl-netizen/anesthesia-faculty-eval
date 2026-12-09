@@ -1,4 +1,4 @@
-"""Pydantic models for Table A (Resident 40%), Table B (Self 5% + Peer 15%), Table C (Mgmt 40%), and PII guardrails."""
+"""Pydantic models for Table A (resident 50%), stored Table B, Table C (management 50%), and PII guardrails."""
 from __future__ import annotations
 
 import re
@@ -61,7 +61,7 @@ class FacultyUpdate(BaseModel):
         return assert_no_pii(v, "师资字段") if v is not None else None
 
 
-# 表A：规培学员匿名评价（40%）
+# 表A：规培学员匿名评价（50%）
 class ResidentEvalCreate(BaseModel):
     cycle_id: int
     faculty_id: int
@@ -96,7 +96,7 @@ class ResidentEvalValidityUpdate(BaseModel):
         return assert_no_pii(v, "剔除原因")
 
 
-# 表B：教师自评（5%）与同行互评（15%）
+# 表B：教师自评与同行互评（接口保留；第一版年度加权不计入）
 class TableBEvalCreate(BaseModel):
     cycle_id: int
     faculty_id: int

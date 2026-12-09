@@ -519,7 +519,13 @@ class TestCleanInitialBootAPI(unittest.TestCase):
                 self.assertEqual(ev1["summary"]["excellent_cap"], 1)
                 hx_row = next(r for r in ev1["leaderboard"] if r["faculty_id"] == hx["id"])
                 self.assertEqual(hx_row["rank"], 1)
-                self.assertIsNotNone(hx_row["weighted_total"])
+                self.assertIsNotNone(hx_row["table_b"]["self_score"])
+                expected_total = round(
+                    0.5 * hx_row["table_a"]["effective_score"] + 0.5 * hx_row["table_c"]["score"],
+                    1,
+                )
+                self.assertAlmostEqual(hx_row["weighted_total"], expected_total, places=1)
+                self.assertFalse(any("自评与同行" in w or "同行互评不足" in w for w in hx_row["warnings"]))
                 self.assertEqual(hx_row["grade"], "优秀")
             finally:
                 proc.terminate()

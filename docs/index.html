@@ -343,7 +343,7 @@
         </div>
         <div>
           <h1 class="hdr-title">温州市中心医院麻醉专业基地 · 师资年度评价系统</h1>
-          <p class="hdr-sub">2026 三方加权：学员评价 40%（表A）+ 自评 5% + 同行 15%（表B）+ 教管分工考核 40%（表C）</p>
+          <p class="hdr-sub">2026 年度加权：学员评价 50%（表A）+ 教管评价 50%（表C）</p>
         </div>
       </div>
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -396,7 +396,7 @@
     const CLOUD_CFG_KEY = 'anesthesia_cloud_cfg_v1';
     const CLOUD_TOKEN_KEY = 'anesthesia_cloud_token_v1';
     const DEFAULT_INIT_PW = '88888888';
-    const WEIGHTS = { resident: 0.40, self: 0.05, peer: 0.15, mgmt: 0.40 };
+    const WEIGHTS = { resident: 0.50, self: 0, peer: 0, mgmt: 0.50 };
     const RESIDENT_GUEST = { id: -1, emp_code: '__RESIDENT__', name: '规培学员（匿名填报）', role_label: '17位学员出科免登录通道', system_role: 'resident', is_resident_guest: true, is_teaching_group: false, is_edu_office: false };
     const EDU_ACTOR = { id: 0, emp_code: 'EDU001', name: '科教科复核员', role_label: '医院科教科交叉复核', system_role: 'director', is_teaching_group: false, is_edu_office: true };
 
@@ -1052,9 +1052,8 @@
           return s + x.total;
         }, 0) / peerArr.length).toFixed(1) : null;
         const selfGap = (selfScore !== null && peerScore !== null) ? +(selfScore - peerScore).toFixed(1) : null;
-        if (selfGap !== null && Math.abs(selfGap) >= 10) warns.push(`自评与同行差值${selfGap>0?'+':''}${selfGap}`);
 
-        // Table A (40%) with Zero-Eval Guard
+        // Table A with zero-eval guard. Stored Table B never enters the annual total.
         const va = DB.tableA.filter(x => x.fid === fid && x.valid);
         const hasAnyRawEval = va.length > 0 || selfArr.length > 0 || peerArr.length > 0 || mgmtScore !== null;
         const rawA = va.length ? +(va.reduce((s,x)=>s+x.total,0)/va.length).toFixed(1) : null;
@@ -1062,9 +1061,9 @@
         const effA = !hasAnyRawEval ? null : (dataInsuff ? (deptMedian ?? rawA) : rawA);
         if (dataInsuff) warns.push(`数据不足(${va.length}<3份，中位数${effA ?? '-'}替代且不得评优)`);
 
-        const comps = [[effA, WEIGHTS.resident], [selfScore, WEIGHTS.self], [peerScore, WEIGHTS.peer], [mgmtScore, WEIGHTS.mgmt]];
-        const pw = comps.reduce((s, [v, w]) => s + (v !== null ? w : 0), 0);
-        const total = pw > 0 ? +(comps.reduce((s, [v, w]) => s + (v !== null ? v * w : 0), 0) / pw).toFixed(1) : null;
+        const comps = [[effA, WEIGHTS.resident], [mgmtScore, WEIGHTS.mgmt]];
+        const pw = comps.reduce((s, [v, w]) => s + (v !== null && w > 0 ? w : 0), 0);
+        const total = pw > 0 ? +(comps.reduce((s, [v, w]) => s + (v !== null && w > 0 ? v * w : 0), 0) / pw).toFixed(1) : null;
 
         const coreComplete = mgmtScore !== null && effA !== null;
         if (hasAnyRawEval && !coreComplete && !veto) {
@@ -1168,18 +1167,21 @@
     }
 
     function radarSvg(r) {
-      const cx = 180, cy = 112, rad = 70;
-      const ang = [-Math.PI/2, 0, Math.PI/2, Math.PI];
-      const poly = (vals) => vals.map((v,i) => {
-        const k = clamp(v||0, 0, 100)/100*rad;
-        return `${(cx+k*Math.cos(ang[i])).toFixed(1)},${(cy+k*Math.sin(ang[i])).toFixed(1)}`;
-      }).join(' ');
-      const rings = [0.25,0.5,0.75,1].map(k=>`<polygon points="${ang.map(a=>`${(cx+rad*k*Math.cos(a)).toFixed(1)},${(cy+rad*k*Math.sin(a)).toFixed(1)}`).join(' ')}" fill="none" stroke="#CBD5E1" stroke-width="1"/>`).join('');
-      const axes = ang.map(a=>`<line x1="${cx}" y1="${cy}" x2="${(cx+rad*Math.cos(a)).toFixed(1)}" y2="${(cy+rad*Math.sin(a)).toFixed(1)}" stroke="#CBD5E1" stroke-width="1"/>`).join('');
-      const obj = `<polygon points="${poly([r.effA, r.mgmtScore, r.peerScore, r.selfScore])}" fill="rgba(8,145,178,0.18)" stroke="#0891B2" stroke-width="2.2"/>`;
-      const lbls = [['学员评价(40%)',cx,cy-rad-12,'middle'],['教管评分(40%)',cx+rad+10,cy+4,'start'],['同行互评(15%)',cx,cy+rad+18,'middle'],['教师自评(5%)',cx-rad-10,cy+4,'end']]
-        .map(([t,x,y,a])=>`<text x="${x}" y="${y}" text-anchor="${a}" fill="#334155" font-size="12">${t}</text>`).join('');
-      return `<svg viewBox="0 0 360 225" style="width:100%;max-width:360px;height:auto;display:block;margin:0 auto;" role="img" aria-label="三方评价雷达图">${rings}${axes}${obj}${lbls}</svg>`;
+      const items = [
+        { label: '学员评价(50%)', value: r.effA, color: '#0891B2' },
+        { label: '教管评价(50%)', value: r.mgmtScore, color: '#0F766E' },
+      ];
+      const bars = items.map((it, i) => {
+        const y = 28 + i * 72;
+        const v = it.value == null ? 0 : clamp(it.value, 0, 100);
+        const w = (v / 100) * 220;
+        const shown = it.value == null ? '-' : Number(it.value).toFixed(1);
+        return `<text x="16" y="${y}" fill="#334155" font-size="13">${it.label}</text>`
+          + `<rect x="16" y="${y + 8}" width="220" height="14" rx="7" fill="#E2E8F0"/>`
+          + `<rect x="16" y="${y + 8}" width="${w.toFixed(1)}" height="14" rx="7" fill="${it.color}"/>`
+          + `<text x="246" y="${y + 20}" fill="#0F2942" font-size="13" font-weight="700">${shown}</text>`;
+      }).join('');
+      return `<svg viewBox="0 0 320 170" style="width:100%;max-width:360px;height:auto;display:block;margin:0 auto;" role="img" aria-label="学员与教管评价对比">${bars}</svg>`;
     }
 
     function tableARadarSvg(a1, a2, a3, a4) {
@@ -1312,9 +1314,8 @@
       if (isFullAdmin(currentActor)) {
         return [
           { id:'dashboard', ico: ICO.chart,  label:'年度汇总与分析' },
-          { id:'table_a',   ico: ICO.grad,   label:'学员评价(表A·40%)' },
-          { id:'table_b',   ico: ICO.peer,   label:'自评5%+同行15%(表B)' },
-          { id:'table_c',   ico: ICO.shield, label:'教管40%(表C)与复核' },
+          { id:'table_a',   ico: ICO.grad,   label:'学员评价(表A·50%)' },
+          { id:'table_c',   ico: ICO.shield, label:'教管50%(表C)与复核' },
           { id:'roster',    ico: ICO.users,  label:'16+名册与工号' },
           { id:'personal',  ico: ICO.user,   label:'个人PDCA诊断' },
           { id:'sync',      ico: ICO.sync,   label:'同步与导出' },
@@ -1322,7 +1323,6 @@
       }
       return [
         { id:'personal', ico: ICO.user, label:'我的个人评价与PDCA' },
-        { id:'table_b',  ico: ICO.peer, label:'教师自评(5%)与同行互评(15%)' },
       ];
     }
 
@@ -1398,7 +1398,7 @@
           <div class="card card-hero" style="display:flex;flex-direction:column;justify-content:space-between;">
             <div>
               <span class="pill pill-primary" style="margin-bottom:10px;">17位在培规培学员专用 · 无需登录</span>
-              <h2 class="card-title" style="font-size:19px;margin-bottom:6px;">${ICO.grad} 规培学员出科匿名评价（表A · 40%）</h2>
+              <h2 class="card-title" style="font-size:19px;margin-bottom:6px;">${ICO.grad} 规培学员出科匿名评价（表A · 50%）</h2>
               <p class="card-sub" style="font-size:13px;line-height:1.65;">
                 规培学员出科当天扫码后，<strong>无需输入账号密码</strong>，采用 6 步渐进卡片流完成当月带教老师评价。
               </p>
@@ -1522,15 +1522,14 @@
       navTabs.innerHTML = tabs.map(t => `<button class="tab-btn" role="tab" aria-selected="${t.id===activeTab}" onclick="switchTab('${t.id}')">${t.ico}<span>${t.label}</span></button>`).join('');
 
       const desc = isFullAdmin(a)
-        ? '全权限账号：可查看全科年度汇总、维护名册、管理表A/B/C分工考核与导入导出（本人表C仍受利益回避硬约束）。'
-        : '带教老师个人权限：仅可填报本人自评（5%）与同行互评（15%），并查阅本人评价诊断与匿名合并建议。';
+        ? '全权限账号：可查看全科年度汇总、维护名册、管理表A与表C分工考核与导入导出（本人表C仍受利益回避硬约束）。'
+        : '带教老师个人权限：可查阅本人评价诊断与匿名合并建议。';
       roleBanner.innerHTML = `${ICO.shield}<span><strong>${esc(fmtFaculty(a))}（${esc(a.role_label)}）</strong>：${desc}</span>`;
 
       const root = document.getElementById('view-root');
       const ev = evaluateAll();
       if (activeTab === 'dashboard' && isFullAdmin(a)) renderDashboard(root, ev);
       else if (activeTab === 'table_a' && isFullAdmin(a)) renderTableAView(root);
-      else if (activeTab === 'table_b') renderTableBView(root);
       else if (activeTab === 'table_c' && isFullAdmin(a)) renderTableCView(root);
       else if (activeTab === 'roster' && isFullAdmin(a)) renderRosterView(root);
       else if (activeTab === 'sync' && isFullAdmin(a)) renderSyncView(root);
@@ -1545,12 +1544,12 @@
         ${isBlankState ? `
           <div class="banner-info" style="margin-bottom:14px;">
             ${ICO.shield}
-            <span><strong>系统处于初始待评状态（已保留 ${ev.all.length} 位在岗师资名册）：</strong>当前暂无评分流水；当规培学员扫码提交表A（40%）、师资登录提交自评/互评表B（5%+15%）及教管录入复核表C（40%）后，系统将实时自动计算加权总分与动态排名。</span>
+            <span><strong>系统处于初始待评状态（已保留 ${ev.all.length} 位在岗师资名册）：</strong>当前暂无评分流水；当规培学员扫码提交表A（50%）及教管录入复核表C（50%）后，系统将实时自动计算加权总分与动态排名。</span>
           </div>
         ` : ''}
         <div class="kpi-grid">
           <div class="kpi"><div class="kpi-lbl">在岗参评师资</div><div class="kpi-val">${ev.all.length} 位</div><div class="kpi-meta">含 ${esc(recentTwo)}</div></div>
-          <div class="kpi"><div class="kpi-lbl">年度加权总均分</div><div class="kpi-val" style="color:var(--primary);">${ev.ranked.length ? ev.avgTotal : '待评价'}</div><div class="kpi-meta">${ev.ranked.length ? '40%学员+5%自评+15%同行+40%教管' : '暂无已齐备核心维度的师资'}</div></div>
+          <div class="kpi"><div class="kpi-lbl">年度加权总均分</div><div class="kpi-val" style="color:var(--primary);">${ev.ranked.length ? ev.avgTotal : '待评价'}</div><div class="kpi-meta">${ev.ranked.length ? '50%学员+50%教管' : '暂无已齐备核心维度的师资'}</div></div>
           <div class="kpi"><div class="kpi-lbl">优秀名额(ROUNDUP 20%)</div><div class="kpi-val" style="color:var(--success);">${ev.excCount} / ${ev.excCap}</div><div class="kpi-meta">总分≥90且学员≥85且n≥3</div></div>
           <div class="kpi"><div class="kpi-lbl">学员中位数 / 数据不足</div><div class="kpi-val" style="color:var(--teal);">${ev.deptMedian ?? '-'} <span style="font-size:13px;color:var(--warning);">/ ${ev.dataInsuffCount}人</span></div><div class="kpi-meta">有效表A共 ${ev.validResTotal} 份</div></div>
         </div>
@@ -1585,7 +1584,7 @@
               <thead>
                 <tr>
                   <th>排名</th><th class="col-faculty">工号 姓名 / 职称</th><th class="num">有效份数</th>
-                  <th class="num">学员(40%)</th><th class="num">自评(5%)</th><th class="num">同行(15%)</th><th class="num">教管(40%)</th>
+                  <th class="num">学员(50%)</th><th class="num">教管(50%)</th>
                   <th class="num">加权总分</th><th class="num">绩效系数</th><th>等级 / 处理建议</th><th>提示</th>
                 </tr>
               </thead>
@@ -1599,8 +1598,6 @@
                     </td>
                     <td class="num">${r.vaCount}${r.dataInsuff ? ' <span class="pill pill-warning">不足</span>' : ''}</td>
                     <td class="num">${f1(r.effA)}</td>
-                    <td class="num">${f1(r.selfScore)}</td>
-                    <td class="num">${f1(r.peerScore)}</td>
                     <td class="num">${r.mgmtScore !== null ? r.mgmtScore.toFixed(1) : (r.tcStatus==='missing' ? '<span class="pill pill-muted">待录入</span>' : '<span class="pill pill-warning">'+(r.tcStatus==='rejected'?'已退回':'待复核')+'</span>')}</td>
                     <td class="num"><strong>${f1(r.total)}</strong></td>
                     <td class="num">${r.gpaReviewProtected ? '<span class="pill pill-warning">'+esc(r.gpaDisplay)+'</span>' : esc(r.gpaDisplay)}</td>
@@ -1626,20 +1623,13 @@
 
         <div class="grid-2">
           <div class="card">
-            <div class="card-hdr"><h3 class="card-title">等级分布与同行 Z-score 监测</h3></div>
+            <div class="card-hdr"><h3 class="card-title">评价等级分布</h3></div>
             ${Object.entries(ev.gCounts).map(([g,cnt]) => `
               <div class="item-box row-between">
                 <span>${gradeBadge(g)}</span>
                 <span class="num"><strong>${cnt} 人</strong> (${ev.all.length ? (cnt/ev.all.length*100).toFixed(1) : '0.0'}%)</span>
               </div>
             `).join('')}
-            <div style="font-size:12px;font-weight:700;color:var(--muted);margin:12px 0 6px;">同行互评宽严度监测</div>
-            ${ev.peerDiag.length ? ev.peerDiag.map(d => `
-              <div class="item-box row-between">
-                <span><strong>${esc(d.name)}</strong> <span class="num" style="color:var(--muted);">n=${d.n} 均${d.mean.toFixed(1)} σ=${d.sd.toFixed(1)}</span></span>
-                <span class="pill ${d.zActive?'pill-success':(d.lowVar?'pill-danger':'pill-muted')}">${esc(d.label)}</span>
-              </div>
-            `).join('') : '<p class="card-sub">暂无同行互评记录（收到评分后自动监测方差与 Z-score 区分度）。</p>'}
           </div>
 
           <div class="card">
@@ -1660,7 +1650,7 @@
             </div>
             <div style="padding-top:10px;border-top:1px solid var(--border-soft);font-size:12px;color:var(--muted);line-height:1.75;">
               <strong style="color:var(--navy);">参数设置基准：</strong>
-              学员 40% · 自评 5% · 同行 15% · 教管 40%（6大模块 10+30+30+5+15+10，取消独立加分项）｜ 优秀 ≥90（且学员≥85、n≥3、上限 ${ev.excCap} 名）｜ 良好 ≥80 ｜ 合格 ≥70 ｜ 末3位≥85分复议暂缓(1.0)
+              学员 50% · 教管 50%（6大模块 10+30+30+5+15+10，取消独立加分项）｜ 优秀 ≥90（且学员≥85、n≥3、上限 ${ev.excCap} 名）｜ 良好 ≥80 ｜ 合格 ≥70 ｜ 末3位≥85分复议暂缓(1.0)
             </div>
           </div>
         </div>
@@ -2345,7 +2335,7 @@
             b1, b2, b3, b4, total: +(b1+b2+b3+b4).toFixed(1),
             updatedAt: new Date().toISOString(), is_user_entry: true,
           });
-          saveDB(); toast(`表B自评已保存（${(b1+b2+b3+b4).toFixed(1)}分，权重5%）`); renderAll();
+          saveDB(); toast(`表B自评已保存（${(b1+b2+b3+b4).toFixed(1)}分）`); renderAll();
         });
       };
       const fp = document.getElementById('f-pb');
@@ -2363,7 +2353,7 @@
             b1, b2, b3, b4, total: +(b1+b2+b3+b4).toFixed(1),
             updatedAt: new Date().toISOString(), is_user_entry: true,
           });
-          saveDB(); toast(`表B同行互评已保存（${(b1+b2+b3+b4).toFixed(1)}分，权重15%）`); renderAll();
+          saveDB(); toast(`表B同行互评已保存（${(b1+b2+b3+b4).toFixed(1)}分）`); renderAll();
         });
       };
     }
@@ -2873,11 +2863,9 @@
           </div>
           <div class="grid-2" style="align-items:center;">
             <div>
-              <div class="item-box"><strong>表A · 规培学员评价 (40%)</strong>：<strong class="num">${f1(r.effA)}</strong>（有效 ${r.vaCount} 份${r.dataInsuff ? ' · 数据不足按中位数替代且不得评优' : ''}）</div>
-              <div class="item-box"><strong>表B · 教师自评 (5%)</strong>：<strong class="num">${f1(r.selfScore)}</strong>${r.selfGap !== null ? `（与同行差值 ${r.selfGap>0?'+':''}${r.selfGap}）` : ''}</div>
-              <div class="item-box"><strong>表B · 同行互评 (15%)</strong>：<strong class="num">${f1(r.peerScore)}</strong>（共 ${r.peerCount} 份同行盲评）</div>
+              <div class="item-box"><strong>表A · 规培学员评价 (50%)</strong>：<strong class="num">${f1(r.effA)}</strong>（有效 ${r.vaCount} 份${r.dataInsuff ? ' · 数据不足按中位数替代且不得评优' : ''}）</div>
               <div class="item-box">
-                <strong>表C · 教管考核评分 (40%)</strong>：<strong class="num">${f1(r.mgmtScore)}</strong>（状态：${esc(r.tcStatus==='approved'?'已通过':r.tcStatus==='rejected'?'已退回':r.tcStatus==='missing'?'待录入':'待交叉复核')} · 否决：${r.veto ? '是' : '否'}）
+                <strong>表C · 教管考核评分 (50%)</strong>：<strong class="num">${f1(r.mgmtScore)}</strong>（状态：${esc(r.tcStatus==='approved'?'已通过':r.tcStatus==='rejected'?'已退回':r.tcStatus==='missing'?'待录入':'待交叉复核')} · 否决：${r.veto ? '是' : '否'}）
                 <div style="font-size:12px;color:var(--muted);margin-top:4px;">师德 ${tc.c1}/10 · 活动 ${tc.c2}/30 · 规范考 ${tc.c3}/30 · 会议 ${tc.c4}/5 · 督导 ${tc.c5}/15 · 教研 ${tc.c6}/10</div>
               </div>
             </div>
@@ -3277,8 +3265,8 @@
         ];
       } else {
         lines = [
-          ['排名', '工号', '姓名', '职称', '有效份数', '学员评价(40%)', '教师自评(5%)', '同行互评(15%)', '教管评价(40%)', '年度加权总分', '绩效系数', '一票否决', '评价等级', '处理建议'],
-          ...ev.all.map(r => [r.rank ?? '-', r.emp_code, r.name, r.title, r.vaCount, r.effA ?? '', r.selfScore ?? '', r.peerScore ?? '', r.mgmtScore ?? '', r.total ?? '', r.gpaDisplay, r.veto ? '是' : '否', r.grade, r.action]),
+          ['排名', '工号', '姓名', '职称', '有效份数', '学员评价(50%)', '教管评价(50%)', '年度加权总分', '绩效系数', '一票否决', '评价等级', '处理建议'],
+          ...ev.all.map(r => [r.rank ?? '-', r.emp_code, r.name, r.title, r.vaCount, r.effA ?? '', r.mgmtScore ?? '', r.total ?? '', r.gpaDisplay, r.veto ? '是' : '否', r.grade, r.action]),
         ];
       }
       return '\ufeff' + lines.map(row => row.map(formatCsvCell).join(',')).join('\r\n');
@@ -3299,8 +3287,8 @@
       const md = [
         '---','stage: output','review: pending','source: "[[麻醉师资评价方案.docx]] & 麻醉基地师资年度评价汇总计算表 (脱敏导出)"',
         `updated: "${today}"`,'next_review: "2027-03-01"','tags:','  - 规培/师资管理','  - 质量分析/PDCA','---','',
-        '# 2026年度麻醉专业基地师资三方加权评价结果分析（脱敏归档版）','',
-        '- 权重结构：规培学员评价 40% + 教师自评 5% + 同行互评 15% + 教管评价 40%（6大模块直合100分，取消独立加分项）',
+        '# 2026年度麻醉专业基地师资年度加权评价结果分析（脱敏归档版）','',
+        '- 权重结构：规培学员评价 50% + 教管评价 50%（6大模块直合100分，取消独立加分项）',
         `- 在岗参评师资：${ev.all.length} 位（正式排名 ${ev.ranked.length} 位，优秀 ${ev.excCount}/${ev.excCap}，加权总均分 ${ev.ranked.length ? ev.avgTotal : '-'}）`,
         `- 有效学员评价总份数：${ev.validResTotal} 份（科室中位数 ${ev.deptMedian ?? '-'} 分）`,
       ].join('\n');

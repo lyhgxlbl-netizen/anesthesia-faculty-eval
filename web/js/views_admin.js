@@ -9,7 +9,6 @@ window.ViewsAdmin = (() => {
     const rows = data.leaderboard;
     const gradeDist = data.analytics.grade_distribution || [];
     const dimAvgs = data.analytics.dimension_averages || [];
-    const peerDiag = data.zscore_diagnostics.peer_raters || [];
     const isFullAdmin = ['director', 'secretary'].includes(state.actor.system_role);
     const tokenQ = encodeURIComponent(getToken());
 
@@ -24,7 +23,7 @@ window.ViewsAdmin = (() => {
     root.innerHTML = `
       ${isBlankState ? `
         <div class="banner-info" style="margin-bottom:14px;">
-          <span><strong>初始待评状态已就绪（已预置 ${s.faculty_count} 位在岗师资名册）：</strong>当前暂无评分记录；规培学员扫码提交表A（40%）、带教老师登录完成自评/互评表B（5%+15%）、教管小组成员分工录入复核表C（40%）后，系统将自动计算加权总分与动态排名。</span>
+          <span><strong>初始待评状态已就绪（已预置 ${s.faculty_count} 位在岗师资名册）：</strong>当前暂无评分记录；规培学员扫码提交表A（50%）、教管小组成员分工录入复核表C（50%）后，系统将自动计算加权总分与动态排名。</span>
         </div>
       ` : ''}
       <div class="kpi-grid">
@@ -36,7 +35,7 @@ window.ViewsAdmin = (() => {
         <div class="kpi-box">
           <div class="kpi-label">年度加权总均分</div>
           <div class="kpi-value" style="color:var(--primary);">${s.ranked_count ? s.avg_weighted_total.toFixed(1) : '待评价'}</div>
-          <div class="kpi-meta">${s.ranked_count ? `学员${s.avg_resident} · 自评${s.avg_self} · 同行${s.avg_peer} · 教管${s.avg_mgmt}` : '暂无已齐备核心维度的师资'}</div>
+          <div class="kpi-meta">${s.ranked_count ? `学员${s.avg_resident} · 教管${s.avg_mgmt}` : '暂无已齐备核心维度的师资'}</div>
         </div>
         <div class="kpi-box">
           <div class="kpi-label">优秀名额（ROUNDUP 20%）</div>
@@ -54,7 +53,7 @@ window.ViewsAdmin = (() => {
         <div class="card-header">
           <div>
             <h2 class="card-title">麻醉专业基地住培师资年度评价汇总表（${esc(s.cycle_name)}）</h2>
-            <p class="card-sub">公式：年度加权总分 = 40%×学员评价(表A) + 5%×教师自评(表B) + 15%×同行互评(表B) + 40%×教管评价(表C)；一票否决直接判不合格。</p>
+            <p class="card-sub">公式：年度加权总分 = 50%×学员评价(表A) + 50%×教管评价(表C)；一票否决直接判不合格。</p>
           </div>
           <div class="btn-group">
             ${freezeBtn}
@@ -84,10 +83,8 @@ window.ViewsAdmin = (() => {
                 <th class="col-faculty">工号 姓名 / 职称</th>
                 <th class="num">在岗</th>
                 <th class="num">有效份数</th>
-                <th class="num">学员评价(40%)</th>
-                <th class="num">自评(5%)</th>
-                <th class="num">同行(15%)</th>
-                <th class="num">教管(40%)</th>
+                <th class="num">学员评价(50%)</th>
+                <th class="num">教管(50%)</th>
                 <th class="num">加权总分</th>
                 <th>等级与处理建议</th>
                 <th>操作与提示</th>
@@ -115,8 +112,6 @@ window.ViewsAdmin = (() => {
                     <td class="num">${r.active_months}月</td>
                     <td class="num">${r.table_a.valid_count}${r.table_a.data_insufficient ? ' <span class="pill pill-warning">不足</span>' : ''}</td>
                     <td class="num">${f1(r.table_a.effective_score)}</td>
-                    <td class="num">${f1(r.table_b.self_score)}</td>
-                    <td class="num">${f1(r.table_b.peer_score)}</td>
                     <td class="num">${tcDisp}</td>
                     <td class="num"><strong style="color:var(--navy);font-size:14px;">${f1(r.weighted_total)}</strong></td>
                     <td style="white-space:nowrap;">${gradePill(r.grade)} <span style="font-size:12px;color:var(--muted);margin-left:4px;">${esc(r.action_suggestion)}</span></td>
@@ -158,8 +153,8 @@ window.ViewsAdmin = (() => {
         <div class="card">
           <div class="card-header">
             <div>
-              <h3 class="card-title">结果分析 · 评价等级分布 & 同行 Z-score 监测</h3>
-              <p class="card-sub">对齐《结果分析》工作表，实时监控等级占比与同行“老好人”全同分异常</p>
+              <h3 class="card-title">结果分析 · 评价等级分布</h3>
+              <p class="card-sub">对齐《结果分析》工作表，实时监控等级占比</p>
             </div>
           </div>
           <div class="table-wrap" style="margin-bottom:14px;">
@@ -176,24 +171,6 @@ window.ViewsAdmin = (() => {
               </tbody>
             </table>
           </div>
-          <div style="font-size:13px;font-weight:700;margin-bottom:6px;">同行互评宽严度监测（n≥3且σ&gt;0激活）</div>
-          ${peerDiag.length ? `
-          <div class="table-wrap">
-            <table style="min-width:360px;">
-              <thead><tr><th>同行评委</th><th class="num">n</th><th class="num">均分</th><th class="num">σ</th><th>状态</th></tr></thead>
-              <tbody>
-                ${peerDiag.map(d => `
-                  <tr>
-                    <td><span class="num" style="color:var(--muted);font-size:12px;">${esc(d.evaluator_code)}</span> <strong>${esc(d.evaluator_name)}</strong></td>
-                    <td class="num">${d.sample_n}</td>
-                    <td class="num">${d.mean_raw.toFixed(1)}</td>
-                    <td class="num">${d.sd_raw.toFixed(2)}</td>
-                    <td><span class="pill ${d.z_active ? 'pill-success' : (d.low_variance_flag ? 'pill-danger' : 'pill-muted')}">${esc(d.status_label)}</span></td>
-                  </tr>
-                `).join('')}
-              </tbody>
-            </table>
-          </div>` : '<p class="card-sub">暂无同行互评记录（收到评分后将自动监测方差与 Z-score 区分度）。</p>'}
         </div>
 
         <div class="card">
@@ -219,7 +196,7 @@ window.ViewsAdmin = (() => {
           </div>
           <div style="padding-top:10px;border-top:1px solid var(--border-soft);font-size:12px;color:var(--muted);line-height:1.8;">
             <strong style="color:var(--navy);">⚙️ 参数设置基准（对齐 Sheet 6）：</strong>
-            学员 40% · 自评 5% · 同行 15% · 教管 40% ｜ 优秀 ≥90（且学员≥85、n≥3、上限 20% 即 ${s.excellent_cap} 名）｜ 良好 ≥80 ｜ 合格 ≥70 ｜ 不合格 &lt;70 或一票否决
+            学员 50% · 教管 50% ｜ 优秀 ≥90（且学员≥85、n≥3、上限 20% 即 ${s.excellent_cap} 名）｜ 良好 ≥80 ｜ 合格 ≥70 ｜ 不合格 &lt;70 或一票否决
           </div>
         </div>
       </div>
@@ -393,9 +370,8 @@ window.ViewsAdmin = (() => {
               <div class="field">
                 <label>导入目标表</label>
                 <select name="import_type" required>
-                  <option value="table_a">表A · 学员评价明细（权重 40%）</option>
-                  <option value="table_b">表B · 教师自评(5%)与同行互评(15%)</option>
-                  <option value="table_c">表C · 教管年度考核评分（权重 40%）</option>
+                  <option value="table_a">表A · 学员评价明细（权重 50%）</option>
+                  <option value="table_c">表C · 教管年度考核评分（权重 50%）</option>
                   <option value="activities">辅助 · 钉钉教学活动台账(月度津贴)</option>
                 </select>
               </div>
