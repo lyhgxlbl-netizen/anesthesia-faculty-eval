@@ -2,41 +2,28 @@
 window.EvalCharts = (() => {
   function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, Number(v) || 0)); }
 
-  function renderRadarSvg(ta, tc, tpeer, tself) {
-    const cx = 180, cy = 115, r = 72;
-    const angles = [-Math.PI / 2, 0, Math.PI / 2, Math.PI];
-    const labels = [
-      { t: '学员评价(40%)', x: cx, y: cy - r - 12, a: 'middle' },
-      { t: '教管评分(40%)', x: cx + r + 10, y: cy + 4, a: 'start' },
-      { t: '同行互评(15%)', x: cx, y: cy + r + 18, a: 'middle' },
-      { t: '教师自评(5%)',  x: cx - r - 10, y: cy + 4, a: 'end' },
+  function renderRadarSvg(ta, tc) {
+    const items = [
+      { label: '学员评价(50%)', value: ta, color: '#2563EB' },
+      { label: '教管评价(50%)', value: tc, color: '#0F766E' },
     ];
-    const poly = (arr) => arr.map((v, i) => {
-      const rad = (clamp(v, 0, 100) / 100) * r;
-      return `${(cx + rad * Math.cos(angles[i])).toFixed(1)},${(cy + rad * Math.sin(angles[i])).toFixed(1)}`;
-    }).join(' ');
-
-    const rings = [0.25, 0.5, 0.75, 1].map(k => {
-      const pts = angles.map(a => `${(cx + r * k * Math.cos(a)).toFixed(1)},${(cy + r * k * Math.sin(a)).toFixed(1)}`).join(' ');
-      return `<polygon points="${pts}" fill="none" stroke="#CBD5E1" stroke-width="1" />`;
+    const bars = items.map((it, i) => {
+      const y = 28 + i * 72;
+      const v = clamp(it.value, 0, 100);
+      const w = (v / 100) * 220;
+      const shown = it.value == null || it.value === '' ? '-' : Number(it.value).toFixed(1);
+      return `<text x="16" y="${y}" fill="#334155" font-size="13">${it.label}</text>`
+        + `<rect x="16" y="${y + 8}" width="220" height="14" rx="7" fill="#E2E8F0"/>`
+        + `<rect x="16" y="${y + 8}" width="${w.toFixed(1)}" height="14" rx="7" fill="${it.color}"/>`
+        + `<text x="246" y="${y + 20}" fill="#142640" font-size="13" font-weight="700">${shown}</text>`;
     }).join('');
-    const axes = angles.map(a =>
-      `<line x1="${cx}" y1="${cy}" x2="${(cx + r * Math.cos(a)).toFixed(1)}" y2="${(cy + r * Math.sin(a)).toFixed(1)}" stroke="#CBD5E1" stroke-width="1" />`
-    ).join('');
-    const objPoly = `<polygon points="${poly([ta, tc, tpeer, tself])}" fill="rgba(29,78,216,0.18)" stroke="#1D4ED8" stroke-width="2.2" />`;
-    const texts = labels.map(l =>
-      `<text x="${l.x}" y="${l.y}" text-anchor="${l.a}" fill="#334155" font-size="12">${l.t}</text>`
-    ).join('');
-
-    return `<svg viewBox="0 0 360 230" style="width:100%;max-width:360px;height:auto;" role="img" aria-label="三方评价雷达图">
-      ${rings}${axes}${objPoly}${texts}
-    </svg>`;
+    return `<svg viewBox="0 0 320 170" style="width:100%;max-width:360px;height:auto;" role="img" aria-label="学员与教管评价对比">${bars}</svg>`;
   }
 
   /* Sheet 2 (IMG_3519): 教师年度加权总分柱状图 */
   function renderTotalBarChartSvg(rows) {
     const list = (rows || []).filter(r => r.weighted_total !== null && r.weighted_total !== undefined);
-    if (!list.length) return '<p class="card-sub">当前处于初始待评状态：规培学员、带教老师与教管小组提交评分后，此处将自动生成加权总分对比柱状图。</p>';
+    if (!list.length) return '<p class="card-sub">当前处于初始待评状态：规培学员提交表A、教管完成已复核表C后，此处将自动生成加权总分对比柱状图。</p>';
     const W = 680, H = 240, padL = 38, padR = 14, padT = 22, padB = 48;
     const plotW = W - padL - padR, plotH = H - padT - padB;
     const minY = 50, maxY = 100;

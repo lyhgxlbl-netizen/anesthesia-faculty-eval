@@ -4,7 +4,6 @@ from __future__ import annotations
 import csv
 import html
 import io
-import math
 import random
 import re
 import sqlite3
@@ -86,7 +85,7 @@ def export_leaderboard_csv(
     else:
         writer.writerow([
             "排名", "工号", "姓名", "职称", "带教年限", "在岗月数", "有效学员评价份数",
-            "学员评价均分(40%)", "教师自评分(5%)", "同行互评均分(15%)", "教管评价得分(40%)",
+            "学员评价均分(50%)", "教管评价得分(50%)",
             "年度加权总分", "一票否决", "评价等级", "处理建议", "次年绩点", "月度津贴累计(元)", "治理与提示",
         ])
         for r in eval_data["leaderboard"]:
@@ -99,8 +98,6 @@ def export_leaderboard_csv(
                 r["teach_years"], r["active_months"],
                 r["table_a"]["valid_count"],
                 fmt(r["table_a"]["effective_score"]),
-                fmt(r["table_b"]["self_score"]),
-                fmt(r["table_b"]["peer_score"]),
                 fmt(r["table_c"]["score"]),
                 fmt(r["weighted_total"]),
                 "是" if r["veto_flag"] else "否",
@@ -138,37 +135,21 @@ def export_monthly_allowance_csv(conn: sqlite3.Connection, cycle_id: int) -> str
     return "\ufeff" + buf.getvalue()
 
 
-def _build_inline_radar_svg(ta: float, tself: float, tpeer: float, tc: float) -> str:
-    cx, cy, radius = 180, 115, 72
-    angles = [-math.pi / 2, 0.0, math.pi / 2, math.pi]
-    labels = [
-        ("学员评价(40%)", cx, cy - radius - 12, "middle"),
-        ("教管评分(40%)", cx + radius + 10, cy + 4, "start"),
-        ("同行互评(15%)", cx, cy + radius + 18, "middle"),
-        ("教师自评(5%)", cx - radius - 10, cy + 4, "end"),
-    ]
+def _build_inline_score_svg(ta: float, tc: float) -> str:
+    def bar(label: str, value: float, y: int, color: str) -> str:
+        width = max(0.0, min(100.0, value)) / 100.0 * 220.0
+        return (
+            f'<text x="16" y="{y}" fill="#334155" font-size="13">{label}</text>'
+            f'<rect x="16" y="{y + 8}" width="220" height="14" rx="7" fill="#E2E8F0"/>'
+            f'<rect x="16" y="{y + 8}" width="{width:.1f}" height="14" rx="7" fill="{color}"/>'
+            f'<text x="246" y="{y + 20}" fill="#142640" font-size="13" font-weight="700">{value:.1f}</text>'
+        )
 
-    def poly(vals: list[float]) -> str:
-        pts = []
-        for v, ang in zip(vals, angles):
-            r = max(0.0, min(100.0, v)) / 100.0 * radius
-            pts.append(f"{cx + r * math.cos(ang):.1f},{cy + r * math.sin(ang):.1f}")
-        return " ".join(pts)
-
-    rings = "".join(
-        f'<polygon points="{" ".join(f"{cx + radius * k * math.cos(a):.1f},{cy + radius * k * math.sin(a):.1f}" for a in angles)}" fill="none" stroke="#CBD5E1" stroke-width="1" />'
-        for k in (0.25, 0.5, 0.75, 1.0)
+    body = bar("学员评价(50%)", ta, 36, "#1D4ED8") + bar("教管评价(50%)", tc, 110, "#0F766E")
+    return (
+        '<svg viewBox="0 0 320 180" width="320" height="180" xmlns="http://www.w3.org/2000/svg" '
+        f'role="img" aria-label="学员与教管评价对比">{body}</svg>'
     )
-    axes = "".join(
-        f'<line x1="{cx}" y1="{cy}" x2="{cx + radius * math.cos(a):.1f}" y2="{cy + radius * math.sin(a):.1f}" stroke="#CBD5E1" stroke-width="1" />'
-        for a in angles
-    )
-    obj_poly = f'<polygon points="{poly([ta, tc, tpeer, tself])}" fill="rgba(29,78,216,0.18)" stroke="#1D4ED8" stroke-width="2.2" />'
-    lbl_svg = "".join(
-        f'<text x="{x}" y="{y}" text-anchor="{anc}" fill="#334155" font-size="11">{txt}</text>'
-        for txt, x, y, anc in labels
-    )
-    return f'<svg viewBox="0 0 360 230" width="360" height="230" xmlns="http://www.w3.org/2000/svg">{rings}{axes}{obj_poly}{lbl_svg}</svg>'
 
 
 def export_personal_pdca_html(
@@ -180,10 +161,8 @@ def export_personal_pdca_html(
     s = eval_data["summary"]
     esc = html.escape
     ta = float(r["table_a"]["effective_score"] or 0.0)
-    tself = float(r["table_b"]["self_score"] or 0.0)
-    tpeer = float(r["table_b"]["peer_score"] or 0.0)
     tc = float(r["table_c"]["score"] or 0.0)
-    radar = _build_inline_radar_svg(ta, tself, tpeer, tc)
+    radar = _build_inline_score_svg(ta, tc)
 
     # Privacy rule: Only release resident comments if valid_count >= 3 (prevent 1:1 retaliation)
     if r["table_a"]["valid_count"] >= 3 and resident_comments:
@@ -238,10 +217,8 @@ def export_personal_pdca_html(
       <table>
         <thead><tr><th>评价来源</th><th>权重</th><th>得分</th><th>说明</th></tr></thead>
         <tbody>
-          <tr><td>表A · 规培学员评价</td><td>40%</td><td>{ta:.1f}</td><td>有效 {r['table_a']['valid_count']} 份{'（数据不足·中位数替代）' if r['table_a']['data_insufficient'] else ''}</td></tr>
-          <tr><td>表B · 教师自评</td><td>5%</td><td>{tself:.1f}</td><td>差值 {f"{r['table_b']['self_gap']:+.1f}" if r['table_b']['self_gap'] is not None else '-'}</td></tr>
-          <tr><td>表B · 同行互评</td><td>15%</td><td>{tpeer:.1f}</td><td>共 {r['table_b']['peer_count']} 份同行盲评</td></tr>
-          <tr><td>表C · 教管考核评分</td><td>40%</td><td>{tc:.1f}</td><td>师德{r['table_c']['dims']['ethics_awareness']:.1f}/活动{r['table_c']['dims']['teaching_activity']:.1f}/规范{r['table_c']['dims']['teaching_norm']:.1f}/会议{r['table_c']['dims']['meeting_coop']:.1f}/督导{r['table_c']['dims']['supervision_cap']:.0f}/教研{r['table_c']['dims']['research_dev']:.1f}</td></tr>
+          <tr><td>表A · 规培学员评价</td><td>50%</td><td>{ta:.1f}</td><td>有效 {r['table_a']['valid_count']} 份{'（数据不足·中位数替代）' if r['table_a']['data_insufficient'] else ''}</td></tr>
+          <tr><td>表C · 教管考核评分</td><td>50%</td><td>{tc:.1f}</td><td>师德{r['table_c']['dims']['ethics_awareness']:.1f}/活动{r['table_c']['dims']['teaching_activity']:.1f}/规范{r['table_c']['dims']['teaching_norm']:.1f}/会议{r['table_c']['dims']['meeting_coop']:.1f}/督导{r['table_c']['dims']['supervision_cap']:.0f}/教研{r['table_c']['dims']['research_dev']:.1f}</td></tr>
           <tr><th colspan="2">年度加权总分</th><th colspan="2">{r['weighted_total'] if r['weighted_total'] is not None else '-'}（一票否决：{'是' if r['veto_flag'] else '否'}）</th></tr>
         </tbody>
       </table>
@@ -279,15 +256,15 @@ def export_vault_markdown(eval_data: dict[str, Any]) -> str:
         "  - 质量分析/PDCA",
         "---",
         "",
-        f"# {s['cycle_name']} 麻醉专业基地师资三方加权评价结果分析（脱敏归档版）",
+        f"# {s['cycle_name']} 麻醉专业基地师资年度加权评价结果分析（脱敏归档版）",
         "",
-        "> **治理与隐私声明**：本报告已严格脱敏，不含个人原始明细、手机号及患者 PII；状态为 `review: pending`，须经基地教学工作小组审阅。权重结构：**学员评价 40% + 教师自评 5% + 同行互评 15% + 教管评价 40%**。",
+        "> **治理与隐私声明**：本报告已严格脱敏，不含个人原始明细、手机号及患者 PII；状态为 `review: pending`，须经基地教学工作小组审阅。权重结构：**学员评价 50% + 教管评价 50%**。",
         "",
         "## 1. 整体统计概况",
         "",
         f"- **在岗参评师资**：{s['faculty_count']} 位（完整排名 {s['ranked_count']} 位，优秀名额上限 `ROUNDUP(N×20%)` = {s['excellent_cap']} 位）",
         f"- **有效学员评价总份数**：{s['valid_resident_eval_total']} 份（科室学员均分中位数：{s['dept_resident_median'] if s['dept_resident_median'] is not None else '-'} 分；数据不足 <3 份：{s['data_insufficient_count']} 位）",
-        f"- **各主体均分**：学员 {s['avg_resident']} · 自评 {s['avg_self']} · 同行 {s['avg_peer']} · 教管 {s['avg_mgmt']} → **加权总均分 {s['avg_weighted_total']}**",
+        f"- **各主体均分**：学员 {s['avg_resident']} · 教管 {s['avg_mgmt']} → **加权总均分 {s['avg_weighted_total']}**",
         f"- **一票否决事件**：{s['veto_count']} 例",
         "",
         "## 2. 评价等级分布",

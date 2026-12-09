@@ -651,7 +651,7 @@ window.ViewsEval = (() => {
             ...sbSt, comments: fd.get('comments') || '',
           },
         });
-        toast(`表B自评已保存（${res.total_score} 分，权重 5%）`);
+        toast(`表B自评已保存（${res.total_score} 分）`);
         renderTableBView(root, state);
       } catch (_) {}
     };
@@ -668,7 +668,7 @@ window.ViewsEval = (() => {
             ...pbSt, comments: fd.get('comments') || '',
           },
         });
-        toast(`表B同行互评已保存（${res.total_score} 分，权重 15%）`);
+        toast(`表B同行互评已保存（${res.total_score} 分）`);
         renderTableBView(root, state);
       } catch (_) {}
     };

@@ -20,10 +20,10 @@ DEFAULT_DB_PATH = Path(
 DEFAULT_RULE_CONFIG: dict[str, Any] = {
     "version": "2026.3-tableC-division",
     "weights": {
-        "resident": 0.40,   # 表A 规培学员评价均分 (40%)
-        "self_eval": 0.05,  # 表B 教师自评分 (5%)
-        "peer_eval": 0.15,  # 表B 同行互评均分 (15%)
-        "mgmt_eval": 0.40,  # 表C 教管年度考核得分 (40%)
+        "resident": 0.50,   # 表A 规培学员评价均分 (50%)
+        "self_eval": 0.0,   # 表B 教师自评：第一版不计入年度加权
+        "peer_eval": 0.0,   # 表B 同行互评：第一版不计入年度加权
+        "mgmt_eval": 0.50,  # 表C 教管年度考核得分 (50%)
     },
     "resident_min_valid_n": 3,           # 少于3份标记「数据不足」，中位数替代且不得评优
     "peer_zscore": {"min_n": 3, "target_mean": 85.0, "target_sd": 6.0},
@@ -86,7 +86,7 @@ CREATE TABLE IF NOT EXISTS faculty_roster (
     updated_at TEXT NOT NULL
 );
 
--- 表A：规培学员对带教老师教学质量评价明细（权重 40%，单份满分 100）
+-- 表A：规培学员对带教老师教学质量评价明细（权重 50%，单份满分 100）
 CREATE TABLE IF NOT EXISTS table_a_resident_evals (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     cycle_id INTEGER NOT NULL REFERENCES evaluation_cycles(id) ON DELETE CASCADE,
@@ -104,7 +104,7 @@ CREATE TABLE IF NOT EXISTS table_a_resident_evals (
     created_at TEXT NOT NULL
 );
 
--- 表B：教师自评（5%）与同行互评（15%）明细（单份满分 100）
+-- 表B：教师自评与同行互评明细（第一版年度加权不计入，记录保留，单份满分 100）
 CREATE TABLE IF NOT EXISTS table_b_peer_self_evals (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     cycle_id INTEGER NOT NULL REFERENCES evaluation_cycles(id) ON DELETE CASCADE,

@@ -22,18 +22,15 @@ window.EvalApp = (() => {
     if (isFullAdmin(actor)) {
       return [
         { id: 'dashboard',     label: '📊 年度汇总与结果分析' },
-        { id: 'resident_form', label: '🎓 学员评价明细(表A·40%)' },
-        { id: 'table_b',       label: '🤝 自评5%与同行互评15%(表B)' },
-        { id: 'table_c',       label: '🏛️ 教管评分40%(表C)与复核' },
+        { id: 'resident_form', label: '🎓 学员评价明细(表A·50%)' },
+        { id: 'table_c',       label: '🏛️ 教管评分50%(表C)与复核' },
         { id: 'roster',        label: '👥 16+师资名册与工号' },
         { id: 'io',            label: '📥 Excel导入与脱敏导出' },
         { id: 'personal',      label: '🪞 个人PDCA诊断' },
       ];
     }
-    // 普通师资严格最小权限：仅个人评价与自评/互评
     return [
       { id: 'personal', label: '🪞 我的个人评价与PDCA' },
-      { id: 'table_b',  label: '🤝 教师自评(5%)与同行互评(15%)' },
     ];
   }
 
@@ -54,7 +51,7 @@ window.EvalApp = (() => {
         <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;border:2px solid #2563EB;background:linear-gradient(180deg,#EFF6FF 0%,#FFFFFF 42%);">
           <div>
             <span class="pill pill-primary" style="margin-bottom:10px;">17位在培规培学员专用 · 无需登录</span>
-            <h2 class="card-title" style="font-size:20px;margin-bottom:8px;">🎓 规培学员出科匿名评价（表A · 权重 40%）</h2>
+            <h2 class="card-title" style="font-size:20px;margin-bottom:8px;">🎓 规培学员出科匿名评价（表A · 权重 50%）</h2>
             <p class="card-sub" style="font-size:13px;line-height:1.7;">
               规培学员出科当天扫码进入，<strong>无需账号密码登录</strong>，直接选择您当月的带教老师完成评价即可。
             </p>
@@ -87,7 +84,7 @@ window.EvalApp = (() => {
             </form>
           </div>
           <div style="font-size:12px;color:var(--muted);margin-top:14px;padding-top:10px;border-top:1px solid var(--border-soft);">
-            权限说明：仅基地教管授权成员拥有全科管理权限；其余带教师资登录后仅可进行本人自评、同行互评与查看本人评价诊断。
+            权限说明：仅基地教管授权成员拥有全科管理权限；其余带教师资登录后仅可查看本人评价诊断。
           </div>
         </div>
       </div>
@@ -183,8 +180,8 @@ window.EvalApp = (() => {
 
     const a = state.actor;
     const roleDesc = isFullAdmin(a)
-      ? '全权限账号：可查看全科年度汇总与结果分析、维护师资名册与工号、管理表A/B/C评分与导入导出（本人表C仍受利益回避约束）。'
-      : '带教老师个人权限：严格最小权限，仅可填报本人自评(5%)与同行互评(15%)，并查阅本人评价诊断与匿名建议。';
+      ? '全权限账号：可查看全科年度汇总与结果分析、维护师资名册与工号、管理表A与表C评分与导入导出（本人表C仍受利益回避约束）。'
+      : '带教老师个人权限：可查阅本人评价诊断与匿名建议。';
     const banner = document.getElementById('role-banner');
     banner.style.display = 'flex';
     banner.innerHTML = `
@@ -201,7 +198,6 @@ window.EvalApp = (() => {
     try {
       if (state.activeTab === 'dashboard') await window.ViewsAdmin.renderDashboard(root, state);
       else if (state.activeTab === 'resident_form') await window.ViewsEval.renderResidentForm(root, state);
-      else if (state.activeTab === 'table_b') await window.ViewsEval.renderTableBView(root, state);
       else if (state.activeTab === 'table_c') await window.ViewsEval.renderTableCView(root, state);
       else if (state.activeTab === 'roster') await window.ViewsAdmin.renderRosterView(root, state);
       else if (state.activeTab === 'io') await window.ViewsAdmin.renderImportExportView(root, state);

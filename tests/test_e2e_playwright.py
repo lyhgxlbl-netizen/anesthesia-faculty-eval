@@ -139,27 +139,18 @@ def run_e2e() -> None:
                 page.click("#btn-logout")
                 page.wait_for_selector("#form-login")
 
-                # 3. Regular Teacher 林峥 (1991427) -> strictly 2 tabs + Table B no defaults + identical peer variance hint
+                # 3. Regular Teacher 林峥 (1991427) -> only personal PDCA, no Table B entry
                 page.fill("#inp-emp", "1991427")
                 page.fill("#inp-pwd", "88888888")
                 page.click('#form-login button[type="submit"]')
-                page.wait_for_selector('svg[aria-label="三方评价雷达图"]')
+                page.wait_for_selector('svg[aria-label="学员与教管评价对比"]')
                 tab_count = page.locator("#nav-tabs .nav-btn").count()
-                assert tab_count == 2, f"Regular teacher must only see 2 tabs, saw {tab_count}"
-                page.click('[data-tab="table_b"]')
-                page.wait_for_selector("#pb-submit-btn")
-                assert page.locator("#pb-submit-btn").is_disabled(), "Table B must have no defaults and start disabled"
-                # Submit two identical peer scores -> triggers #peer-var-hint
-                for target_txt, expect_n in [("2012541 吴昭君", "1"), ("2007112 黄晓敏", "2")]:
-                    opt_val = page.locator("#pb-fid option", has_text=target_txt).get_attribute("value")
-                    page.select_option("#pb-fid", opt_val)
-                    for k, v in [("investment_score", "25"), ("ability_score", "34"), ("research_collab_score", "16"), ("ethics_score", "8")]:
-                        page.fill(f"#pb-{k}-num", v)
-                    assert not page.locator("#pb-submit-btn").is_disabled()
-                    page.click("#pb-submit-btn")
-                    page.locator(".card-title", has_text=f"表B 已录入记录（共 {expect_n} 条）").wait_for()
-                page.wait_for_selector("#peer-var-hint")
-                assert "完全一致" in page.locator("#peer-var-hint").inner_text()
+                assert tab_count == 1, f"Regular teacher must only see personal PDCA, saw {tab_count}"
+                nav_txt = page.locator("#nav-tabs").inner_text()
+                assert "自评" not in nav_txt and "同行" not in nav_txt
+                assert page.locator("#pb-submit-btn").count() == 0
+                assert page.locator("#sb-submit-btn").count() == 0
+                assert "学员评价 50%" in page.locator("body").inner_text()
                 page.click("#btn-logout")
                 page.wait_for_selector("#form-login")
 
@@ -235,7 +226,7 @@ def run_e2e() -> None:
                 page.fill("#inp-emp", "2012541")
                 page.fill("#inp-pwd", "88888888")
                 page.click('#form-login button[type="submit"]')
-                page.wait_for_selector('svg[aria-label="三方评价雷达图"]')
+                page.wait_for_selector('svg[aria-label="学员与教管评价对比"]')
                 assert "2012541 吴昭君" in page.locator("body").inner_text()
                 page.screenshot(path=str(ARTIFACT_DIR / "e2e_personal_pdca.png"), full_page=False)
 
@@ -274,25 +265,18 @@ def run_e2e() -> None:
                 wpage.click("#btn-logout")
                 wpage.wait_for_selector("#f-login")
 
-                # Regular teacher 1991427 林峥 -> 2 tabs, Table B sliders with no defaults + variance warning after 2 identical peers
+                # Regular teacher 1991427 林峥 -> only personal PDCA, no self/peer form
                 wpage.fill("#inp-emp", "1991427")
                 wpage.fill("#inp-pwd", "88888888")
                 wpage.click('#f-login button[type="submit"]')
                 wpage.wait_for_selector("#nav-tabs .tab-btn")
-                assert wpage.locator("#nav-tabs .tab-btn").count() == 2
-                wpage.locator("#nav-tabs button", has_text="自评").click()
-                wpage.wait_for_selector("#pb-submit-btn")
-                assert wpage.locator("#pb-submit-btn").is_disabled()
-                for target_txt in ("2004867 吴柳青", "2007112 黄晓敏"):
-                    opt_v = wpage.locator("#pb-fid option", has_text=target_txt).get_attribute("value")
-                    wpage.select_option("#pb-fid", opt_v)
-                    for k, v in [("b1", "26"), ("b2", "35"), ("b3", "18"), ("b4", "9")]:
-                        wpage.fill(f"#pb-{k}-num", v)
-                    assert not wpage.locator("#pb-submit-btn").is_disabled()
-                    wpage.click("#pb-submit-btn")
-                    wpage.locator("table tbody", has_text=target_txt).first.wait_for()
-                wpage.wait_for_selector("#peer-var-hint")
-                assert "完全一致" in wpage.locator("#peer-var-hint").inner_text()
+                assert wpage.locator("#nav-tabs .tab-btn").count() == 1
+                assert "个人评价" in wpage.locator("#nav-tabs").inner_text()
+                assert "自评" not in wpage.locator("#nav-tabs").inner_text()
+                assert "同行" not in wpage.locator("#nav-tabs").inner_text()
+                assert wpage.locator("#pb-submit-btn").count() == 0
+                assert wpage.locator("#sb-submit-btn").count() == 0
+                assert "学员评价 50%" in wpage.locator(".hdr-sub").inner_text()
                 wpage.click("#btn-logout")
                 wpage.wait_for_selector("#f-login")
 
@@ -341,7 +325,7 @@ def run_e2e() -> None:
                 wpage.fill("#inp-emp", "2004868")
                 wpage.fill("#inp-pwd", "88888888")
                 wpage.click('#f-login button[type="submit"]')
-                assert wpage.locator("#nav-tabs .tab-btn").count() == 7
+                assert wpage.locator("#nav-tabs .tab-btn").count() == 6
                 wpage.locator("#nav-tabs button", has_text="表C").click()
                 wpage.locator("button", has_text="交叉复核与红线").click()
                 wpage.wait_for_selector('button:has-text("签核通过")')
@@ -419,6 +403,46 @@ def run_e2e() -> None:
                 assert audit_res["leaksAnon"] == [], f"Anonymized CSV leaked identity: {audit_res['leaksAnon']}"
                 assert audit_res["leaksHonorCode"] == [], f"Honor roll CSV leaked emp_code: {audit_res['leaksHonorCode']}"
                 assert audit_res["anonHasPrefix"] and audit_res["honorHasXu"] and audit_res["honorHidesRen"] and audit_res["fullHasCode"]
+
+                formula = wpage.evaluate("""() => {
+                  const A = window.__AEVAL__;
+                  const db = A.demoDB();
+                  A.setDB(JSON.parse(JSON.stringify(db)));
+                  const before = A.evaluateAll();
+                  const sample = before.all.find(r => r.effA != null && r.mgmtScore != null && r.rank != null);
+                  const expected = +(0.5 * sample.effA + 0.5 * sample.mgmtScore).toFixed(1);
+                  const pending = before.all.find(r => r.effA != null && r.mgmtScore == null);
+                  const bCount = db.tableB.length;
+                  db.tableB.forEach(x => { x.total = 1; x.b1 = 1; x.b2 = 0; x.b3 = 0; x.b4 = 0; });
+                  A.setDB(db);
+                  const after = A.evaluateAll();
+                  const sample2 = after.all.find(r => r.id === sample.id);
+                  const pending2 = after.all.find(r => r.id === pending.id);
+                  const csv = A.buildCsvContent('full');
+                  const mdProbe = document.querySelector('.hdr-sub').textContent;
+                  return {
+                    bCount,
+                    bKept: db.tableB.length === bCount,
+                    expected,
+                    beforeTotal: sample.total,
+                    afterTotal: sample2.total,
+                    pendingEligible: pending.eligible,
+                    pendingAfterEligible: pending2.eligible,
+                    pendingTotalSame: pending.total === pending2.total,
+                    peerWarn: before.all.some(r => (r.warns || []).some(w => w.includes('同行互评不足') || w.includes('自评与同行'))),
+                    csvHasSelf: csv.includes('自评') || csv.includes('同行'),
+                    csvHas50: csv.includes('学员评价(50%)') && csv.includes('教管评价(50%)'),
+                    hdr: mdProbe,
+                  };
+                }""")
+                assert formula["bKept"] and formula["bCount"] > 0
+                assert formula["beforeTotal"] == formula["expected"], formula
+                assert formula["afterTotal"] == formula["expected"], formula
+                assert formula["pendingEligible"] is False and formula["pendingAfterEligible"] is False
+                assert formula["pendingTotalSame"] is True
+                assert formula["peerWarn"] is False
+                assert formula["csvHasSelf"] is False and formula["csvHas50"] is True
+                assert "50%" in formula["hdr"] and "自评" not in formula["hdr"]
 
                 browser.close()
 

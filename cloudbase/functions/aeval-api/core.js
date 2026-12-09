@@ -1136,8 +1136,8 @@ function createHandler(store) {
         return jsonResp(200, {
           ok: true,
           message: type === 'self'
-            ? `表B自评已云端保存（${total}分，权重5%）`
-            : `表B同行互评已云端保存（${total}分，权重15%）`,
+            ? `表B自评已云端保存（${total}分）`
+            : `表B同行互评已云端保存（${total}分）`,
           state: projectStateForActor(out.state, updatedActor),
         });
       }

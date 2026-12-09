@@ -1,4 +1,4 @@
-"""Unified evaluation router for Table A (Resident 40%), Table B (Self 5% + Peer 15%), Table C (Mgmt 40%), Activities, Supervisions, and Appeals."""
+"""Evaluation router for Table A (resident 50%), stored Table B, Table C (management 50%), activities, supervisions, and appeals."""
 from __future__ import annotations
 
 import json
@@ -45,7 +45,7 @@ router = APIRouter(prefix="/api", tags=["evaluations"])
 
 
 # =============================================================================
-# Table A: 规培学员匿名评价 (40%) — 支持扫码免登录匿名提交
+# Table A: 规培学员匿名评价 (50%) — 支持扫码免登录匿名提交
 # =============================================================================
 @router.get("/public/roster-for-resident")
 def public_roster_for_resident() -> dict[str, Any]:
@@ -133,7 +133,7 @@ def update_table_a_validity(
 
 
 # =============================================================================
-# Table B: 教师自评 (5%) + 同行互评 (15%)
+# Table B: 教师自评与同行互评（接口保留；第一版年度加权不计入）
 # =============================================================================
 @router.get("/table-b")
 def list_table_b(
@@ -197,7 +197,7 @@ def create_table_b(
 
 
 # =============================================================================
-# Table C: 教管年度考核评分 (40%) — 含利益回避交叉复核硬锁 & 一票否决
+# Table C: 教管年度考核评分 (50%) — 含利益回避交叉复核硬锁 & 一票否决
 # =============================================================================
 @router.get("/table-c")
 def list_table_c(

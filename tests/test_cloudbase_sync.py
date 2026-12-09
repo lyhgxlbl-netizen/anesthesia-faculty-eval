@@ -4,6 +4,7 @@ import http.server
 import json
 import os
 import shutil
+import urllib.parse
 import socketserver
 import subprocess
 import tempfile
@@ -149,21 +150,35 @@ class CloudBaseSyncE2ETests(unittest.TestCase):
                 self.assertEqual(login_json['state']['tableA'][0]['rater_code'], 'ANON')
                 page_tea.wait_for_selector('#user-badge')
                 self.assertIn('黄晓敏', page_tea.locator('#user-badge').inner_text())
+                self.assertEqual(page_tea.locator('#nav-tabs .tab-btn').count(), 1)
+                nav_txt = page_tea.locator('#nav-tabs').inner_text()
+                self.assertNotIn('自评', nav_txt)
+                self.assertNotIn('同行', nav_txt)
+                self.assertEqual(page_tea.locator('#sb-submit-btn').count(), 0)
+                self.assertEqual(page_tea.locator('#pb-submit-btn').count(), 0)
 
-                # Navigate to Table B and submit self score (28+38+19+10 = 95)
-                page_tea.locator('.tab-btn:has-text("同行互评")').click()
-                page_tea.locator('#sb-b1-num').fill('28')
-                page_tea.locator('#sb-b1-num').dispatch_event('input')
-                page_tea.locator('#sb-b2-num').fill('38')
-                page_tea.locator('#sb-b2-num').dispatch_event('input')
-                page_tea.locator('#sb-b3-num').fill('19')
-                page_tea.locator('#sb-b3-num').dispatch_event('input')
-                page_tea.locator('#sb-b4-num').fill('10')
-                page_tea.locator('#sb-b4-num').dispatch_event('input')
-                with page_tea.expect_response(lambda r: _is_action(r, 'table_b_save') and r.status == 200):
-                    page_tea.locator('#sb-submit-btn').click()
+                # Table B storage stays available, but the page no longer collects it.
+                # 28+38+19+10 = 95 must not appear on the annual board.
+                save_body = urllib.parse.urlencode({
+                    'action': 'table_b_save',
+                    'token': login_json['token'],
+                    'payload': json.dumps({'type': 'self', 'b1': 28, 'b2': 38, 'b3': 19, 'b4': 10}),
+                }).encode('utf-8')
+                save_req = urllib.request.Request(
+                    api_base,
+                    data=save_body,
+                    headers={'Content-Type': 'application/x-www-form-urlencoded'},
+                    method='POST',
+                )
+                with urllib.request.urlopen(save_req, timeout=5) as save_resp:
+                    save_json = json.loads(save_resp.read().decode('utf-8'))
+                self.assertTrue(save_json['ok'])
+                self.assertNotIn('5%', save_json['message'])
+                self.assertNotIn('15%', save_json['message'])
+                self.assertEqual(len(save_json['state']['tableB']), 1)
+                self.assertEqual(save_json['state']['tableB'][0]['total'], 95)
 
-                # 3. Device 3 (Director 2000725 Desktop): Login sees Resident A (100.0) + Teacher B (95.0) live!
+                # 3. Device 3 (Director 2000725 Desktop): Login sees Resident A live, not the stored Table B score.
                 ctx_dir = browser.new_context(viewport={'width': 1280, 'height': 800})
                 page_dir = ctx_dir.new_page()
                 page_dir.goto(cloud_url, wait_until='networkidle')
@@ -174,7 +189,9 @@ class CloudBaseSyncE2ETests(unittest.TestCase):
                 page_dir.wait_for_selector('text=2007112 黄晓敏')
                 row_text = page_dir.locator('tr:has-text("2007112 黄晓敏")').inner_text()
                 self.assertIn('100.0', row_text)
-                self.assertIn('95.0', row_text)
+                self.assertNotIn('95.0', row_text)
+                self.assertNotIn('自评', page_dir.locator('#nav-tabs').inner_text())
+                self.assertIn('50%', page_dir.locator('.hdr-sub').inner_text())
 
                 # Director saves Table C for teaching-group member id=3 王静 & gives first base-side signature
                 page_dir.locator('.tab-btn:has-text("表C")').click()

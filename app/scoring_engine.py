@@ -1,4 +1,4 @@
-"""2026 3-Party Weighted Scoring Engine: Resident 40% (Table A) + Self 5% (Table B) + Peer 15% (Table B) + Mgmt 40% (Table C)."""
+"""2026 weighted scoring: Resident 50% (Table A) + Mgmt 50% (Table C). Table B is stored but not scored."""
 from __future__ import annotations
 
 import json
@@ -201,7 +201,7 @@ def calibrate_zscore_pool(
 
 
 def evaluate_cycle(conn: sqlite3.Connection, cycle_id: int) -> dict[str, Any]:
-    """Evaluate all active faculty under 40% Resident + 5% Self + 15% Peer + 40% Mgmt weights."""
+    """Evaluate active faculty with resident 50% + approved management 50%. Table B does not enter the total."""
     cycle = conn.execute("SELECT * FROM evaluation_cycles WHERE id = ?", (cycle_id,)).fetchone()
     if not cycle:
         raise ValueError(f"Cycle {cycle_id} not found")
@@ -320,7 +320,7 @@ def evaluate_cycle(conn: sqlite3.Connection, cycle_id: int) -> dict[str, Any]:
         if months < 12:
             notes.append(f"在岗{months}月")
 
-        # --- Table A: Resident Evaluation (40%) ---
+        # --- Table A: Resident Evaluation (50%) ---
         valid_res = res_valid_by_f[fid]
         res_valid_n = len(valid_res)
         res_raw_mean = (
@@ -367,15 +367,11 @@ def evaluate_cycle(conn: sqlite3.Connection, cycle_id: int) -> dict[str, Any]:
             if f_peer
             else None
         )
-        if len(f_peer) < 2:
-            warnings.append(f"同行互评不足({len(f_peer)}/2份)")
         self_gap = None
         if self_score is not None and peer_score is not None:
             self_gap = round(self_score - peer_score, 1)
-            if abs(self_gap) >= 10.0:
-                warnings.append(f"自评与同行差值{self_gap:+.1f}分(建议对照督导校准)")
 
-        # --- Table C: Teaching Management Evaluation (40%, 6 modules = 100, zero bonus) ---
+        # --- Table C: Teaching Management Evaluation (50%, 6 modules = 100, zero bonus) ---
         tc = tc_rows.get(fid)
         mgmt_score = None
         mgmt_base = None
@@ -428,17 +424,18 @@ def evaluate_cycle(conn: sqlite3.Connection, cycle_id: int) -> dict[str, Any]:
             res_effective_score = None
             warnings = [w_msg for w_msg in warnings if not w_msg.startswith("数据不足") and not w_msg.startswith("同行互评不足")]
 
-        # --- Weighted Total (Dynamic normalization over present weights for progress visibility) ---
+        # Annual total is only resident + approved management. Zero-weight Table B
+        # scores stay on the row but never enter this sum, even if a stored config
+        # still lists them. Missing one core score still previews the other.
         components = [
             (res_effective_score, float(w["resident"])),
-            (self_score, float(w["self_eval"])),
-            (peer_score, float(w["peer_eval"])),
             (mgmt_score, float(w["mgmt_eval"])),
         ]
-        present_w = sum(wt for val, wt in components if val is not None)
+        present_w = sum(wt for val, wt in components if val is not None and wt > 0)
         if present_w > 0:
             weighted_total = round(
-                sum(float(val) * wt for val, wt in components if val is not None) / present_w, 1
+                sum(float(val) * wt for val, wt in components if val is not None and wt > 0) / present_w,
+                1,
             )
         else:
             weighted_total = None
@@ -448,7 +445,7 @@ def evaluate_cycle(conn: sqlite3.Connection, cycle_id: int) -> dict[str, Any]:
         allowance = sum(float(a["allowance_cny"] or allow_rates.get(a["activity_type"], 160)) for a in valid_acts)
         allowance += sum(1 for s in sup_rows if int(s["evaluator_id"]) == fid) * float(allow_rates.get("督导", 50))
 
-        # Checker Fix #1: Official ranking requires BOTH core 40% dimensions (approved Table C & Table A)
+        # Official ranking still requires both core scores (approved Table C and Table A).
         core_complete = (mgmt_score is not None) and (res_effective_score is not None)
         if has_any_raw_eval and not core_complete and not veto_flag:
             missing_parts = []
