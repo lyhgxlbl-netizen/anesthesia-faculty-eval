@@ -45,6 +45,34 @@ function hasPii(txt) {
 
 // 月评沿用 YYYY-MM，计入年度加权。季评 YYYY-Q1..Q4、年评 YYYY-Y 只作区分，不进入年度加权。
 // 没有 period_kind 的旧记录：月份形如 YYYY-MM 视为月评，其余按编号识别。
+function tableCPeriodTarget(draft, payload) {
+  const kindRaw = String((payload && payload.period_kind) || '').trim();
+  const monthRaw = String((payload && (payload.month || payload.eval_month)) || '').trim();
+  if (!kindRaw || kindRaw === 'month') {
+    const target = { kind: 'month', key: '', bag: draft.tableC };
+    if (monthRaw) {
+      const norm = normalizeTableAPeriod(monthRaw, 'month');
+      target.key = norm.month;
+    }
+    return target;
+  }
+  const norm = normalizeTableAPeriod(monthRaw, kindRaw);
+  if (norm.kind === 'month') throw HttpError(400, '季评或年评周期无效');
+  if (!draft.tableCPeriods || typeof draft.tableCPeriods !== 'object' || Array.isArray(draft.tableCPeriods)) {
+    draft.tableCPeriods = {};
+  }
+  if (!draft.tableCPeriods[norm.month] || typeof draft.tableCPeriods[norm.month] !== 'object') {
+    draft.tableCPeriods[norm.month] = {};
+  }
+  return { kind: norm.kind, key: norm.month, bag: draft.tableCPeriods[norm.month] };
+}
+
+function stampTableCPeriod(rec, target) {
+  if (!target || !target.key) return;
+  rec.period_kind = target.kind;
+  rec.eval_month = target.key;
+}
+
 function tableAPeriodKind(rec) {
   const kind = rec && rec.period_kind;
   if (kind === 'month' || kind === 'quarter' || kind === 'year') return kind;
@@ -227,6 +255,7 @@ function createInitialState() {
     tableA: [],
     tableB: [],
     tableC: {},
+    tableCPeriods: {},
     passwordHashes: seeded.passwordHashes,
     students: seeded.students,
     evalOpenAt: seeded.evalOpenAt || EVAL_OPEN_AT,
@@ -797,6 +826,7 @@ function projectStateForActor(state, actor) {
       tableA: JSON.parse(JSON.stringify(state.tableA || [])),
       tableB: JSON.parse(JSON.stringify(state.tableB || [])),
       tableC: JSON.parse(JSON.stringify(state.tableC || {})),
+      tableCPeriods: JSON.parse(JSON.stringify(state.tableCPeriods || {})),
       evalOpenAt: state.evalOpenAt || EVAL_OPEN_AT,
       nextId: Number(state.nextId || 500),
       schemaVersion: 8,
@@ -1475,7 +1505,8 @@ function createHandler(store) {
             super_raw: '未评分', super_note: '', veto: false,
             status: tgt.is_teaching_group ? 'pending_cross_review' : 'pending',
           };
-          const cur = { ...(draft.tableC[fid] || baseDefault) };
+          const periodTarget = tableCPeriodTarget(draft, payload);
+          const cur = { ...(periodTarget.bag[fid] || baseDefault) };
 
           if (modKey === 'ethics') {
             cur.ethics_deduct = clamp(Number(data.ethics_deduct || 0), 0, 10);
@@ -1514,8 +1545,9 @@ function createHandler(store) {
           cur.rev_base_at = '';
           cur.rev_edu_code = '';
           cur.rev_edu_at = '';
+          stampTableCPeriod(cur, periodTarget);
 
-          draft.tableC[fid] = cur;
+          periodTarget.bag[fid] = cur;
           savedTotal = computeTableC(tgt, cur).total;
           tgtLabel = `${tgt.emp_code} ${tgt.name}`;
           return { result: { total: savedTotal } };
@@ -1543,7 +1575,8 @@ function createHandler(store) {
             throw HttpError(403, '权限隔离：基地侧签核须由指定复核人执行（徐时好由李宇签，其余教管由徐时好签；普通带教终审仍为李宇或科教科）');
           }
 
-          const cur = draft.tableC[fid];
+          const periodTarget = tableCPeriodTarget(draft, payload);
+          const cur = periodTarget.bag[fid];
           if (!cur) throw HttpError(404, '表B记录不存在');
           const nowIso = new Date().toISOString();
 
@@ -1627,7 +1660,8 @@ function createHandler(store) {
           if (!actor.is_edu_office && isSamePerson(actor, tgt)) throw HttpError(403, '利益回避硬拦截：严禁对本人判定一票否决');
           if (isBaseDirector(tgt) && !actor.is_edu_office) throw HttpError(403, '利益回避硬拦截：基地主任本人须由科教科(EDU001)裁定');
           if (!canFinalReviewEvaluatee(actor, tgt)) throw HttpError(403, '权限隔离：一票否决仅限该被评人的指定基地侧复核人及科教科执行');
-          const cur = draft.tableC[fid];
+          const periodTarget = tableCPeriodTarget(draft, payload);
+          const cur = periodTarget.bag[fid];
           if (!cur) throw HttpError(400, '请先录入该师资表B数据');
           const nowIso = new Date().toISOString();
           cur.veto = !cur.veto;
@@ -1774,6 +1808,7 @@ function createHandler(store) {
           draft.tableA = [];
           draft.tableB = [];
           draft.tableC = {};
+          draft.tableCPeriods = {};
           return { result: { cleared: true } };
         });
         return jsonResp(200, { ok: true, message: '云端已重置为初始待评状态（保留16位师资名册与密码）', state: projectStateForActor(out.state, updatedActor) });

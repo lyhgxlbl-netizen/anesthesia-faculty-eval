@@ -397,6 +397,40 @@ async function runTests() {
   assert.strictEqual(legacyRows.find((r) => r.id === 5).effA, 80);
   assert.strictEqual(legacyRows.find((r) => r.id === 9).effA, null);
 
+  // 教管季评/年评写入 tableCPeriods，不改年度表B。月评仍写入 tableC。
+  const periodAdmin = jsonBody(await handle({
+    method: 'POST', path: '/auth/login', bodyObj: { emp_code: '2000725', password: '88888888' },
+  }));
+  const pH = { 'X-Eval-Token': periodAdmin.token };
+  const beforeTableC = JSON.stringify(periodAdmin.state.tableC);
+  const quarterMgmt = await handle({
+    method: 'POST', path: '/table-c/module', headers: pH,
+    bodyObj: {
+      fid: 11, module: 'ethics', period_kind: 'quarter', month: '2026-Q4',
+      data: { ethics_deduct: 1, ethics_note: '季评表B不进年度' },
+    },
+  });
+  assert.strictEqual(quarterMgmt.statusCode, 200, jsonBody(quarterMgmt).error || '');
+  const quarterState = jsonBody(quarterMgmt).state;
+  assert.strictEqual(quarterState.tableCPeriods['2026-Q4']['11'].ethics_note, '季评表B不进年度');
+  assert.strictEqual(quarterState.tableCPeriods['2026-Q4']['11'].period_kind, 'quarter');
+  assert.strictEqual(JSON.stringify(quarterState.tableC), beforeTableC);
+  const monthMgmt = await handle({
+    method: 'POST', path: '/table-c/module', headers: pH,
+    bodyObj: {
+      fid: 12, module: 'ethics', period_kind: 'month', month: '2026-12',
+      data: { ethics_deduct: 0, ethics_note: '月评表B' },
+    },
+  });
+  assert.strictEqual(monthMgmt.statusCode, 200, jsonBody(monthMgmt).error || '');
+  assert.strictEqual(jsonBody(monthMgmt).state.tableC['12'].eval_month, '2026-12');
+  assert.strictEqual(jsonBody(monthMgmt).state.tableC['12'].ethics_note, '月评表B');
+  assert.strictEqual(jsonBody(monthMgmt).state.tableCPeriods['2026-Q4']['11'].ethics_note, '季评表B不进年度');
+  const teacherAfterPeriod = jsonBody(await handle({
+    method: 'GET', path: '/sync/state', headers: tHeaders,
+  }));
+  assert.strictEqual(teacherAfterPeriod.state.tableCPeriods, undefined);
+
   // Password change flow
   const pwChg = await handle({
     method: 'POST',
@@ -677,6 +711,10 @@ async function runTests() {
   assert.match(pagesHtml, /function getModuleForActor\(actor\)/);
   assert.match(pagesHtml, /key: 'meeting', ownerId: 6/);
   assert.match(pagesHtml, /key: 'supervision', ownerId: 4/);
+  assert.match(pagesHtml, /'admin-entry-month'/);
+  assert.match(pagesHtml, /'admin-entry-quarter'/);
+  assert.match(pagesHtml, /'admin-entry-year'/);
+  assert.match(pagesHtml, /function chooseAdminEntry\(kind\)/);
   assert.match(pagesHtml, /'entry-month'/);
   assert.match(pagesHtml, /'entry-quarter'/);
   assert.match(pagesHtml, /'entry-year'/);

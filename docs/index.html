@@ -634,7 +634,7 @@
 
     function defaultDB() {
       const { roster, passwordHashes } = createInitialRosterAndPasswords();
-      return ensureResidentAccounts({ roster, tableA: [], tableB: [], tableC: {}, passwordHashes, nextId: 500 });
+      return ensureResidentAccounts({ roster, tableA: [], tableB: [], tableC: {}, tableCPeriods: {}, passwordHashes, nextId: 500 });
     }
 
     function demoDB() {
@@ -880,6 +880,9 @@
       DB.tableA = Array.isArray(st.tableA) ? st.tableA : [];
       DB.tableB = Array.isArray(st.tableB) ? st.tableB : [];
       DB.tableC = (st.tableC && typeof st.tableC === 'object') ? st.tableC : {};
+      if (st.tableCPeriods && typeof st.tableCPeriods === 'object' && !Array.isArray(st.tableCPeriods)) {
+        DB.tableCPeriods = st.tableCPeriods;
+      }
       if (st.evalOpenAt) DB.evalOpenAt = st.evalOpenAt;
       if (st.cloudScoped === 'admin') DB.students = Array.isArray(st.students) ? st.students : [];
       else if (st.cloudScoped === 'resident' && Array.isArray(st.students)) DB.students = st.students;
@@ -994,6 +997,7 @@
     // UI transient states (Table A 6-step wizard, Table C module tab, Table B unset forms)
     let taWizard = null;
     let residentView = 'pick';
+    let adminEvalView = 'pick';
     function newTaWizard(kind) {
       const period = beijingPeriod(kind || 'month');
       return {
@@ -1534,10 +1538,12 @@
       inspectPersonalId = null;
       taWizard = null;
       residentView = 'pick';
+      adminEvalView = 'pick';
       if (wasCloud) {
         DB.tableA = [];
         DB.tableB = [];
         DB.tableC = {};
+        DB.tableCPeriods = {};
         saveDB();
       }
       renderAll();
@@ -1614,7 +1620,8 @@
               if (currentActor && currentActor.is_resident) { residentView = 'pick'; taWizard = null; }
               tcActiveModule = getModuleForActor(currentActor);
               const tabs = getTabs();
-              activeTab = tabs.length ? tabs[0].id : 'personal';
+              if (currentActor && isFullAdmin(currentActor)) adminEvalView = 'pick';
+              activeTab = (currentActor && isFullAdmin(currentActor)) ? 'table_c' : (tabs.length ? tabs[0].id : 'personal');
               renderAll();
               if (res.isDefaultPassword) {
                 toast('已连接云端！当前为初始密码 88888888，可点击右上角「改密码」修改', 'warn');
@@ -1642,7 +1649,8 @@
         tcActiveModule = getModuleForActor(actor);
         if (actor.is_resident) { residentView = 'pick'; taWizard = null; }
         const tabs = getTabs();
-        activeTab = tabs.length ? tabs[0].id : 'personal';
+        if (isFullAdmin(actor)) adminEvalView = 'pick';
+        activeTab = isFullAdmin(actor) ? 'table_c' : (tabs.length ? tabs[0].id : 'personal');
         renderAll();
         if (pwd === DEFAULT_INIT_PW && !actor.is_edu_office) {
           toast('登录成功！当前为初始密码 88888888，可点击右上角「改密码」修改', 'warn');
@@ -2726,14 +2734,124 @@
     }
 
     // ==================== Table C: 6-Module Objective Division + Cross Review ====================
+    function currentAdminKind() {
+      return adminEvalView === 'quarter' || adminEvalView === 'year' ? adminEvalView : 'month';
+    }
+    function adminTableCBag(kind) {
+      const useKind = kind || currentAdminKind();
+      if (useKind === 'quarter' || useKind === 'year') {
+        if (!DB.tableCPeriods || typeof DB.tableCPeriods !== 'object' || Array.isArray(DB.tableCPeriods)) DB.tableCPeriods = {};
+        const key = beijingPeriod(useKind).key;
+        if (!DB.tableCPeriods[key] || typeof DB.tableCPeriods[key] !== 'object') DB.tableCPeriods[key] = {};
+        return DB.tableCPeriods[key];
+      }
+      return DB.tableC;
+    }
+    function readAdminTableC(fid, kind) {
+      const bag = adminTableCBag(kind);
+      return bag[fid] || bag[String(fid)] || null;
+    }
+    function writeAdminTableC(fid, kind, rec) {
+      const useKind = kind || currentAdminKind();
+      const bag = adminTableCBag(useKind);
+      rec.period_kind = useKind;
+      rec.eval_month = beijingPeriod(useKind).key;
+      bag[fid] = rec;
+    }
+    function adminTeacherEvaluated(fid, kind) {
+      const tc = readAdminTableC(fid, kind);
+      return !!(tc && tc.is_user_entry);
+    }
+    function adminPeriodCoverage(kind) {
+      const active = (DB.roster || []).filter(f => f.status === 'active');
+      const missing = active.filter(f => !adminTeacherEvaluated(f.id, kind));
+      return {
+        done: active.length - missing.length,
+        total: active.length,
+        missing,
+        complete: active.length > 0 && missing.length === 0,
+      };
+    }
+    function adminPeriodPayload(extra) {
+      const kind = currentAdminKind();
+      return { ...(extra || {}), period_kind: kind, month: beijingPeriod(kind).key };
+    }
+    function adminCloudMutate(action, payload, localApplyFn) {
+      if (!isCloudEnabled()) {
+        localApplyFn();
+        return;
+      }
+      (async () => {
+        try {
+          const res = await cloudCall(action, payload, 'POST');
+          if (res.state) applyCloudState(res.state);
+          if (res.message) toast(res.message, res.status === 'pending_cross_review' ? 'warn' : 'ok');
+          renderAll();
+        } catch (err) {
+          const msg = err && err.message ? err.message : '';
+          if ((payload.period_kind === 'quarter' || payload.period_kind === 'year') && /未识别/.test(msg)) {
+            localApplyFn();
+            toast('云端函数尚未更新，本周期表B已暂存在本机，没有改动年度表B。', 'warn');
+            return;
+          }
+          toast('云端提交失败：' + msg, 'err');
+        }
+      })();
+    }
+    function chooseAdminEntry(kind) {
+      if (!currentActor || !isFullAdmin(currentActor)) return;
+      adminEvalView = kind;
+      activeTab = 'table_c';
+      renderAll();
+    }
+    function backToAdminEntries() {
+      adminEvalView = 'pick';
+      activeTab = 'table_c';
+      renderAll();
+    }
+    function adminEntryHtml() {
+      const specs = [
+        ['month', 'admin-entry-month', '表B · 教管评价。须评价全部在岗老师。'],
+        ['quarter', 'admin-entry-quarter', '表B · 教管评价。须评价全部在岗老师。不计入年度加权。'],
+        ['year', 'admin-entry-year', '表B · 教管评价。须评价全部在岗老师。不计入年度加权。'],
+      ];
+      const cards = specs.map(([kind, id, blurb]) => {
+        const period = beijingPeriod(kind);
+        const cov = adminPeriodCoverage(kind);
+        const status = cov.complete
+          ? `已评完全部 ${cov.total} 位在岗老师。`
+          : `已评 ${cov.done} / ${cov.total} 位。须评完全部老师才算完成。`;
+        return `<button type="button" id="${id}" class="entry-card" onclick="chooseAdminEntry('${kind}')">
+          <div class="entry-kicker">${period.title}</div>
+          <p class="card-sub">${esc(period.hint)} · ${blurb}</p>
+          <p class="card-sub">${status}</p>
+        </button>`;
+      }).join('');
+      return `<div id="admin-entries">
+        <div class="card">
+          <h2 class="card-title">请选择教管评价入口</h2>
+          <p class="card-sub">月评、季评、年评都使用现有表B（教管 50%），不是学员表A。三个周期都要评价全部在岗老师，评完一位不算完成。本人不能评价自己。季评和年评不计入年度加权。</p>
+        </div>
+        ${cards}
+      </div>`;
+    }
+
     function renderTableCView(root) {
+      if (adminEvalView !== 'month' && adminEvalView !== 'quarter' && adminEvalView !== 'year') {
+        root.innerHTML = adminEntryHtml();
+        return;
+      }
+      const periodKind = currentAdminKind();
+      const period = beijingPeriod(periodKind);
+      const cov = adminPeriodCoverage(periodKind);
+      const periodBag = adminTableCBag(periodKind);
       const active = DB.roster.filter(f => f.status === 'active');
       const optsNoSelf = active.filter(f => f.id !== currentActor.id);
       if (!tcSelectedFid || !optsNoSelf.some(f => f.id === tcSelectedFid)) {
         tcSelectedFid = optsNoSelf.length ? optsNoSelf[0].id : active[0].id;
       }
       const tgt = DB.roster.find(f => f.id === tcSelectedFid) || optsNoSelf[0];
-      const existingTc = DB.tableC[tcSelectedFid] || {
+      const existingTc = readAdminTableC(tcSelectedFid, periodKind) || {
         ethics_deduct: 0, ethics_note: '', sched_status: '正常排课',
         n_skill: 0, n_round: 0, n_case: 0, n_lecture: 0, n_super: 0,
         research_detail: '', research_score: 0, act_note: '',
@@ -2741,7 +2859,7 @@
         meeting_attend: tgt?.is_teaching_group ? '是' : '否', meeting_deduct: 0, meeting_note: '',
         super_raw: '未评分', super_note: '', veto: false, status: tgt?.is_teaching_group ? 'pending_cross_review' : 'pending',
       };
-      const pending = Object.entries(DB.tableC).filter(([_, v]) => v.status !== 'approved');
+      const pending = Object.entries(periodBag).filter(([_, v]) => v && v.status !== 'approved');
       const curModMeta = TABLE_C_MODULES.find(m => m.key === tcActiveModule) || TABLE_C_MODULES[0];
       const curOwner = DB.roster.find(r => r.id === curModMeta.ownerId);
       const canEditCurMod = (currentActor.id !== tcSelectedFid) && (currentActor.id === curModMeta.ownerId || canOverrideTableCModule(currentActor));
@@ -2799,8 +2917,20 @@
       }
 
       const initComp = computeTableC(tcSelectedFid, existingTc);
+      const periodBanner = `
+        <div id="admin-period-progress" class="card">
+          <div class="card-hdr">
+            <div>
+              <h2 class="card-title">${period.title} · 表B</h2>
+              <p class="card-sub">${esc(period.hint)}。须评完全部 ${cov.total} 位在岗老师。已评 <strong>${cov.done}</strong> 位，还剩 <strong>${cov.missing.length}</strong> 位。评完一位不算完成。</p>
+            </div>
+            <button type="button" id="back-admin-entries" class="btn btn-soft" onclick="backToAdminEntries()">返回月评、季评、年评</button>
+          </div>
+          ${cov.missing.length ? `<p class="card-sub">尚未评价：${cov.missing.map(f => esc(fmtFaculty(f))).join('、')}</p>` : `<p class="card-sub">全部 ${cov.total} 位在岗老师均已评价。</p>`}
+        </div>`;
 
       root.innerHTML = `
+        ${periodBanner}
         <div class="card">
           <div class="card-hdr">
             <div>
@@ -2841,7 +2971,7 @@
                     </div>
                   </div>
                 `;
-              }).join('') : `<p class="card-sub" style="font-weight:600;color:${Object.keys(DB.tableC).length ? 'var(--success)' : 'var(--muted)'};">${Object.keys(DB.tableC).length ? '当前所有已录入的表B记录均已完成复核。' : '当前暂无表B录入记录，请在「分工录入与汇总」录入评分后再执行交叉复核。'}</p>`}
+              }).join('') : `<p class="card-sub" style="font-weight:600;color:${Object.keys(periodBag).length ? 'var(--success)' : 'var(--muted)'};">${Object.keys(periodBag).length ? '当前所有已录入的表B记录均已完成复核。' : '当前暂无表B录入记录，请在「分工录入与汇总」录入评分后再执行交叉复核。'}</p>`}
             </div>
 
             <div class="table-wrap">
@@ -2849,7 +2979,7 @@
                 <thead><tr><th class="col-faculty">工号 姓名</th><th>回避与签核进度</th><th class="num">总分</th><th>判定</th><th>一票否决（指定基地侧复核人或科教科）</th><th>操作</th></tr></thead>
                 <tbody>
                   ${active.map(f => {
-                    const tc = DB.tableC[f.id];
+                    const tc = readAdminTableC(f.id, periodKind);
                     const comp = computeTableC(f.id, tc);
                     const veto = Boolean(tc && tc.veto);
                     const signMini = !tc ? '' : (isBaseDirector(f)
@@ -2909,7 +3039,7 @@
               </thead>
               <tbody>
                 ${active.map(f => {
-                  const tc = DB.tableC[f.id];
+                  const tc = readAdminTableC(f.id, periodKind);
                   const c = computeTableC(f.id, tc);
                   const partialSign = tc && tc.status !== 'approved' && tc.status !== 'rejected' && f.is_teaching_group && !isBaseDirector(f) && (tc.rev_base_code || tc.rev_edu_code);
                   const stLbl = !tc ? '待录入' : tc.status === 'approved' ? '已生效' : tc.status === 'rejected' ? '已退回' : (partialSign ? (tc.rev_base_code ? '待科教科复核' : '待基地复核') : '待复核');
@@ -2996,9 +3126,9 @@
             modData.super_note = String(fd.get('super_note') || '').trim();
           }
 
-          mutateCloudOrLocal('table_c_module', { fid: tcSelectedFid, module: tcActiveModule, data: modData }, () => {
+          adminCloudMutate('table_c_module', adminPeriodPayload({ fid: tcSelectedFid, module: tcActiveModule, data: modData }), () => {
             const nowIso = new Date().toISOString();
-            const cur = { ...(DB.tableC[tcSelectedFid] || existingTc), ...modData };
+            const cur = { ...(readAdminTableC(tcSelectedFid, periodKind) || existingTc), ...modData };
             cur[curModMeta.tsKey] = nowIso;
             cur.updatedAt = nowIso;
             cur.emp_code = tgt.emp_code;
@@ -3014,7 +3144,7 @@
             cur.rev_edu_code = '';
             cur.rev_edu_at = '';
 
-            DB.tableC[tcSelectedFid] = cur;
+            writeAdminTableC(tcSelectedFid, periodKind, cur);
             saveDB();
             toast(`已保存「${fmtFaculty(tgt)}」的 ${curModMeta.label}（总计 ${comp.total.toFixed(1)}分，状态：待交叉/终审复核）`);
             renderAll();
@@ -3031,9 +3161,9 @@
       if (!currentActor.is_edu_office && isSamePerson(currentActor, tgt)) return toast('🔒 利益回避硬拦截：严禁对本人判定一票否决！', 'warn');
       if (isBaseDirector(tgt) && !currentActor.is_edu_office) return toast('🔒 利益回避硬拦截：基地主任本人考核须由科教科复核员(EDU001)独立裁定！', 'warn');
       if (!canFinalReviewEvaluatee(currentActor, tgt)) return toast('🔒 分工与权限隔离：一票否决仅限该被评人的指定基地侧复核人及科教科执行！', 'warn');
-      const cur = DB.tableC[fid];
+      const cur = readAdminTableC(fid, currentAdminKind());
       if (!cur) return toast('请先录入该师资表B数据', 'warn');
-      mutateCloudOrLocal('table_c_veto', { fid: +fid }, () => {
+      adminCloudMutate('table_c_veto', adminPeriodPayload({ fid: +fid }), () => {
         const nowIso = new Date().toISOString();
         cur.veto = !cur.veto;
         cur.updatedAt = nowIso;
@@ -3058,7 +3188,7 @@
       if (!currentActor.is_edu_office && isSamePerson(currentActor, tgt)) return toast('🔒 利益回避硬拦截：严禁审批本人表B评分！', 'warn');
       if (isBaseDirector(tgt) && !currentActor.is_edu_office) return toast('🔒 利益回避硬拦截：基地主任本人须由科教科复核员(EDU001)独立复核！', 'warn');
       if (!canFinalReviewEvaluatee(currentActor, tgt)) return toast('🔒 权限隔离：基地侧签核须由指定复核人执行（徐时好由李宇签，其余教管由徐时好签；普通带教终审仍为李宇或科教科）', 'warn');
-      const cur = DB.tableC[fid];
+      const cur = readAdminTableC(fid, currentAdminKind());
       if (!cur) return toast('表B记录不存在', 'err');
       if (dec !== 'rejected') {
         const comp = computeTableC(fid, cur);
@@ -3066,7 +3196,7 @@
           return toast('⚠️缺督导/扣分依据：总分≥85或<70须补充客观依据后方可归档通过', 'err');
         }
       }
-      mutateCloudOrLocal('table_c_review', { fid: +fid, decision: dec }, () => {
+      adminCloudMutate('table_c_review', adminPeriodPayload({ fid: +fid, decision: dec }), () => {
         const nowIso = new Date().toISOString();
 
         if (dec === 'rejected') {
@@ -3572,7 +3702,7 @@
     function clearDemoData() {
       if (!confirm('确认重置为初始状态（清空全部评分记录，保留 16 位在岗师资名册与账号）？')) return;
       mutateCloudOrLocal('admin_clear_data', {}, () => {
-        DB.tableA = []; DB.tableB = []; DB.tableC = {}; saveDB(); toast('已重置为初始状态，等待学员与老师评分'); renderAll();
+        DB.tableA = []; DB.tableB = []; DB.tableC = {}; DB.tableCPeriods = {}; saveDB(); toast('已重置为初始状态，等待学员与老师评分'); renderAll();
       });
     }
     function resetDemoData() {
