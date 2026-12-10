@@ -86,6 +86,16 @@ class ResidentEvalCreate(BaseModel):
         return v.strip()
 
 
+class ResidentRosterRow(BaseModel):
+    emp_code: str = Field(..., min_length=2, max_length=32)
+    name: str = Field(..., min_length=1, max_length=32)
+
+
+class ResidentRosterImport(BaseModel):
+    students: list[ResidentRosterRow]
+    rotate: bool = False
+
+
 class ResidentEvalValidityUpdate(BaseModel):
     is_valid: bool
     invalid_reason: str = Field(default="", max_length=200)

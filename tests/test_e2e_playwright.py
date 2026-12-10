@@ -83,6 +83,7 @@ def run_e2e() -> None:
         url = f"http://127.0.0.1:{port}"
         env = os.environ.copy()
         env["EVAL_DB_PATH"] = str(db_path)
+        env["AEVAL_EVAL_OPEN_AT"] = "2020-01-01T00:00:00Z"
         # Deliberately omit EVAL_SEED_DEMO -> verifies true clean initial startup!
 
         proc = subprocess.Popen(
@@ -134,12 +135,28 @@ def run_e2e() -> None:
                 page.click("#btn-logout")
                 page.wait_for_selector("#form-login")
 
-                # 2. Student login 吴恩慧 (2025073) then 6-step Table A for 吴昭君 (2012541)
-                page.fill("#inp-emp", "2025073")
+                # 2. Import a fake student, then log in and complete Table A for 吴昭君 (2012541)
+                import json as _json
+                import urllib.request as _url
+                admin_req = _url.Request(
+                    f"{url}/api/auth/login",
+                    data=_json.dumps({"emp_code": "2004820", "password": "88888888"}).encode(),
+                    headers={"Content-Type": "application/json"},
+                )
+                with _url.urlopen(admin_req) as admin_resp:
+                    admin_tok = _json.loads(admin_resp.read().decode())["token"]
+                imp_req = _url.Request(
+                    f"{url}/api/resident/roster-import",
+                    data=_json.dumps({"students": [{"emp_code": "t99001", "name": "测试学员"}]}).encode(),
+                    headers={"Content-Type": "application/json", "X-Eval-Token": admin_tok},
+                )
+                with _url.urlopen(imp_req) as imp_resp:
+                    assert _json.loads(imp_resp.read().decode())["summary"]["created"] == 1
+                page.fill("#inp-emp", "t99001")
                 page.fill("#inp-pwd", "88888888")
                 page.click('#form-login button[type="submit"]')
                 page.wait_for_selector("#resident-progress")
-                assert "AN-4F8C21" in page.locator("#resident-progress").inner_text()
+                assert "AN-" in page.locator("#resident-progress").inner_text()
                 _walk_table_a_6_steps(page, "#form-table-a", "#ta-fid", "#ta-code", "2012541 吴昭君")
                 page.click('#form-table-a-submit button[type="submit"]')
                 page.locator(".toast.ok", has_text="匿名入库").wait_for()
@@ -264,8 +281,17 @@ def run_e2e() -> None:
                 wpage.click("#btn-logout")
                 wpage.wait_for_selector("#f-login")
 
-                # Student 吴恩慧 logs in and completes Table A for 2004867 吴柳青
-                wpage.fill("#inp-emp", "2025073")
+                # Fake student is injected only in this browser session, then completes Table A for 吴柳青
+                wpage.evaluate("""() => {
+                  const A = window.__AEVAL__;
+                  const db = A.getDB();
+                  db.students = [{ id: 901, emp_code: 't99001', name: '测试学员', anon_code: 'AN-TEST1' }];
+                  db.passwordHashes = db.passwordHashes || {};
+                  db.passwordHashes.t99001 = A.hashPasswordLocal('88888888');
+                  db.evalOpenAt = '2020-01-01T00:00:00.000Z';
+                  A.setDB(db);
+                }""")
+                wpage.fill("#inp-emp", "t99001")
                 wpage.fill("#inp-pwd", "88888888")
                 wpage.click('#f-login button[type="submit"]')
                 wpage.wait_for_selector("#resident-progress")

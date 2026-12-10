@@ -77,6 +77,7 @@ class CloudBaseSyncE2ETests(unittest.TestCase):
         env['PORT'] = str(self.api_port)
         env['AEVAL_STORAGE'] = 'file'
         env['AEVAL_DATA_FILE'] = self.state_file
+        env['AEVAL_EVAL_OPEN_AT'] = '2020-01-01T00:00:00.000Z'
         self.api_proc = subprocess.Popen(
             ['node', str(CLOUDBASE_ENTRY)],
             cwd=str(CLOUDBASE_ENTRY.parent),
@@ -117,16 +118,34 @@ class CloudBaseSyncE2ETests(unittest.TestCase):
                 self.assertIn('本机离线模式', page_off.locator('#btn-cloud-cfg').inner_text())
                 ctx_off.close()
 
-                # 1. Device 1 (Student Phone): Log in as 吴恩慧 and submit Table A to CloudBase
+                # 1. Device 1: maintainer imports a fake student, then that student submits Table A
+                import_body = urllib.parse.urlencode({
+                    'action': 'auth_login',
+                    'payload': json.dumps({'emp_code': '2004820', 'password': '88888888'}),
+                }).encode('utf-8')
+                with urllib.request.urlopen(urllib.request.Request(
+                    api_base, data=import_body, headers={'Content-Type': 'application/x-www-form-urlencoded'},
+                ), timeout=5) as admin_resp:
+                    admin_token = json.loads(admin_resp.read().decode('utf-8'))['token']
+                roster_body = urllib.parse.urlencode({
+                    'action': 'resident_roster_import',
+                    'token': admin_token,
+                    'payload': json.dumps({'students': [{'emp_code': 't99001', 'name': '测试学员'}]}),
+                }).encode('utf-8')
+                with urllib.request.urlopen(urllib.request.Request(
+                    api_base, data=roster_body, headers={'Content-Type': 'application/x-www-form-urlencoded'},
+                ), timeout=5) as roster_resp:
+                    roster_json = json.loads(roster_resp.read().decode('utf-8'))
+                self.assertTrue(roster_json['ok'])
                 ctx_res = browser.new_context(viewport={'width': 390, 'height': 844})
                 page_res = ctx_res.new_page()
                 page_res.goto(cloud_url, wait_until='networkidle')
                 self.assertIn('云端实时同步', page_res.locator('#btn-cloud-cfg').inner_text())
-                page_res.locator('#inp-emp').fill('2025073')
+                page_res.locator('#inp-emp').fill('t99001')
                 page_res.locator('#inp-pwd').fill('88888888')
                 page_res.locator('#btn-login-submit').click()
                 page_res.wait_for_selector('#resident-progress')
-                self.assertIn('AN-4F8C21', page_res.locator('#resident-progress').inner_text())
+                self.assertIn('AN-', page_res.locator('#resident-progress').inner_text())
                 page_res.locator('#ta-fid').select_option('5')  # 2007112 黄晓敏
                 page_res.locator('#f-ta-step1 button[type="submit"]').click()
                 for s_idx in range(4):

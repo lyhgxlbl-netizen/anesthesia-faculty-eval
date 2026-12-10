@@ -7,12 +7,13 @@ window.ViewsAdmin = (() => {
     const data = await request(`/api/evaluation?cycle_id=${state.cycleId}`);
     let overdueHtml = '';
     if (state.actor && state.actor.emp_code === '2004820') {
+      let listHtml = '';
       try {
         const overdue = await request('/api/resident/overdue');
         if (overdue.due) {
           const items = overdue.items || [];
-          overdueHtml = `<div id="resident-overdue" class="card" style="margin-bottom:14px;border-color:#F59E0B;">
-            <h2 class="card-title">学员未评提醒（仅系统维护管理员可见）</h2>
+          listHtml = `<div id="resident-overdue" style="margin-top:12px;">
+            <h3 class="card-title">学员未评提醒</h3>
             <p class="card-sub">评价已开放满 7 天。下列学员尚未评完全部在岗带教老师。</p>
             ${items.length ? `<div class="table-wrap"><table><thead><tr><th>学员</th><th>工号</th><th>匿名编码</th><th class="num">还剩</th><th>未评带教老师</th></tr></thead><tbody>
               ${items.map(s => `<tr><td>${esc(s.name)}</td><td class="num">${esc(s.emp_code)}</td><td class="num">${esc(s.anon_code)}</td><td class="num">${s.remaining}</td><td>${(s.missing || []).map(f => `${esc(f.emp_code)} ${esc(f.name)}`).join('、')}</td></tr>`).join('')}
@@ -20,6 +21,13 @@ window.ViewsAdmin = (() => {
           </div>`;
         }
       } catch (_) {}
+      overdueHtml = `<div id="resident-admin" class="card" style="margin-bottom:14px;">
+        <h2 class="card-title">学员名册导入（仅系统维护管理员）</h2>
+        <p class="card-sub">提交工号和姓名。匿名编码由服务器生成并只保存在数据库，开放时间为北京时间 2026-12-25 00:00。</p>
+        <form id="resident-import"><textarea id="resident-import-json" placeholder='[{"emp_code":"工号","name":"姓名"}]'></textarea>
+          <button type="submit" class="btn btn-primary">导入学员名册</button></form>
+        ${listHtml}
+      </div>`;
     }
     const s = data.summary;
     const rows = data.leaderboard;
@@ -233,6 +241,20 @@ window.ViewsAdmin = (() => {
     if (sInp) sInp.addEventListener('input', applyDashFilter);
     if (gSel) gSel.addEventListener('change', applyDashFilter);
 
+    const importForm = document.getElementById('resident-import');
+    if (importForm) {
+      importForm.onsubmit = async (e) => {
+        e.preventDefault();
+        let students;
+        try { students = JSON.parse(document.getElementById('resident-import-json').value); }
+        catch (_) { toast('名册 JSON 无法解析', 'err'); return; }
+        try {
+          const res = await request('/api/resident/roster-import', { method: 'POST', json: { students, rotate: false } });
+          toast(res.message || '学员名册已导入');
+          await renderDashboard(root, state);
+        } catch (_) {}
+      };
+    }
     const fBtn = document.getElementById('btn-toggle-freeze');
     if (fBtn) {
       fBtn.onclick = async () => {

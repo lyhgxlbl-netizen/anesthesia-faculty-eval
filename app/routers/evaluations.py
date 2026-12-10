@@ -13,6 +13,7 @@ from app.models import (
     AppealResolve,
     ResidentEvalCreate,
     ResidentEvalValidityUpdate,
+    ResidentRosterImport,
     ReviewDecision,
     SupervisionCreate,
     TableBEvalCreate,
@@ -70,6 +71,10 @@ def submit_resident_eval_public(
         actor = resolve_actor(conn, token)
         if not actor.is_resident or not actor.anon_code:
             raise HTTPException(status_code=403, detail="请使用学员账号登录后再提交评价")
+        from app.residents import eval_open_at, submissions_open
+
+        if not submissions_open(eval_open_at(conn)):
+            raise HTTPException(status_code=403, detail="评价尚未开放。开始时间为北京时间 2026-12-25 00:00")
         assert_cycle_mutable(conn, req.cycle_id)
         f = conn.execute("SELECT id, name FROM faculty_roster WHERE id = ? AND status = 'active'", (req.faculty_id,)).fetchone()
         if not f:
@@ -93,6 +98,23 @@ def submit_resident_eval_public(
         rid = int(cur.lastrowid)
         write_audit(conn, actor.emp_code, "resident", "submit_table_a", "table_a", rid, {"faculty_id": req.faculty_id, "total": tot})
         return {"id": rid, "total_score": tot, "faculty_name": f["name"], "rater_code": actor.anon_code}
+
+
+@router.post("/resident/roster-import")
+def resident_roster_import(req: ResidentRosterImport, token: str | None = Depends(get_token_header)) -> dict[str, Any]:
+    with get_conn() as conn:
+        actor = resolve_actor(conn, token)
+        from app.residents import MAINTAINER_EMP, import_resident_roster
+
+        if actor.emp_code != MAINTAINER_EMP:
+            raise HTTPException(status_code=403, detail="仅系统维护管理员可导入学员名册")
+        rows = [row.model_dump() for row in req.students]
+        try:
+            summary = import_resident_roster(conn, rows, rotate=req.rotate)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        write_audit(conn, actor.emp_code, actor.system_role, "import_resident_roster", "resident", summary["imported"], {"created": summary["created"], "rotated": summary["rotated"]})
+        return {"ok": True, "summary": summary, "message": "已导入学员名册，匿名编码只保存在数据库"}
 
 
 @router.get("/resident/my-progress")

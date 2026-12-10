@@ -54,6 +54,7 @@ class TestRecusalAndAPIV3(unittest.TestCase):
         env = os.environ.copy()
         env["EVAL_DB_PATH"] = str(cls.db_path)
         env["EVAL_SEED_DEMO"] = "1"
+        env["AEVAL_EVAL_OPEN_AT"] = "2020-01-01T00:00:00Z"
 
         cls.proc = subprocess.Popen(
             [sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", str(cls.port)],
@@ -158,8 +159,17 @@ class TestRecusalAndAPIV3(unittest.TestCase):
             },
         )
         self.assertEqual(blocked, 401)
-        stu_tok, stu = self._login("2025073")
-        self.assertEqual(stu["anon_code"], "AN-4F8C21")
+        admin_tok, _ = self._login("2004820")
+        code_imp, imported = self._req(
+            "POST",
+            "/api/resident/roster-import",
+            {"students": [{"emp_code": "t99001", "name": "测试学员"}]},
+            token=admin_tok,
+        )
+        self.assertEqual(code_imp, 200, imported)
+        stu_tok, stu = self._login("t99001")
+        self.assertTrue(stu["anon_code"].startswith("AN-"))
+        self.assertEqual(len(stu["anon_code"]), 9)
         code, res = self._req(
             "POST",
             "/api/public/resident-eval",
@@ -178,7 +188,7 @@ class TestRecusalAndAPIV3(unittest.TestCase):
         )
         self.assertEqual(code, 200, res)
         self.assertEqual(res["total_score"], 94.0)
-        self.assertEqual(res["rater_code"], "AN-4F8C21")
+        self.assertEqual(res["rater_code"], stu["anon_code"])
 
         # Chinese real name in rater_code -> 422
         code_cn, _ = self._req(
@@ -468,6 +478,7 @@ class TestCleanInitialBootAPI(unittest.TestCase):
             base_url = f"http://127.0.0.1:{port}"
             env = os.environ.copy()
             env["EVAL_DB_PATH"] = str(db_path)
+            env["AEVAL_EVAL_OPEN_AT"] = "2020-01-01T00:00:00Z"
             env.pop("EVAL_SEED_DEMO", None)
 
             proc = subprocess.Popen(
@@ -514,7 +525,11 @@ class TestCleanInitialBootAPI(unittest.TestCase):
                 # Logged-in resident submits Table A. Old no-login posts are rejected.
                 _, pub = req("GET", "/api/public/roster-for-resident")
                 hx = next(f for f in pub["faculty"] if f["emp_code"] == "2007112")
-                _, stu = req("POST", "/api/auth/login", {"emp_code": "2025073", "password": "88888888"})
+                _, admin = req("POST", "/api/auth/login", {"emp_code": "2004820", "password": "88888888"})
+                req("POST", "/api/resident/roster-import", {
+                    "students": [{"emp_code": "t99001", "name": "测试学员"}],
+                }, token=admin["token"])
+                _, stu = req("POST", "/api/auth/login", {"emp_code": "t99001", "password": "88888888"})
                 for i in range(3):
                     req("POST", "/api/public/resident-eval", {
                         "cycle_id": cid, "faculty_id": hx["id"], "rater_code": f"X2026-10{i}",
