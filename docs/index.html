@@ -1649,7 +1649,7 @@
 
       const desc = isFullAdmin(a)
         ? '全权限账号：可查看全科年度汇总、维护名册、管理表A与表B分工考核与导入导出（本人表B仍受利益回避硬约束）。'
-        : '带教老师：可查看全科年度汇总、排名、等级与加权总分，以及本人个人评价与PDCA。不能评价、录入或复核。';
+        : '带教老师：可查看全科年度汇总、排名、等级与加权总分，以及本人个人评价与PDCA。';
       roleBanner.innerHTML = `${ICO.shield}<span><strong>${esc(fmtFaculty(a))}（${esc(a.role_label)}）</strong>：${desc}</span>`;
 
       const root = document.getElementById('view-root');
