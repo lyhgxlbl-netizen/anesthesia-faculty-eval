@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>温州市中心医院麻醉专业基地 — 师资年度评价系统（2026年度加权版）</title>
+  <title>温州市中心医院麻醉专业基地 — 师资评价系统（2026加权版）</title>
   <style>
     /* Apple System Clinical Design System (WCAG 2.2 AA · Zero External CDN · WeChat Offline Ready) */
     :root {
@@ -432,8 +432,8 @@
           </svg>
         </div>
         <div>
-          <h1 class="hdr-title">温州市中心医院麻醉专业基地 · 师资年度评价系统</h1>
-          <p class="hdr-sub">2026 年度加权：学员评价 50%（表A）+ 教管评价 50%（表B）</p>
+          <h1 class="hdr-title">温州市中心医院麻醉专业基地 · 师资评价系统</h1>
+          <p class="hdr-sub">2026 加权：学员评价 50%（表A）+ 教管评价 50%（表B）</p>
         </div>
       </div>
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -557,7 +557,7 @@
         return { kind: 'quarter', key: `${y}-Q${q}`, hint: `${y}年第${q}季度`, title: '季评' };
       }
       if (kind === 'year') {
-        return { kind: 'year', key: `${y}-Y`, hint: `${y}年度`, title: '年评' };
+        return { kind: 'year', key: `${y}-Y`, hint: `${y}`, title: '年评' };
       }
       return { kind: 'month', key: `${y}-${String(m).padStart(2, '0')}`, hint: `${y}年${m}月`, title: '月评' };
     }
