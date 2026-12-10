@@ -31,14 +31,25 @@ function medianOf(arr) {
 }
 
 // Mirrors docs/index.html evaluateAll for the annual summary only.
-// Table B stays out of the 50/50 total, but its presence still marks a faculty as started.
-// Quarter and year table A rows stay out of the 50% resident average. Legacy rows without
-// period_kind still count when their month key is YYYY-MM.
+// Table B self/peer stays out of the 50/50 total, but its presence still marks a faculty as started.
+// Valid month, quarter, and year table A rows each count as one vote.
+// Approved month table C plus approved quarter/year table C periods are averaged the same way.
+function facultyTableCRecords(state, fid) {
+  const records = [];
+  const tableC = state.tableC || {};
+  const monthly = tableC[fid] || tableC[String(fid)];
+  if (monthly) records.push(monthly);
+  Object.values(state.tableCPeriods || {}).forEach((bag) => {
+    if (!bag || typeof bag !== 'object') return;
+    const rec = bag[fid] != null ? bag[fid] : bag[String(fid)];
+    if (rec) records.push(rec);
+  });
+  return records;
+}
 function annualSummaryRows(state) {
   const roster = (state.roster || []).filter((f) => f.status === 'active');
-  const tableA = (state.tableA || []).filter((x) => tableAPeriodKind(x) === 'month');
+  const tableA = state.tableA || [];
   const tableB = state.tableB || [];
-  const tableC = state.tableC || {};
   const validMeans = [];
   roster.forEach((f) => {
     const va = tableA.filter((x) => x.fid === f.id && x.valid);
@@ -46,13 +57,13 @@ function annualSummaryRows(state) {
   });
   const deptMedian = medianOf(validMeans);
   const rows = roster.map((f) => {
-    const tc = tableC[f.id];
-    const tcComp = computeTableC(f, tc);
+    const approved = facultyTableCRecords(state, f.id).filter((tc) => tc && tc.status === 'approved');
     let mgmtScore = null;
     let veto = false;
-    if (tc && tc.status === 'approved') {
-      mgmtScore = tcComp.total;
-      veto = Boolean(tc.veto);
+    if (approved.length) {
+      const totals = approved.map((tc) => computeTableC(f, tc).total);
+      mgmtScore = +(totals.reduce((sum, n) => sum + Number(n), 0) / totals.length).toFixed(1);
+      veto = approved.some((tc) => tc.veto);
     }
     const selfArr = tableB.filter((x) => x.fid === f.id && x.type === 'self');
     const peerArr = tableB.filter((x) => x.fid === f.id && x.type === 'peer');
@@ -324,7 +335,7 @@ async function runTests() {
   const tSync3Data = jsonBody(tSync3);
   assert.strictEqual(tSync3Data.state.tableA.filter((x) => x.comments).length, 3);
 
-  // Quarter/year are stored apart from the monthly row and do not change the 50% average.
+  // Quarter/year table A is stored apart from the monthly row and counts in the 50% average.
   const quarterOne = await handle({
     method: 'POST',
     path: '/resident/table-a',
@@ -372,8 +383,8 @@ async function runTests() {
   const adminRows = annualSummaryRows(adminSync.state);
   const teacherRows = annualSummaryRows(teacherAfter.state);
   assert.deepStrictEqual(teacherRows, adminRows);
-  assert.strictEqual(adminRows.find((r) => r.id === 5).effA, 84);
-  assert.strictEqual(adminRows.find((r) => r.id === 9).effA, null);
+  assert.strictEqual(adminRows.find((r) => r.id === 5).effA, 64);
+  assert.strictEqual(adminRows.find((r) => r.id === 9).effA, 64);
   const maskedYear = teacherAfter.state.tableA.find((x) => x.fid === 9);
   assert.strictEqual(maskedYear.period_kind, 'year');
   assert.strictEqual(maskedYear.month, undefined);
@@ -394,8 +405,9 @@ async function runTests() {
     { fid: 9, valid: true, total: 100, month: '2026-Y', period_kind: 'year' },
   ];
   const legacyRows = annualSummaryRows(legacyMix);
-  assert.strictEqual(legacyRows.find((r) => r.id === 5).effA, 80);
-  assert.strictEqual(legacyRows.find((r) => r.id === 9).effA, null);
+  assert.strictEqual(legacyRows.find((r) => r.id === 5).effA, 61);
+  assert.strictEqual(legacyRows.find((r) => r.id === 9).effA, 61);
+  assert.strictEqual(legacyRows.find((r) => r.id === 9).dataInsuff, true);
 
   // 教管季评/年评写入 tableCPeriods，不改年度表B。月评仍写入 tableC。
   const periodAdmin = jsonBody(await handle({
@@ -429,7 +441,41 @@ async function runTests() {
   const teacherAfterPeriod = jsonBody(await handle({
     method: 'GET', path: '/sync/state', headers: tHeaders,
   }));
-  assert.strictEqual(teacherAfterPeriod.state.tableCPeriods, undefined);
+  const maskedPeriod = teacherAfterPeriod.state.tableCPeriods['2026-Q4']['11'];
+  assert.strictEqual(maskedPeriod.ethics_note, '已提交依据');
+  assert.strictEqual(maskedPeriod.status, 'pending');
+  assert.ok(!JSON.stringify(teacherAfterPeriod.state).includes('季评表B不进年度'));
+  const adminAfterPeriod = jsonBody(await handle({
+    method: 'GET', path: '/sync/state', headers: pH,
+  }));
+  assert.deepStrictEqual(annualSummaryRows(teacherAfterPeriod.state), annualSummaryRows(adminAfterPeriod.state));
+  const mix = createInitialState();
+  const faculty5 = mix.roster.find((r) => r.id === 5);
+  const approvedBase = {
+    ethics_deduct: 0, ethics_note: '依据原文不要下发', sched_status: '正常排课',
+    n_skill: 2, n_round: 1, n_case: 1, n_lecture: 1, n_super: 0,
+    research_score: 4, exam_deduct: 0, norm_deduct: 0,
+    meeting_attend: '否', meeting_deduct: 0, super_raw: '12', super_note: '督导原文不要下发',
+    veto: false, status: 'approved',
+  };
+  const monthTc = { ...approvedBase, ethics_deduct: 0 };
+  const quarterTc = { ...approvedBase, ethics_deduct: 2, ethics_note: '季评依据原文不要下发' };
+  const pendingYear = { ...approvedBase, ethics_deduct: 8, status: 'pending', ethics_note: '未通过依据不要下发' };
+  mix.tableC = { 5: monthTc };
+  mix.tableCPeriods = { '2026-Q4': { 5: quarterTc }, '2026-Y': { 5: pendingYear } };
+  const monthTotal = computeTableC(faculty5, monthTc).total;
+  const quarterTotal = computeTableC(faculty5, quarterTc).total;
+  const mixedRows = annualSummaryRows(mix);
+  assert.strictEqual(mixedRows.find((r) => r.id === 5).mgmtScore, +((monthTotal + quarterTotal) / 2).toFixed(1));
+  const projectedMix = projectStateForActor(mix, faculty5);
+  assert.strictEqual(projectedMix.tableCPeriods['2026-Q4']['5'].ethics_note, '季评依据原文不要下发');
+  const otherTeacher = mix.roster.find((r) => r.id === 11);
+  const projectedOther = projectStateForActor(mix, otherTeacher);
+  assert.strictEqual(projectedOther.tableCPeriods['2026-Q4']['5'].ethics_note, '已提交依据');
+  assert.ok(!JSON.stringify(projectedOther).includes('依据原文不要下发'));
+  assert.ok(!JSON.stringify(projectedOther).includes('督导原文不要下发'));
+  assert.ok(!JSON.stringify(projectedOther).includes('未通过依据不要下发'));
+  assert.deepStrictEqual(annualSummaryRows(projectedOther), annualSummaryRows(mix));
 
   // Password change flow
   const pwChg = await handle({
@@ -720,7 +766,9 @@ async function runTests() {
   assert.match(pagesHtml, /'entry-year'/);
   assert.match(pagesHtml, /function chooseResidentEntry\(kind\)/);
   assert.match(pagesHtml, /function countsInAnnualTableA\(x\)/);
-  assert.match(pagesHtml, /季评和年评不计入年度加权/);
+  assert.match(pagesHtml, /按份平均/);
+  assert.doesNotMatch(pagesHtml, /不计入年度加权/);
+  assert.doesNotMatch(pagesHtml, /年度加权只统计月评/);
   assert.match(pagesHtml, /带教老师：可查看全科年度汇总、排名、等级与加权总分，以及本人个人评价与PDCA。/);
   assert.match(pagesHtml, /规培医生、带教师资与教管共用此登录/);
   assert.match(pagesHtml, /2026-12-24T16:00:00\.000Z/);

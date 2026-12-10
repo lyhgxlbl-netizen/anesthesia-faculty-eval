@@ -844,7 +844,7 @@ function projectStateForActor(state, actor) {
 
   // Ordinary teacher: strict privacy scoping
   const selfId = actor.id;
-  // 满 3 份才回传评语：只数月评。季评/年评不计入年度加权，也不用来提前打开评语。
+  // 满 3 份才回传评语：仍只数月评。季评、年评计入年度加权，但不提前打开评语。
   const selfValidCount = (state.tableA || []).filter((x) => x.fid === selfId && x.valid && tableAPeriodKind(x) === 'month').length;
   const tableA = (state.tableA || []).map((x) => {
     if (x.fid === selfId) {
@@ -890,36 +890,46 @@ function projectStateForActor(state, actor) {
     };
   });
 
+  const maskNote = (txt) => (String(txt || '').trim() ? '已提交依据' : '');
+  function projectTableC(rawTc, isSelf) {
+    if (!rawTc) return rawTc;
+    if (isSelf) return JSON.parse(JSON.stringify(rawTc));
+    return {
+      ethics_deduct: rawTc.ethics_deduct ?? 0,
+      ethics_note: maskNote(rawTc.ethics_note),
+      sched_status: rawTc.sched_status || '正常排课',
+      n_skill: rawTc.n_skill ?? 0,
+      n_round: rawTc.n_round ?? 0,
+      n_case: rawTc.n_case ?? 0,
+      n_lecture: rawTc.n_lecture ?? 0,
+      n_super: rawTc.n_super ?? 0,
+      research_score: rawTc.research_score ?? 0,
+      act_note: maskNote(rawTc.act_note),
+      exam_deduct: rawTc.exam_deduct ?? 0,
+      norm_deduct: rawTc.norm_deduct ?? 0,
+      norm_note: maskNote(rawTc.norm_note),
+      meeting_attend: rawTc.meeting_attend || '否',
+      meeting_deduct: rawTc.meeting_deduct ?? 0,
+      meeting_note: maskNote(rawTc.meeting_note),
+      super_raw: rawTc.super_raw ?? '未评分',
+      super_note: maskNote(rawTc.super_note),
+      veto: Boolean(rawTc.veto),
+      status: rawTc.status,
+      period_kind: rawTc.period_kind,
+      eval_month: rawTc.eval_month,
+    };
+  }
   const tableC = {};
   Object.entries(state.tableC || {}).forEach(([fidKey, rawTc]) => {
-    const fidNum = +fidKey;
-    if (fidNum === selfId) {
-      tableC[fidKey] = JSON.parse(JSON.stringify(rawTc));
-    } else {
-      const maskNote = (txt) => (String(txt || '').trim() ? '已提交依据' : '');
-      tableC[fidKey] = {
-        ethics_deduct: rawTc.ethics_deduct ?? 0,
-        ethics_note: maskNote(rawTc.ethics_note),
-        sched_status: rawTc.sched_status || '正常排课',
-        n_skill: rawTc.n_skill ?? 0,
-        n_round: rawTc.n_round ?? 0,
-        n_case: rawTc.n_case ?? 0,
-        n_lecture: rawTc.n_lecture ?? 0,
-        n_super: rawTc.n_super ?? 0,
-        research_score: rawTc.research_score ?? 0,
-        act_note: maskNote(rawTc.act_note),
-        exam_deduct: rawTc.exam_deduct ?? 0,
-        norm_deduct: rawTc.norm_deduct ?? 0,
-        norm_note: maskNote(rawTc.norm_note),
-        meeting_attend: rawTc.meeting_attend || '否',
-        meeting_deduct: rawTc.meeting_deduct ?? 0,
-        meeting_note: maskNote(rawTc.meeting_note),
-        super_raw: rawTc.super_raw ?? '未评分',
-        super_note: maskNote(rawTc.super_note),
-        veto: Boolean(rawTc.veto),
-        status: rawTc.status,
-      };
-    }
+    tableC[fidKey] = projectTableC(rawTc, +fidKey === selfId);
+  });
+  const tableCPeriods = {};
+  Object.entries(state.tableCPeriods || {}).forEach(([periodKey, bag]) => {
+    const out = {};
+    Object.entries(bag || {}).forEach(([fidKey, rawTc]) => {
+      out[fidKey] = projectTableC(rawTc, +fidKey === selfId);
+    });
+    tableCPeriods[periodKey] = out;
   });
 
   return {
@@ -927,6 +937,7 @@ function projectStateForActor(state, actor) {
     tableA,
     tableB,
     tableC,
+    tableCPeriods,
     nextId: Number(state.nextId || 500),
     schemaVersion: 8,
     cloudVersion: Number(state.version || 1),

@@ -485,6 +485,10 @@
       return 'month';
     }
     function countsInAnnualTableA(x) {
+      const kind = tableAPeriodKind(x);
+      return kind === 'month' || kind === 'quarter' || kind === 'year';
+    }
+    function isMonthlyTableA(x) {
       return tableAPeriodKind(x) === 'month';
     }
     function beijingPeriod(kind, nowMs) {
@@ -1169,6 +1173,21 @@
       return { c1, c2, c3, c4, c5, c6, total, combinedNote, missingEvidence, verdict, recusalReq };
     }
 
+    function facultyTableCRecords(fid) {
+      const records = [];
+      const monthly = DB.tableC && (DB.tableC[fid] || DB.tableC[String(fid)]);
+      if (monthly) records.push(monthly);
+      const periods = DB.tableCPeriods;
+      if (periods && typeof periods === 'object') {
+        Object.keys(periods).forEach(key => {
+          const bag = periods[key];
+          if (!bag || typeof bag !== 'object') return;
+          const rec = bag[fid] != null ? bag[fid] : bag[String(fid)];
+          if (rec) records.push(rec);
+        });
+      }
+      return records;
+    }
     function evaluateAll() {
       const activeRoster = DB.roster.filter(f => f.status === 'active');
       const nameById = Object.fromEntries(activeRoster.map(f => [f.id, fmtFaculty(f)]));
@@ -1199,23 +1218,36 @@
         if (f.is_teaching_group) notes.push('教管交叉复核');
         if (f.active_months < 12) notes.push(`在岗${f.active_months}月`);
 
-        // Table C (40%) — approved-only + veto gate (Checker Fix #1/#4)
-        const tc = DB.tableC[fid];
-        const tcComp = computeTableC(fid, tc);
+        // 教管 50%：已签核通过的月评表B，加上已签核通过的季评、年评表B，按份平均。未通过的不计入。
+        const tcRecords = facultyTableCRecords(fid);
+        const tcComps = tcRecords.map(tc => ({ tc, comp: computeTableC(fid, tc) }));
+        const approvedTc = tcComps.filter(x => x.tc && x.tc.status === 'approved');
         let mgmtScore = null, mgmtBase = null, mgmtBon = 0, veto = false, tcStatus = 'missing';
-        if (tc) {
-          tcStatus = tc.status;
-          if (tcStatus === 'approved') {
-            mgmtBase = tcComp.total;
-            mgmtBon = 0;
-            mgmtScore = tcComp.total;
-            veto = Boolean(tc.veto);
-            if (tcComp.missingEvidence) warns.push('⚠️缺督导/扣分依据');
-            if (veto) warns.push('触发一票否决');
-          } else {
-            warns.push(tcStatus === 'rejected' ? '表B已退回待重评' : '表B待交叉复核');
-            if (tc.veto) warns.push('一票否决待交叉复核生效');
-          }
+        let tcComp = computeTableC(fid, tcRecords[0] || null);
+        if (approvedTc.length) {
+          tcStatus = 'approved';
+          const n = approvedTc.length;
+          const avgKey = (k) => +(approvedTc.reduce((s, x) => s + Number(x.comp[k] || 0), 0) / n).toFixed(1);
+          tcComp = {
+            c1: avgKey('c1'), c2: avgKey('c2'), c3: avgKey('c3'), c4: avgKey('c4'), c5: avgKey('c5'), c6: avgKey('c6'),
+            total: avgKey('total'),
+            combinedNote: approvedTc.map(x => x.comp.combinedNote).filter(Boolean).join('；'),
+            missingEvidence: approvedTc.some(x => x.comp.missingEvidence),
+            verdict: approvedTc[0].comp.verdict,
+            recusalReq: approvedTc[0].comp.recusalReq,
+          };
+          mgmtBase = tcComp.total;
+          mgmtBon = 0;
+          mgmtScore = tcComp.total;
+          veto = approvedTc.some(x => x.tc.veto);
+          if (tcComp.missingEvidence) warns.push('⚠️缺督导/扣分依据');
+          if (veto) warns.push('触发一票否决');
+          if (tcComps.length > approvedTc.length) warns.push('另有表B尚未签核通过，未计入教管均分');
+        } else if (tcComps.length) {
+          tcStatus = tcComps[0].tc.status;
+          tcComp = tcComps[0].comp;
+          warns.push(tcStatus === 'rejected' ? '表B已退回待重评' : '表B待交叉复核');
+          if (tcComps.some(x => x.tc.veto)) warns.push('一票否决待交叉复核生效');
         }
 
         // Table B (Self 5% + Peer 15%)
@@ -1232,8 +1264,9 @@
         }, 0) / peerArr.length).toFixed(1) : null;
         const selfGap = (selfScore !== null && peerScore !== null) ? +(selfScore - peerScore).toFixed(1) : null;
 
-        // 表A 年度 50% 只计月评。季评、年评另存周期，不计入年度加权。无周期字段的旧 YYYY-MM 记录仍算月评。
+        // 学员 50%：有效月评、季评、年评按份平均。满 3 份才显示评语仍只数月评。
         const va = DB.tableA.filter(x => x.fid === fid && x.valid && countsInAnnualTableA(x));
+        const monthlyVaCount = DB.tableA.filter(x => x.fid === fid && x.valid && isMonthlyTableA(x)).length;
         const hasAnyRawEval = va.length > 0 || selfArr.length > 0 || peerArr.length > 0 || mgmtScore !== null;
         const rawA = va.length ? +(va.reduce((s,x)=>s+x.total,0)/va.length).toFixed(1) : null;
         const dataInsuff = hasAnyRawEval && va.length < 3;
@@ -1250,7 +1283,7 @@
         }
 
         return {
-          ...f, vaCount: va.length, rawA, effA, dataInsuff, selfScore, peerScore, peerCount: peerArr.length, selfGap,
+          ...f, vaCount: va.length, monthlyVaCount, rawA, effA, dataInsuff, selfScore, peerScore, peerCount: peerArr.length, selfGap,
           mgmtBase, mgmtBon, mgmtScore, tcStatus, tcComp, tcNote: tcComp.combinedNote, veto, total, coreComplete,
           eligible: f.active_months >= 6 && !veto && total !== null && coreComplete,
           gpa: 1.0, gpaReviewProtected: false, gpaDisplay: '-',
@@ -1983,7 +2016,7 @@
       return `<div id="resident-entries">
         <div class="card">
           <h2 class="card-title">请选择评价入口</h2>
-          <p class="card-sub">月评、季评、年评使用同一张表A。月评对象是当月这一位带教老师。季评和年评必须评价全部在岗老师。季评和年评不计入年度加权。</p>
+          <p class="card-sub">月评、季评、年评使用同一张表A。月评对象是当月这一位带教老师。季评和年评必须评价全部在岗老师。有效月评、季评、年评按份平均，计入学员评价 50%。</p>
         </div>
         ${cards}
       </div>`;
@@ -2251,7 +2284,7 @@
         ${studentMode ? stepBody : (isAdmin ? '' : '<div class="card"><p class="card-sub">请使用规培医生账号登录后再评价。以往免登录提交的记录仍保留。</p></div>')}
         ${isAdmin ? `
         <div class="card">
-          <div class="card-hdr"><div><h3 class="card-title">已回收表A明细（共 ${DB.tableA.length} 份 · 仅全权限教管可见）</h3><p class="card-sub">年度加权只统计月评。季评和年评不计入年度加权。</p></div></div>
+          <div class="card-hdr"><div><h3 class="card-title">已回收表A明细（共 ${DB.tableA.length} 份 · 仅全权限教管可见）</h3><p class="card-sub">年度加权把同一位老师的有效月评、季评、年评按份平均，计入学员评价 50%。</p></div></div>
           <div class="table-wrap">
             <table>
               <thead><tr><th>匿名编号</th><th class="col-faculty">被评师资</th><th>周期</th><th class="num">态度</th><th class="num">内容</th><th class="num">方法</th><th class="num">效果</th><th class="num">总分</th><th>状态</th></tr></thead>
@@ -2812,8 +2845,8 @@
     function adminEntryHtml() {
       const specs = [
         ['month', 'admin-entry-month', '表B · 教管评价。须评价全部在岗老师。'],
-        ['quarter', 'admin-entry-quarter', '表B · 教管评价。须评价全部在岗老师。不计入年度加权。'],
-        ['year', 'admin-entry-year', '表B · 教管评价。须评价全部在岗老师。不计入年度加权。'],
+        ['quarter', 'admin-entry-quarter', '表B · 教管评价。须评价全部在岗老师。签核通过后按份计入教管 50%。'],
+        ['year', 'admin-entry-year', '表B · 教管评价。须评价全部在岗老师。签核通过后按份计入教管 50%。'],
       ];
       const cards = specs.map(([kind, id, blurb]) => {
         const period = beijingPeriod(kind);
@@ -2830,7 +2863,7 @@
       return `<div id="admin-entries">
         <div class="card">
           <h2 class="card-title">请选择教管评价入口</h2>
-          <p class="card-sub">月评、季评、年评都使用现有表B（教管 50%），不是学员表A。三个周期都要评价全部在岗老师，评完一位不算完成。本人不能评价自己。季评和年评不计入年度加权。</p>
+          <p class="card-sub">月评、季评、年评都使用现有表B（教管 50%），不是学员表A。三个周期都要评价全部在岗老师，评完一位不算完成。本人不能评价自己。已签核通过的月评、季评、年评按份平均，计入教管 50%。</p>
         </div>
         ${cards}
       </div>`;
@@ -3350,7 +3383,8 @@
         : currentActor.id;
       const r = ev.all.find(x => x.id === targetId) || ev.all[0];
       const f1 = v => v === null || v === undefined ? '-' : Number(v).toFixed(1);
-      const resComms = r.vaCount >= 3 ? DB.tableA.filter(x => x.fid === r.id && x.valid && countsInAnnualTableA(x) && x.comments).map(x => x.comments) : [];
+      const monthlyCount = r.monthlyVaCount || 0;
+      const resComms = monthlyCount >= 3 ? DB.tableA.filter(x => x.fid === r.id && x.valid && isMonthlyTableA(x) && x.comments).map(x => x.comments) : [];
       const tc = r.tcComp;
 
       root.innerHTML = `
@@ -3377,7 +3411,7 @@
           <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border-soft);">
             <strong style="font-size:13px;">规培学员匿名建议（有效份数≥3合并释放）</strong>
             <ul style="margin:6px 0 0;padding-left:18px;font-size:13px;color:var(--muted);">
-              ${r.vaCount < 3 ? '<li>有效学员评价少于 3 份，按匿名防报复规则暂不展示单条原话。</li>' : (resComms.length ? resComms.map(c=>`<li>${esc(c)}</li>`).join('') : '<li>暂无文字建议</li>')}
+              ${monthlyCount < 3 ? '<li>有效月评少于 3 份，按匿名防报复规则暂不展示单条原话。</li>' : (resComms.length ? resComms.map(c=>`<li>${esc(c)}</li>`).join('') : '<li>暂无文字建议</li>')}
             </ul>
           </div>
         </div>
