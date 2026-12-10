@@ -14,6 +14,7 @@ const {
   designatedBaseSideCode,
   reconcileTableCSignatures,
   canFinalReviewEvaluatee,
+  tableAPeriodKind,
   EDU_ACTOR,
 } = require('./core');
 const { createServer, main } = require('./index');
@@ -30,12 +31,25 @@ function medianOf(arr) {
 }
 
 // Mirrors docs/index.html evaluateAll for the annual summary only.
-// Table B stays out of the 50/50 total, but its presence still marks a faculty as started.
+// Table B self/peer stays out of the 50/50 total, but its presence still marks a faculty as started.
+// Valid month, quarter, and year table A rows each count as one vote.
+// Approved month table C plus approved quarter/year table C periods are averaged the same way.
+function facultyTableCRecords(state, fid) {
+  const records = [];
+  const tableC = state.tableC || {};
+  const monthly = tableC[fid] || tableC[String(fid)];
+  if (monthly) records.push(monthly);
+  Object.values(state.tableCPeriods || {}).forEach((bag) => {
+    if (!bag || typeof bag !== 'object') return;
+    const rec = bag[fid] != null ? bag[fid] : bag[String(fid)];
+    if (rec) records.push(rec);
+  });
+  return records;
+}
 function annualSummaryRows(state) {
   const roster = (state.roster || []).filter((f) => f.status === 'active');
   const tableA = state.tableA || [];
   const tableB = state.tableB || [];
-  const tableC = state.tableC || {};
   const validMeans = [];
   roster.forEach((f) => {
     const va = tableA.filter((x) => x.fid === f.id && x.valid);
@@ -43,13 +57,13 @@ function annualSummaryRows(state) {
   });
   const deptMedian = medianOf(validMeans);
   const rows = roster.map((f) => {
-    const tc = tableC[f.id];
-    const tcComp = computeTableC(f, tc);
+    const approved = facultyTableCRecords(state, f.id).filter((tc) => tc && tc.status === 'approved');
     let mgmtScore = null;
     let veto = false;
-    if (tc && tc.status === 'approved') {
-      mgmtScore = tcComp.total;
-      veto = Boolean(tc.veto);
+    if (approved.length) {
+      const totals = approved.map((tc) => computeTableC(f, tc).total);
+      mgmtScore = +(totals.reduce((sum, n) => sum + Number(n), 0) / totals.length).toFixed(1);
+      veto = approved.some((tc) => tc.veto);
     }
     const selfArr = tableB.filter((x) => x.fid === f.id && x.type === 'self');
     const peerArr = tableB.filter((x) => x.fid === f.id && x.type === 'peer');
@@ -227,6 +241,16 @@ async function runTests() {
   assert.strictEqual(okTa.statusCode, 200);
   assert.strictEqual(jsonBody(okTa).record.total, 80);
   assert.strictEqual(jsonBody(okTa).record.rater_code, assigned.anon_code);
+  assert.strictEqual(jsonBody(okTa).record.period_kind, 'month');
+
+  const secondTeacher = await handle({
+    method: 'POST',
+    path: '/resident/table-a',
+    headers: stuHeaders,
+    bodyObj: { fid: 9, month: '2026-12', a1: 20, a2: 20, a3: 20, a4: 20 },
+  });
+  assert.strictEqual(secondTeacher.statusCode, 409);
+  assert.match(jsonBody(secondTeacher).error, /当月这一位/);
 
   // 4. Ordinary teacher login & strict <3 comment masking + zero passwordHashes exposure
   const teacherLogin = await handle({
@@ -277,20 +301,181 @@ async function runTests() {
   assert.match(selfSaved.message, /已云端保存/);
   assert.doesNotMatch(selfSaved.message, /5%|15%|权重/);
 
-  // Add 2 more Table A for id=5 -> 3 valid evals -> now comments unlock!
-  for (const [code, a1] of [['X2026-202', 21], ['X2026-203', 20]]) {
+  // Two other residents each add one monthly eval. One resident cannot stack three monthly scores.
+  const moreResidents = await handle({
+    method: 'POST',
+    path: '/resident/roster-import',
+    headers: { 'X-Eval-Token': maintainer.token },
+    bodyObj: {
+      students: [
+        { emp_code: 't99002', name: '测试学员乙' },
+        { emp_code: 't99003', name: '测试学员丙' },
+      ],
+    },
+  });
+  assert.strictEqual(moreResidents.statusCode, 200, jsonBody(moreResidents).error || '');
+  const moreStudents = jsonBody(moreResidents).state.students;
+  for (const emp of ['t99002', 't99003']) {
+    const stu = moreStudents.find((s) => s.emp_code === emp);
+    const login = jsonBody(await handle({
+      method: 'POST',
+      path: '/auth/login',
+      bodyObj: { emp_code: emp, password: '88888888' },
+    }));
     const r = await handle({
       method: 'POST',
       path: '/resident/table-a',
-      headers: stuHeaders,
-      bodyObj: { fid: 5, rater_code: code, month: '2026-12', a1, a2: 22, a3: 22, a4: 21, comments: `反馈-${code}` },
+      headers: { 'X-Eval-Token': login.token },
+      bodyObj: { fid: 5, month: '2026-12', a1: 21, a2: 22, a3: 22, a4: 21, comments: `反馈-${stu.anon_code}` },
     });
-    assert.strictEqual(r.statusCode, 200);
+    assert.strictEqual(r.statusCode, 200, jsonBody(r).error || '');
   }
   const tSync3 = await handle({ method: 'GET', path: '/sync/state', headers: tHeaders });
   assert.strictEqual(tSync3.statusCode, 200);
   const tSync3Data = jsonBody(tSync3);
   assert.strictEqual(tSync3Data.state.tableA.filter((x) => x.comments).length, 3);
+
+  // Quarter/year table A is stored apart from the monthly row and counts in the 50% average.
+  const quarterOne = await handle({
+    method: 'POST',
+    path: '/resident/table-a',
+    headers: stuHeaders,
+    bodyObj: { fid: 5, month: '2026-Q4', period_kind: 'quarter', a1: 1, a2: 1, a3: 1, a4: 1, comments: '季评低分不应进年度加权' },
+  });
+  assert.strictEqual(quarterOne.statusCode, 200, jsonBody(quarterOne).error || '');
+  assert.strictEqual(jsonBody(quarterOne).record.period_kind, 'quarter');
+  assert.strictEqual(jsonBody(quarterOne).record.month, '2026-Q4');
+  const quarterRepeat = await handle({
+    method: 'POST',
+    path: '/resident/table-a',
+    headers: stuHeaders,
+    bodyObj: { fid: 5, month: '2026-Q4', period_kind: 'quarter', a1: 5, a2: 5, a3: 5, a4: 5 },
+  });
+  assert.strictEqual(quarterRepeat.statusCode, 409);
+  const quarterNext = await handle({
+    method: 'POST',
+    path: '/resident/table-a',
+    headers: stuHeaders,
+    bodyObj: { fid: 11, month: '2026-Q4', period_kind: 'quarter', a1: 5, a2: 5, a3: 5, a4: 5 },
+  });
+  assert.strictEqual(quarterNext.statusCode, 200, jsonBody(quarterNext).error || '');
+  const yearOnly = await handle({
+    method: 'POST',
+    path: '/resident/table-a',
+    headers: stuHeaders,
+    bodyObj: { fid: 9, month: '2026-Y', period_kind: 'year', a1: 25, a2: 25, a3: 25, a4: 25 },
+  });
+  assert.strictEqual(yearOnly.statusCode, 200, jsonBody(yearOnly).error || '');
+  const mismatched = await handle({
+    method: 'POST',
+    path: '/resident/table-a',
+    headers: stuHeaders,
+    bodyObj: { fid: 12, month: '2026-Q4', period_kind: 'month', a1: 10, a2: 10, a3: 10, a4: 10 },
+  });
+  assert.strictEqual(mismatched.statusCode, 400);
+
+  const adminSync = jsonBody(await handle({
+    method: 'GET',
+    path: '/sync/state',
+    headers: { 'X-Eval-Token': otherAdmin.token },
+  }));
+  const teacherAfter = jsonBody(await handle({ method: 'GET', path: '/sync/state', headers: tHeaders }));
+  const adminRows = annualSummaryRows(adminSync.state);
+  const teacherRows = annualSummaryRows(teacherAfter.state);
+  assert.deepStrictEqual(teacherRows, adminRows);
+  assert.strictEqual(adminRows.find((r) => r.id === 5).effA, 64);
+  assert.strictEqual(adminRows.find((r) => r.id === 9).effA, 64);
+  const maskedYear = teacherAfter.state.tableA.find((x) => x.fid === 9);
+  assert.strictEqual(maskedYear.period_kind, 'year');
+  assert.strictEqual(maskedYear.month, undefined);
+  assert.strictEqual(maskedYear.comments, undefined);
+  const quarterStillSeparate = adminSync.state.tableA.filter((x) => x.fid === 5 && tableAPeriodKind(x) === 'quarter');
+  assert.strictEqual(quarterStillSeparate.length, 1);
+  assert.ok(adminSync.state.tableA.filter((x) => x.fid === 5 && tableAPeriodKind(x) === 'month').length >= 3);
+
+  assert.strictEqual(tableAPeriodKind({ month: '2026-12' }), 'month');
+  assert.strictEqual(tableAPeriodKind({ month: '2026-Q4' }), 'quarter');
+  assert.strictEqual(tableAPeriodKind({ month: '2026-Y' }), 'year');
+  const legacyMix = createInitialState();
+  legacyMix.tableA = [
+    { fid: 5, valid: true, total: 80, month: '2026-12' },
+    { fid: 5, valid: true, total: 80, month: '2026-11' },
+    { fid: 5, valid: true, total: 80, month: '2026-10' },
+    { fid: 5, valid: true, total: 4, month: '2026-Q4' },
+    { fid: 9, valid: true, total: 100, month: '2026-Y', period_kind: 'year' },
+  ];
+  const legacyRows = annualSummaryRows(legacyMix);
+  assert.strictEqual(legacyRows.find((r) => r.id === 5).effA, 61);
+  assert.strictEqual(legacyRows.find((r) => r.id === 9).effA, 61);
+  assert.strictEqual(legacyRows.find((r) => r.id === 9).dataInsuff, true);
+
+  // 教管季评/年评写入 tableCPeriods，不改年度表B。月评仍写入 tableC。
+  const periodAdmin = jsonBody(await handle({
+    method: 'POST', path: '/auth/login', bodyObj: { emp_code: '2000725', password: '88888888' },
+  }));
+  const pH = { 'X-Eval-Token': periodAdmin.token };
+  const beforeTableC = JSON.stringify(periodAdmin.state.tableC);
+  const quarterMgmt = await handle({
+    method: 'POST', path: '/table-c/module', headers: pH,
+    bodyObj: {
+      fid: 11, module: 'ethics', period_kind: 'quarter', month: '2026-Q4',
+      data: { ethics_deduct: 1, ethics_note: '季评表B不进年度' },
+    },
+  });
+  assert.strictEqual(quarterMgmt.statusCode, 200, jsonBody(quarterMgmt).error || '');
+  const quarterState = jsonBody(quarterMgmt).state;
+  assert.strictEqual(quarterState.tableCPeriods['2026-Q4']['11'].ethics_note, '季评表B不进年度');
+  assert.strictEqual(quarterState.tableCPeriods['2026-Q4']['11'].period_kind, 'quarter');
+  assert.strictEqual(JSON.stringify(quarterState.tableC), beforeTableC);
+  const monthMgmt = await handle({
+    method: 'POST', path: '/table-c/module', headers: pH,
+    bodyObj: {
+      fid: 12, module: 'ethics', period_kind: 'month', month: '2026-12',
+      data: { ethics_deduct: 0, ethics_note: '月评表B' },
+    },
+  });
+  assert.strictEqual(monthMgmt.statusCode, 200, jsonBody(monthMgmt).error || '');
+  assert.strictEqual(jsonBody(monthMgmt).state.tableC['12'].eval_month, '2026-12');
+  assert.strictEqual(jsonBody(monthMgmt).state.tableC['12'].ethics_note, '月评表B');
+  assert.strictEqual(jsonBody(monthMgmt).state.tableCPeriods['2026-Q4']['11'].ethics_note, '季评表B不进年度');
+  const teacherAfterPeriod = jsonBody(await handle({
+    method: 'GET', path: '/sync/state', headers: tHeaders,
+  }));
+  const maskedPeriod = teacherAfterPeriod.state.tableCPeriods['2026-Q4']['11'];
+  assert.strictEqual(maskedPeriod.ethics_note, '已提交依据');
+  assert.strictEqual(maskedPeriod.status, 'pending');
+  assert.ok(!JSON.stringify(teacherAfterPeriod.state).includes('季评表B不进年度'));
+  const adminAfterPeriod = jsonBody(await handle({
+    method: 'GET', path: '/sync/state', headers: pH,
+  }));
+  assert.deepStrictEqual(annualSummaryRows(teacherAfterPeriod.state), annualSummaryRows(adminAfterPeriod.state));
+  const mix = createInitialState();
+  const faculty5 = mix.roster.find((r) => r.id === 5);
+  const approvedBase = {
+    ethics_deduct: 0, ethics_note: '依据原文不要下发', sched_status: '正常排课',
+    n_skill: 2, n_round: 1, n_case: 1, n_lecture: 1, n_super: 0,
+    research_score: 4, exam_deduct: 0, norm_deduct: 0,
+    meeting_attend: '否', meeting_deduct: 0, super_raw: '12', super_note: '督导原文不要下发',
+    veto: false, status: 'approved',
+  };
+  const monthTc = { ...approvedBase, ethics_deduct: 0 };
+  const quarterTc = { ...approvedBase, ethics_deduct: 2, ethics_note: '季评依据原文不要下发' };
+  const pendingYear = { ...approvedBase, ethics_deduct: 8, status: 'pending', ethics_note: '未通过依据不要下发' };
+  mix.tableC = { 5: monthTc };
+  mix.tableCPeriods = { '2026-Q4': { 5: quarterTc }, '2026-Y': { 5: pendingYear } };
+  const monthTotal = computeTableC(faculty5, monthTc).total;
+  const quarterTotal = computeTableC(faculty5, quarterTc).total;
+  const mixedRows = annualSummaryRows(mix);
+  assert.strictEqual(mixedRows.find((r) => r.id === 5).mgmtScore, +((monthTotal + quarterTotal) / 2).toFixed(1));
+  const projectedMix = projectStateForActor(mix, faculty5);
+  assert.strictEqual(projectedMix.tableCPeriods['2026-Q4']['5'].ethics_note, '季评依据原文不要下发');
+  const otherTeacher = mix.roster.find((r) => r.id === 11);
+  const projectedOther = projectStateForActor(mix, otherTeacher);
+  assert.strictEqual(projectedOther.tableCPeriods['2026-Q4']['5'].ethics_note, '已提交依据');
+  assert.ok(!JSON.stringify(projectedOther).includes('依据原文不要下发'));
+  assert.ok(!JSON.stringify(projectedOther).includes('督导原文不要下发'));
+  assert.ok(!JSON.stringify(projectedOther).includes('未通过依据不要下发'));
+  assert.deepStrictEqual(annualSummaryRows(projectedOther), annualSummaryRows(mix));
 
   // Password change flow
   const pwChg = await handle({
@@ -572,6 +757,23 @@ async function runTests() {
   assert.match(pagesHtml, /function getModuleForActor\(actor\)/);
   assert.match(pagesHtml, /key: 'meeting', ownerId: 6/);
   assert.match(pagesHtml, /key: 'supervision', ownerId: 4/);
+  assert.match(pagesHtml, /'admin-entry-month'/);
+  assert.match(pagesHtml, /'admin-entry-quarter'/);
+  assert.match(pagesHtml, /'admin-entry-year'/);
+  assert.match(pagesHtml, /function chooseAdminEntry\(kind\)/);
+  assert.match(pagesHtml, /'entry-month'/);
+  assert.match(pagesHtml, /'entry-quarter'/);
+  assert.match(pagesHtml, /'entry-year'/);
+  assert.match(pagesHtml, /function chooseResidentEntry\(kind\)/);
+  assert.match(pagesHtml, /function countsInAnnualTableA\(x\)/);
+  assert.match(pagesHtml, /按份平均/);
+  assert.doesNotMatch(pagesHtml, /不计入年度加权/);
+  assert.doesNotMatch(pagesHtml, /年度加权只统计月评/);
+  assert.match(pagesHtml, /带教老师：可查看全科年度汇总、排名、等级与加权总分，以及本人个人评价与PDCA。/);
+  assert.match(pagesHtml, /规培医生、带教师资与教管共用此登录/);
+  assert.match(pagesHtml, /2026-12-24T16:00:00\.000Z/);
+  assert.doesNotMatch(pagesHtml, /不能评价、录入或复核/);
+  assert.doesNotMatch(pagesHtml, /工号登录/);
   assert.match(pagesHtml, /function designatedBaseSideCode\(tgt\)/);
   assert.match(pagesHtml, /function canFinalReviewEvaluatee\(actor, tgt\)/);
   assert.match(pagesHtml, /教学主任徐时好\(2006022\)/);
@@ -629,7 +831,7 @@ async function runTests() {
     assert.strictEqual(resp.status, 200);
     const body = await resp.json();
     assert.strictEqual(body.ok, true);
-    assert.strictEqual(body.tableACount, 3);
+    assert.strictEqual(body.tableACount, 6);
 
     const formResp = await fetch(`http://127.0.0.1:${addr.port}/`, {
       method: 'POST',

@@ -43,6 +43,68 @@ function hasPii(txt) {
     || /(住院号|病历号|患者姓名|病人姓名)\s*[:：]?\s*[\u4e00-\u9fa5A-Za-z0-9]{2,}/.test(s);
 }
 
+// 月评沿用 YYYY-MM，计入年度加权。季评 YYYY-Q1..Q4、年评 YYYY-Y 只作区分，不进入年度加权。
+// 没有 period_kind 的旧记录：月份形如 YYYY-MM 视为月评，其余按编号识别。
+function tableCPeriodTarget(draft, payload) {
+  const kindRaw = String((payload && payload.period_kind) || '').trim();
+  const monthRaw = String((payload && (payload.month || payload.eval_month)) || '').trim();
+  if (!kindRaw || kindRaw === 'month') {
+    const target = { kind: 'month', key: '', bag: draft.tableC };
+    if (monthRaw) {
+      const norm = normalizeTableAPeriod(monthRaw, 'month');
+      target.key = norm.month;
+    }
+    return target;
+  }
+  const norm = normalizeTableAPeriod(monthRaw, kindRaw);
+  if (norm.kind === 'month') throw HttpError(400, '季评或年评周期无效');
+  if (!draft.tableCPeriods || typeof draft.tableCPeriods !== 'object' || Array.isArray(draft.tableCPeriods)) {
+    draft.tableCPeriods = {};
+  }
+  if (!draft.tableCPeriods[norm.month] || typeof draft.tableCPeriods[norm.month] !== 'object') {
+    draft.tableCPeriods[norm.month] = {};
+  }
+  return { kind: norm.kind, key: norm.month, bag: draft.tableCPeriods[norm.month] };
+}
+
+function stampTableCPeriod(rec, target) {
+  if (!target || !target.key) return;
+  rec.period_kind = target.kind;
+  rec.eval_month = target.key;
+}
+
+function tableAPeriodKind(rec) {
+  const kind = rec && rec.period_kind;
+  if (kind === 'month' || kind === 'quarter' || kind === 'year') return kind;
+  const month = String((rec && rec.month) || '');
+  if (/^\d{4}-Q[1-4]$/.test(month)) return 'quarter';
+  if (/^\d{4}-Y$/.test(month)) return 'year';
+  return 'month';
+}
+
+function normalizeTableAPeriod(monthRaw, kindRaw) {
+  const month = String(monthRaw || '').trim();
+  const inferred = tableAPeriodKind({ month });
+  const requested = String(kindRaw || '').trim();
+  const kind = requested || inferred;
+  if (kind !== 'month' && kind !== 'quarter' && kind !== 'year') {
+    throw HttpError(400, '评价周期无效');
+  }
+  if (requested && requested !== inferred) {
+    throw HttpError(400, '评价周期与周期编号不一致');
+  }
+  if (kind === 'month' && !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
+    throw HttpError(400, '月评周期须为 YYYY-MM');
+  }
+  if (kind === 'quarter' && !/^\d{4}-Q[1-4]$/.test(month)) {
+    throw HttpError(400, '季评周期须为 YYYY-Q1 到 YYYY-Q4');
+  }
+  if (kind === 'year' && !/^\d{4}-Y$/.test(month)) {
+    throw HttpError(400, '年评周期须为 YYYY-Y');
+  }
+  return { month, kind };
+}
+
 function sha256Hex(asciiStr) {
   return crypto.createHash('sha256').update(String(asciiStr), 'utf8').digest('hex');
 }
@@ -193,6 +255,7 @@ function createInitialState() {
     tableA: [],
     tableB: [],
     tableC: {},
+    tableCPeriods: {},
     passwordHashes: seeded.passwordHashes,
     students: seeded.students,
     evalOpenAt: seeded.evalOpenAt || EVAL_OPEN_AT,
@@ -763,6 +826,7 @@ function projectStateForActor(state, actor) {
       tableA: JSON.parse(JSON.stringify(state.tableA || [])),
       tableB: JSON.parse(JSON.stringify(state.tableB || [])),
       tableC: JSON.parse(JSON.stringify(state.tableC || {})),
+      tableCPeriods: JSON.parse(JSON.stringify(state.tableCPeriods || {})),
       evalOpenAt: state.evalOpenAt || EVAL_OPEN_AT,
       nextId: Number(state.nextId || 500),
       schemaVersion: 8,
@@ -780,7 +844,8 @@ function projectStateForActor(state, actor) {
 
   // Ordinary teacher: strict privacy scoping
   const selfId = actor.id;
-  const selfValidCount = (state.tableA || []).filter((x) => x.fid === selfId && x.valid).length;
+  // 满 3 份才回传评语：仍只数月评。季评、年评计入年度加权，但不提前打开评语。
+  const selfValidCount = (state.tableA || []).filter((x) => x.fid === selfId && x.valid && tableAPeriodKind(x) === 'month').length;
   const tableA = (state.tableA || []).map((x) => {
     if (x.fid === selfId) {
       return {
@@ -789,6 +854,7 @@ function projectStateForActor(state, actor) {
         emp_code: x.emp_code,
         rater_code: 'ANON',
         month: x.month,
+        period_kind: tableAPeriodKind(x),
         a1: x.a1,
         a2: x.a2,
         a3: x.a3,
@@ -805,6 +871,7 @@ function projectStateForActor(state, actor) {
       emp_code: x.emp_code,
       valid: Boolean(x.valid),
       total: x.total,
+      period_kind: tableAPeriodKind(x),
     };
   });
 
@@ -823,36 +890,46 @@ function projectStateForActor(state, actor) {
     };
   });
 
+  const maskNote = (txt) => (String(txt || '').trim() ? '已提交依据' : '');
+  function projectTableC(rawTc, isSelf) {
+    if (!rawTc) return rawTc;
+    if (isSelf) return JSON.parse(JSON.stringify(rawTc));
+    return {
+      ethics_deduct: rawTc.ethics_deduct ?? 0,
+      ethics_note: maskNote(rawTc.ethics_note),
+      sched_status: rawTc.sched_status || '正常排课',
+      n_skill: rawTc.n_skill ?? 0,
+      n_round: rawTc.n_round ?? 0,
+      n_case: rawTc.n_case ?? 0,
+      n_lecture: rawTc.n_lecture ?? 0,
+      n_super: rawTc.n_super ?? 0,
+      research_score: rawTc.research_score ?? 0,
+      act_note: maskNote(rawTc.act_note),
+      exam_deduct: rawTc.exam_deduct ?? 0,
+      norm_deduct: rawTc.norm_deduct ?? 0,
+      norm_note: maskNote(rawTc.norm_note),
+      meeting_attend: rawTc.meeting_attend || '否',
+      meeting_deduct: rawTc.meeting_deduct ?? 0,
+      meeting_note: maskNote(rawTc.meeting_note),
+      super_raw: rawTc.super_raw ?? '未评分',
+      super_note: maskNote(rawTc.super_note),
+      veto: Boolean(rawTc.veto),
+      status: rawTc.status,
+      period_kind: rawTc.period_kind,
+      eval_month: rawTc.eval_month,
+    };
+  }
   const tableC = {};
   Object.entries(state.tableC || {}).forEach(([fidKey, rawTc]) => {
-    const fidNum = +fidKey;
-    if (fidNum === selfId) {
-      tableC[fidKey] = JSON.parse(JSON.stringify(rawTc));
-    } else {
-      const maskNote = (txt) => (String(txt || '').trim() ? '已提交依据' : '');
-      tableC[fidKey] = {
-        ethics_deduct: rawTc.ethics_deduct ?? 0,
-        ethics_note: maskNote(rawTc.ethics_note),
-        sched_status: rawTc.sched_status || '正常排课',
-        n_skill: rawTc.n_skill ?? 0,
-        n_round: rawTc.n_round ?? 0,
-        n_case: rawTc.n_case ?? 0,
-        n_lecture: rawTc.n_lecture ?? 0,
-        n_super: rawTc.n_super ?? 0,
-        research_score: rawTc.research_score ?? 0,
-        act_note: maskNote(rawTc.act_note),
-        exam_deduct: rawTc.exam_deduct ?? 0,
-        norm_deduct: rawTc.norm_deduct ?? 0,
-        norm_note: maskNote(rawTc.norm_note),
-        meeting_attend: rawTc.meeting_attend || '否',
-        meeting_deduct: rawTc.meeting_deduct ?? 0,
-        meeting_note: maskNote(rawTc.meeting_note),
-        super_raw: rawTc.super_raw ?? '未评分',
-        super_note: maskNote(rawTc.super_note),
-        veto: Boolean(rawTc.veto),
-        status: rawTc.status,
-      };
-    }
+    tableC[fidKey] = projectTableC(rawTc, +fidKey === selfId);
+  });
+  const tableCPeriods = {};
+  Object.entries(state.tableCPeriods || {}).forEach(([periodKey, bag]) => {
+    const out = {};
+    Object.entries(bag || {}).forEach(([fidKey, rawTc]) => {
+      out[fidKey] = projectTableC(rawTc, +fidKey === selfId);
+    });
+    tableCPeriods[periodKey] = out;
   });
 
   return {
@@ -860,6 +937,7 @@ function projectStateForActor(state, actor) {
     tableA,
     tableB,
     tableC,
+    tableCPeriods,
     nextId: Number(state.nextId || 500),
     schemaVersion: 8,
     cloudVersion: Number(state.version || 1),
@@ -1135,7 +1213,14 @@ function createHandler(store) {
         if (upperMethod !== 'POST') throw HttpError(405, '仅支持 POST 提交表A评价');
         if (!token) throw HttpError(401, '请先使用学员账号登录后再评价');
         const fid = Number(payload.fid);
-        const month = String(payload.month || new Date().toISOString().slice(0, 7)).trim();
+        let monthRaw = String(payload.month || '').trim();
+        const kindRaw = String(payload.period_kind || '').trim();
+        if (!monthRaw && (!kindRaw || kindRaw === 'month')) {
+          monthRaw = new Date().toISOString().slice(0, 7);
+        }
+        const period = normalizeTableAPeriod(monthRaw, kindRaw);
+        const month = period.month;
+        const periodKind = period.kind;
         const comments = String(payload.comments || '').trim();
         if (hasPii(comments)) throw HttpError(400, '触发隐私脱敏红线：禁止录入手机号/身份证/患者住院号');
 
@@ -1188,16 +1273,33 @@ function createHandler(store) {
           const raterCode = actor.anon_code;
           const tgt = (draft.roster || []).find((f) => f.id === fid && f.status === 'active');
           if (!tgt) throw HttpError(404, '未找到对应在岗带教老师');
-          const dup = (draft.tableA || []).find(
-            (x) => x.fid === fid && x.rater_code === raterCode && x.month === month && x.total === total
-          );
-          if (dup) return { noWrite: true, result: { record: dup, deduplicated: true } };
+          const samePeriod = (draft.tableA || []).filter((x) => (
+            x.rater_code === raterCode
+            && x.valid !== false
+            && tableAPeriodKind(x) === periodKind
+            && String(x.month) === month
+          ));
+          if (periodKind === 'month' && samePeriod.length) {
+            const same = samePeriod.find((x) => x.fid === fid && Number(x.total) === total);
+            if (same) return { noWrite: true, result: { record: same, deduplicated: true } };
+            throw HttpError(409, '本月月评已提交，对象是当月这一位带教老师');
+          }
+          if (periodKind !== 'month') {
+            const sameTeacher = samePeriod.find((x) => x.fid === fid);
+            if (sameTeacher) {
+              if (Number(sameTeacher.total) === total) {
+                return { noWrite: true, result: { record: sameTeacher, deduplicated: true } };
+              }
+              throw HttpError(409, periodKind === 'quarter' ? '这位老师的本季评价已提交' : '这位老师的本年评价已提交');
+            }
+          }
           const rec = {
             id: ++draft.nextId,
             fid,
             emp_code: tgt.emp_code,
             rater_code: raterCode,
             month,
+            period_kind: periodKind,
             a1,
             a2,
             a3,
@@ -1220,6 +1322,7 @@ function createHandler(store) {
             fid: out.result.record.fid,
             emp_code: out.result.record.emp_code,
             month: out.result.record.month,
+            period_kind: tableAPeriodKind(out.result.record),
             total: out.result.record.total,
             rater_code: out.result.record.rater_code,
             updatedAt: out.result.record.updatedAt,
@@ -1413,7 +1516,8 @@ function createHandler(store) {
             super_raw: '未评分', super_note: '', veto: false,
             status: tgt.is_teaching_group ? 'pending_cross_review' : 'pending',
           };
-          const cur = { ...(draft.tableC[fid] || baseDefault) };
+          const periodTarget = tableCPeriodTarget(draft, payload);
+          const cur = { ...(periodTarget.bag[fid] || baseDefault) };
 
           if (modKey === 'ethics') {
             cur.ethics_deduct = clamp(Number(data.ethics_deduct || 0), 0, 10);
@@ -1452,8 +1556,9 @@ function createHandler(store) {
           cur.rev_base_at = '';
           cur.rev_edu_code = '';
           cur.rev_edu_at = '';
+          stampTableCPeriod(cur, periodTarget);
 
-          draft.tableC[fid] = cur;
+          periodTarget.bag[fid] = cur;
           savedTotal = computeTableC(tgt, cur).total;
           tgtLabel = `${tgt.emp_code} ${tgt.name}`;
           return { result: { total: savedTotal } };
@@ -1481,7 +1586,8 @@ function createHandler(store) {
             throw HttpError(403, '权限隔离：基地侧签核须由指定复核人执行（徐时好由李宇签，其余教管由徐时好签；普通带教终审仍为李宇或科教科）');
           }
 
-          const cur = draft.tableC[fid];
+          const periodTarget = tableCPeriodTarget(draft, payload);
+          const cur = periodTarget.bag[fid];
           if (!cur) throw HttpError(404, '表B记录不存在');
           const nowIso = new Date().toISOString();
 
@@ -1565,7 +1671,8 @@ function createHandler(store) {
           if (!actor.is_edu_office && isSamePerson(actor, tgt)) throw HttpError(403, '利益回避硬拦截：严禁对本人判定一票否决');
           if (isBaseDirector(tgt) && !actor.is_edu_office) throw HttpError(403, '利益回避硬拦截：基地主任本人须由科教科(EDU001)裁定');
           if (!canFinalReviewEvaluatee(actor, tgt)) throw HttpError(403, '权限隔离：一票否决仅限该被评人的指定基地侧复核人及科教科执行');
-          const cur = draft.tableC[fid];
+          const periodTarget = tableCPeriodTarget(draft, payload);
+          const cur = periodTarget.bag[fid];
           if (!cur) throw HttpError(400, '请先录入该师资表B数据');
           const nowIso = new Date().toISOString();
           cur.veto = !cur.veto;
@@ -1712,6 +1819,7 @@ function createHandler(store) {
           draft.tableA = [];
           draft.tableB = [];
           draft.tableC = {};
+          draft.tableCPeriods = {};
           return { result: { cleared: true } };
         });
         return jsonResp(200, { ok: true, message: '云端已重置为初始待评状态（保留16位师资名册与密码）', state: projectStateForActor(out.state, updatedActor) });
@@ -1812,6 +1920,8 @@ module.exports = {
   reconcileTableCSignatures,
   normalizeTableCEntry,
   computeTableC,
+  tableAPeriodKind,
+  normalizeTableAPeriod,
   mergeJsonData,
   projectStateForActor,
   signToken,
