@@ -412,8 +412,8 @@ class TestRecusalAndAPIV3(unittest.TestCase):
             {"decision": "approved", "review_note": "徐时好不终审普通带教"}, token=xu_tok,
         )[0], 403)
 
-        # Table C < 70 without combined evidence note -> 422
-        code_low, _ = self._req(
+        # Table C < 70 without notes no longer blocks. 李宇 can still approve an ordinary teacher.
+        code_low, body_low = self._req(
             "POST", "/api/table-c",
             {
                 "cycle_id": cid, "faculty_id": 14,
@@ -427,16 +427,18 @@ class TestRecusalAndAPIV3(unittest.TestCase):
             },
             token=dir_tok,
         )
-        self.assertEqual(code_low, 422)
+        self.assertEqual(code_low, 200, body_low)
+        self.assertLess(body_low["mgmt_total"], 70.0)
+        self.assertTrue(body_low["missing_evidence"])
+        self.assertEqual(body_low["review_status"], "approved")
 
-        # Approving Table C >= 85 with empty evidence note -> 422
+        # >=85 with empty notes also approves under the existing signer rule.
         self._req(
             "PATCH", "/api/table-c/module",
             {"cycle_id": cid, "faculty_id": 8, "module": "ethics", "ethics_deduct": 0, "ethics_note": ""},
             token=xu_tok,
         )
-        # Clear all notes via dir_tok full upsert on 黄晓敏 (>=85 empty evidence) -> pending, then approve -> 422
-        _, up_res = self._req(
+        code_hi, up_res = self._req(
             "POST", "/api/table-c",
             {
                 "cycle_id": cid, "faculty_id": 8,
@@ -450,11 +452,16 @@ class TestRecusalAndAPIV3(unittest.TestCase):
             },
             token=dir_tok,
         )
-        self.assertEqual(up_res["review_status"], "pending")
-        self.assertEqual(self._req(
+        self.assertEqual(code_hi, 200, up_res)
+        self.assertGreaterEqual(up_res["mgmt_total"], 85.0)
+        self.assertTrue(up_res["missing_evidence"])
+        self.assertEqual(up_res["review_status"], "approved")
+        code_hi_review, body_hi_review = self._req(
             "POST", f"/api/table-c/{up_res['id']}/review",
             {"decision": "approved", "review_note": ""}, token=dir_tok,
-        )[0], 422)
+        )
+        self.assertEqual(code_hi_review, 200, body_hi_review)
+        self.assertEqual(body_hi_review["review_status"], "approved")
 
     def test_04_personal_pdca_n_ge_3_masking(self) -> None:
         ljj_tok, ljj = self._login("2019222")  # 李俊杰 (n=2 < 3)
