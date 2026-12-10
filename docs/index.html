@@ -1430,7 +1430,7 @@
     }
 
     function enterResidentMode() {
-      toast('本年度评价须使用学员工号登录，免登录通道已关闭', 'warn');
+      toast('出科评价使用同一工号登录，免登录通道已关闭', 'warn');
       renderAll();
     }
 
@@ -1484,45 +1484,21 @@
 
       const root = document.getElementById('view-root');
       root.innerHTML = `
-        <div class="grid-2" style="margin-top:8px;align-items:stretch;">
-          <div class="card card-hero" style="display:flex;flex-direction:column;justify-content:space-between;">
-            <div>
-              <span class="pill pill-primary" style="margin-bottom:10px;">17位在培规培学员 · 须登录</span>
-              <h2 class="card-title" style="font-size:19px;margin-bottom:6px;">${ICO.grad} 规培学员评价（表A · 50%）</h2>
-              <p class="card-sub" style="font-size:13px;line-height:1.65;">
-                本年度须使用<strong>学员工号</strong>登录后再评价 16 位在岗带教老师。系统为每个账号分配固定匿名编码，提交时自动带上，不能自行修改。
-              </p>
-              <ul style="font-size:12.5px;color:var(--muted);padding-left:18px;line-height:1.85;margin:12px 0 16px;">
-                <li>账号为工号，初始密码 88888888（与带教老师相同）</li>
-                <li>登录后可看到已评人数、未评人数和未评老师</li>
-                <li>带教老师看不到学员姓名与匿名编码的对应关系</li>
-              </ul>
-            </div>
-            <p class="card-sub" style="margin:0;">请在右侧使用工号和密码登录。免登录提交已关闭，以往已提交的评价仍保留。</p>
-          </div>
-
-          <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;">
-            <div>
-              <span class="pill pill-muted" style="margin-bottom:10px;">带教师资与教学管理人员</span>
-              <h2 class="card-title" style="font-size:19px;margin-bottom:6px;">${ICO.lock} 学员 / 师资 / 教管工号登录</h2>
-              <p class="card-sub" style="font-size:13px;">学员与带教老师的账号均为本人<strong>工号</strong>，初始密码为 <strong>88888888</strong>。</p>
-              <form id="f-login" style="display:flex;flex-direction:column;gap:12px;margin-top:14px;">
-                <div class="field">
-                  <label>工号 *</label>
-                  <input id="inp-emp" name="emp_code" type="text" placeholder="请输入工号（如 2000725）" autocomplete="username" required/>
-                </div>
-                <div class="field">
-                  <label>登录密码 *</label>
-                  <input id="inp-pwd" name="password" type="password" placeholder="初始密码 88888888" autocomplete="current-password" required/>
-                </div>
-                <button id="btn-login-submit" type="submit" class="btn btn-primary" style="width:100%;font-size:15px;">登录系统</button>
-              </form>
-            </div>
-            <div style="font-size:12px;color:var(--muted);margin-top:14px;padding-top:10px;border-top:1px solid var(--border-soft);">
-              ${isCloudEnabled()
-                ? '☁️ 当前已连接腾讯云开发 CloudBase 实时同步：全科手机扫码与电脑端填报自动实时汇总与排名。'
-                : '权限分级：仅基地授权教管成员拥有全科管理与表B分工权限；当前为本机离线模式（可点击右上角配置云端同步）。'}
-            </div>
+        <div style="max-width:440px;margin:24px auto 0;">
+          <div class="card">
+            <h2 class="card-title" style="font-size:19px;margin-bottom:6px;">${ICO.lock} 工号登录</h2>
+            <p class="card-sub" style="font-size:13px;line-height:1.65;">学员、带教师资与教管共用此登录。出科评价使用同一工号，不另开入口。初始密码为 <strong>88888888</strong>。</p>
+            <form id="f-login" style="display:flex;flex-direction:column;gap:12px;margin-top:14px;">
+              <div class="field">
+                <label>工号 *</label>
+                <input id="inp-emp" name="emp_code" type="text" placeholder="请输入工号（如 2000725）" autocomplete="username" required/>
+              </div>
+              <div class="field">
+                <label>登录密码 *</label>
+                <input id="inp-pwd" name="password" type="password" placeholder="初始密码 88888888" autocomplete="current-password" required/>
+              </div>
+              <button id="btn-login-submit" type="submit" class="btn btn-primary" style="width:100%;font-size:15px;">登录系统</button>
+            </form>
           </div>
         </div>
       `;
@@ -3482,7 +3458,7 @@
     (async () => {
       const sp = new URLSearchParams(window.location.search);
       if (sp.get('mode') === 'resident') {
-        toast('请使用学员工号登录后再评价', 'warn');
+        toast('出科评价使用同一工号登录，免登录通道已关闭', 'warn');
       }
       if (isCloudEnabled()) {
         if (getCloudToken()) {
