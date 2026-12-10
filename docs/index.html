@@ -1747,13 +1747,19 @@
     function maintainerReminderHtml() {
       if (!isMaintainer(currentActor)) return '';
       const due = reminderDue();
+      const mPeriod = beijingPeriod('month');
       const qPeriod = beijingPeriod('quarter');
       const yPeriod = beijingPeriod('year');
-      const rows = due ? (DB.students || []).map(s => ({
-        ...s,
-        q: residentPeriodCoverage(s.anon_code, 'quarter', qPeriod.key),
-        y: residentPeriodCoverage(s.anon_code, 'year', yPeriod.key),
-      })).filter(s => s.q.missing.length || s.y.missing.length) : [];
+      const rows = due ? (DB.students || []).map(s => {
+        const monthCov = residentPeriodCoverage(s.anon_code, 'month', mPeriod.key);
+        return {
+          ...s,
+          monthDone: monthCov.records.length > 0,
+          monthWho: monthCov.records.map(x => facultyLabelById(x.fid)).join('、'),
+          q: residentPeriodCoverage(s.anon_code, 'quarter', qPeriod.key),
+          y: residentPeriodCoverage(s.anon_code, 'year', yPeriod.key),
+        };
+      }).filter(s => !s.monthDone || s.q.missing.length || s.y.missing.length) : [];
       return `
         <div id="resident-admin" class="card" style="margin-bottom:14px;">
           <div class="card-hdr"><div>
@@ -1767,15 +1773,16 @@
           ${due ? `
             <div id="resident-overdue" style="margin-top:12px;">
               <h3 class="card-title">学员未评提醒</h3>
-              <p class="card-sub">评价已开放满 7 天。下列学员的季评或年评尚未评完全部在岗老师。月评只评价当月一位带教老师，不在这张提醒里。</p>
+              <p class="card-sub">评价已开放满 7 天。下列学员的月评、季评或年评尚未完成。月评看当月是否已提交那一位带教老师；季评和年评看还剩几位在岗老师。</p>
               ${rows.length ? `<div class="table-wrap"><table>
-                <thead><tr><th>学员</th><th>工号</th><th>匿名编码</th><th class="num">季评还剩</th><th class="num">年评还剩</th></tr></thead>
+                <thead><tr><th>学员</th><th>工号</th><th>匿名编码</th><th>月评</th><th class="num">季评还剩</th><th class="num">年评还剩</th></tr></thead>
                 <tbody>${rows.map(s => `<tr>
                   <td>${esc(s.name)}</td><td class="num">${esc(s.emp_code)}</td><td class="num">${esc(s.anon_code)}</td>
+                  <td>${s.monthDone ? `已提交（${esc(s.monthWho)}）` : '未提交'}</td>
                   <td class="num">${s.q.missing.length}</td>
                   <td class="num">${s.y.missing.length}</td>
                 </tr>`).join('')}</tbody>
-              </table></div>` : '<p class="card-sub">季评和年评均已评完全部在岗老师。</p>'}
+              </table></div>` : '<p class="card-sub">当月月评均已提交，季评和年评也已评完全部在岗老师。</p>'}
             </div>` : ''}
         </div>`;
     }
