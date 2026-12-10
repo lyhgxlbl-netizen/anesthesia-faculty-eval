@@ -3,8 +3,17 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const { createLocalStore, resolveCloudBaseInitOptions } = require('./storage');
-const { createHandler, TABLE_C_MODULES, computeTableC, createInitialRosterAndPasswords } = require('./core');
+const { createLocalStore, resolveCloudBaseInitOptions, cloudBaseUpdatePayload, isEmptyPlainObject } = require('./storage');
+const {
+  createHandler,
+  TABLE_C_MODULES,
+  computeTableC,
+  createInitialRosterAndPasswords,
+  designatedBaseSideCode,
+  reconcileTableCSignatures,
+  canFinalReviewEvaluatee,
+  EDU_ACTOR,
+} = require('./core');
 const { createServer, main } = require('./index');
 
 function jsonBody(res) {
@@ -238,13 +247,17 @@ async function runTests() {
   assert.strictEqual(newPwLogin.statusCode, 200);
   assert.strictEqual(jsonBody(newPwLogin).isDefaultPassword, false);
 
-  // 5. Table C dual-sign joint review enforcement
+  // 5. Table C dual-sign: 王静 (教管, id=3) is signed by 徐时好 + 科教科, not by 李宇 or 韩晓东
   const dirLogin = jsonBody(await handle({ method: 'POST', path: '/auth/login', bodyObj: { emp_code: '2000725', password: '88888888' } }));
   const eduLogin = jsonBody(await handle({ method: 'POST', path: '/auth/login', bodyObj: { emp_code: 'EDU001', password: '88888888' } }));
+  const xuLogin = jsonBody(await handle({ method: 'POST', path: '/auth/login', bodyObj: { emp_code: '2006022', password: '88888888' } }));
+  const hanLogin = jsonBody(await handle({ method: 'POST', path: '/auth/login', bodyObj: { emp_code: '2003819', password: '88888888' } }));
   const dirH = { 'X-Eval-Token': dirLogin.token };
   const eduH = { 'X-Eval-Token': eduLogin.token };
+  const xuH = { 'X-Eval-Token': xuLogin.token };
+  const hanH = { 'X-Eval-Token': hanLogin.token };
 
-  // Director enters ethics for teaching-group member id=3 (王静)
+  // 李宇 can still enter a module (基地主任 override). 王静 stays pending until the designated base side signs.
   const modSave = await handle({
     method: 'POST',
     path: '/table-c/module',
@@ -254,17 +267,28 @@ async function runTests() {
   assert.strictEqual(modSave.statusCode, 200);
   assert.strictEqual(jsonBody(modSave).state.tableC['3'].status, 'pending_cross_review');
 
-  // First signature (base director 2000725): MUST stay pending_cross_review until EDU001 countersigns!
+  const liOnWang = await handle({
+    method: 'POST', path: '/table-c/review', headers: dirH,
+    bodyObj: { fid: 3, decision: 'approved' },
+  });
+  assert.strictEqual(liOnWang.statusCode, 403);
+  const hanOnWang = await handle({
+    method: 'POST', path: '/table-c/review', headers: hanH,
+    bodyObj: { fid: 3, decision: 'approved' },
+  });
+  assert.strictEqual(hanOnWang.statusCode, 403);
+
+  // 徐时好 half-sign stays pending until EDU001 countersigns.
   const firstSign = await handle({
     method: 'POST',
     path: '/table-c/review',
-    headers: dirH,
+    headers: xuH,
     bodyObj: { fid: 3, decision: 'approved' },
   });
   assert.strictEqual(firstSign.statusCode, 200);
   assert.strictEqual(jsonBody(firstSign).status, 'pending_cross_review');
+  assert.strictEqual(jsonBody(firstSign).state.tableC['3'].rev_base_code, '2006022');
 
-  // Second signature (EDU001): MUST transition to approved!
   const secondSign = await handle({
     method: 'POST',
     path: '/table-c/review',
@@ -273,7 +297,7 @@ async function runTests() {
   });
   assert.strictEqual(secondSign.statusCode, 200);
   assert.strictEqual(jsonBody(secondSign).status, 'approved');
-  assert.strictEqual(jsonBody(secondSign).state.tableC['3'].rev_base_code, '2000725');
+  assert.strictEqual(jsonBody(secondSign).state.tableC['3'].rev_base_code, '2006022');
   assert.strictEqual(jsonBody(secondSign).state.tableC['3'].rev_edu_code, 'EDU001');
 
   // Editing module clears dual-sign back to pending_cross_review
@@ -304,6 +328,160 @@ async function runTests() {
   });
   assert.strictEqual(dirSelfRev.statusCode, 403);
 
+  // 徐时好 cannot sign himself; 李宇 is his base-side signer, 科教科 is the other signature.
+  await handle({
+    method: 'POST', path: '/table-c/module', headers: dirH,
+    bodyObj: { fid: 2, module: 'norm_exam', exam_deduct: 0, norm_deduct: 0, norm_note: '徐时好被评' },
+  });
+  const xuSelf = await handle({
+    method: 'POST', path: '/table-c/review', headers: xuH,
+    bodyObj: { fid: 2, decision: 'approved' },
+  });
+  assert.strictEqual(xuSelf.statusCode, 403);
+  const liOnXu = await handle({
+    method: 'POST', path: '/table-c/review', headers: dirH,
+    bodyObj: { fid: 2, decision: 'approved' },
+  });
+  assert.strictEqual(liOnXu.statusCode, 200);
+  assert.strictEqual(jsonBody(liOnXu).status, 'pending_cross_review');
+  assert.strictEqual(jsonBody(liOnXu).state.tableC['2'].rev_base_code, '2000725');
+  const eduOnXu = await handle({
+    method: 'POST', path: '/table-c/review', headers: eduH,
+    bodyObj: { fid: 2, decision: 'approved' },
+  });
+  assert.strictEqual(eduOnXu.statusCode, 200);
+  assert.strictEqual(jsonBody(eduOnXu).status, 'approved');
+  assert.strictEqual(jsonBody(eduOnXu).state.tableC['2'].rev_base_code, '2000725');
+  assert.strictEqual(jsonBody(eduOnXu).state.tableC['2'].rev_edu_code, 'EDU001');
+
+  // 韩晓东 (id=8) is a 教管 evaluatee signed by 徐时好 + 科教科, and cannot sign anyone.
+  await handle({
+    method: 'POST', path: '/table-c/module', headers: xuH,
+    bodyObj: { fid: 8, module: 'ethics', ethics_deduct: 0, ethics_note: '韩晓东被评' },
+  });
+  const hanSelf = await handle({
+    method: 'POST', path: '/table-c/review', headers: hanH,
+    bodyObj: { fid: 8, decision: 'approved' },
+  });
+  assert.strictEqual(hanSelf.statusCode, 403);
+  const xuOnHan = await handle({
+    method: 'POST', path: '/table-c/review', headers: xuH,
+    bodyObj: { fid: 8, decision: 'approved' },
+  });
+  assert.strictEqual(xuOnHan.statusCode, 200);
+  assert.strictEqual(jsonBody(xuOnHan).status, 'pending_cross_review');
+  assert.strictEqual(jsonBody(xuOnHan).state.tableC['8'].rev_base_code, '2006022');
+  const eduOnHan = await handle({
+    method: 'POST', path: '/table-c/review', headers: eduH,
+    bodyObj: { fid: 8, decision: 'approved' },
+  });
+  assert.strictEqual(eduOnHan.statusCode, 200);
+  assert.strictEqual(jsonBody(eduOnHan).status, 'approved');
+
+  // Ordinary 带教 (黄晓敏 id=5) stays with 李宇 or 科教科. 徐时好 and 韩晓东 cannot final-review them.
+  await handle({
+    method: 'POST', path: '/table-c/module', headers: dirH,
+    bodyObj: { fid: 5, module: 'ethics', ethics_deduct: 0, ethics_note: '普通带教依据' },
+  });
+  const xuOnOrdinary = await handle({
+    method: 'POST', path: '/table-c/review', headers: xuH,
+    bodyObj: { fid: 5, decision: 'approved' },
+  });
+  assert.strictEqual(xuOnOrdinary.statusCode, 403);
+  const hanOnOrdinary = await handle({
+    method: 'POST', path: '/table-c/review', headers: hanH,
+    bodyObj: { fid: 5, decision: 'approved' },
+  });
+  assert.strictEqual(hanOnOrdinary.statusCode, 403);
+  const liOnOrdinary = await handle({
+    method: 'POST', path: '/table-c/review', headers: dirH,
+    bodyObj: { fid: 5, decision: 'approved' },
+  });
+  assert.strictEqual(liOnOrdinary.statusCode, 200);
+  assert.strictEqual(jsonBody(liOnOrdinary).status, 'approved');
+  assert.strictEqual(jsonBody(liOnOrdinary).state.tableC['5'].rev_base_code, '2000725');
+
+  const signRoster = createInitialRosterAndPasswords().roster;
+  const byCode = (code) => signRoster.find((r) => r.emp_code === code);
+  assert.strictEqual(designatedBaseSideCode(byCode('2006022')), '2000725');
+  assert.strictEqual(designatedBaseSideCode(byCode('2003819')), '2006022');
+  assert.strictEqual(designatedBaseSideCode(byCode('2004868')), '2006022');
+  assert.strictEqual(designatedBaseSideCode(byCode('2000725')), '');
+  assert.strictEqual(designatedBaseSideCode(byCode('2007112')), '2000725');
+  assert.strictEqual(canFinalReviewEvaluatee(byCode('2006022'), byCode('2007112')), false);
+  assert.strictEqual(canFinalReviewEvaluatee(byCode('2000725'), byCode('2007112')), true);
+  assert.strictEqual(canFinalReviewEvaluatee(EDU_ACTOR, byCode('2000725')), true);
+  assert.strictEqual(canFinalReviewEvaluatee(byCode('2003819'), byCode('2004868')), false);
+  const wangjing = byCode('2004868');
+  const stripped = reconcileTableCSignatures(wangjing, {
+    status: 'approved', rev_base_code: '2000725', rev_edu_code: 'EDU001',
+  });
+  assert.strictEqual(stripped.rev_base_code, '');
+  assert.strictEqual(stripped.status, 'pending_cross_review');
+  const kept = reconcileTableCSignatures(wangjing, {
+    status: 'approved', rev_base_code: '2006022', rev_edu_code: 'EDU001',
+  });
+  assert.strictEqual(kept.status, 'approved');
+  const ordinaryHan = reconcileTableCSignatures(byCode('2007112'), {
+    status: 'approved', rev_base_code: '2003819', reviewedByCode: '2003819',
+  });
+  assert.strictEqual(ordinaryHan.status, 'pending');
+  const ordinaryLi = reconcileTableCSignatures(byCode('2007112'), {
+    status: 'approved', rev_base_code: '2000725',
+  });
+  assert.strictEqual(ordinaryLi.status, 'approved');
+
+  // Empty tableC must be a field remove. A bare {} is dropped by CloudBase merge and would keep stored scores.
+  const removeSentinel = { __op: 'remove' };
+  const clearPayload = cloudBaseUpdatePayload(
+    { _id: 'main_state_v8', tableA: [], tableB: [], tableC: {}, version: 2 },
+    () => removeSentinel,
+  );
+  assert.strictEqual(clearPayload.tableC, removeSentinel);
+  assert.deepStrictEqual(clearPayload.tableA, []);
+  assert.ok(!Object.prototype.hasOwnProperty.call(clearPayload, '_id'));
+  const keptPayload = cloudBaseUpdatePayload(
+    { _id: 'main_state_v8', tableC: { 2: { rev_base_code: '2000725' } } },
+    () => removeSentinel,
+  );
+  assert.strictEqual(keptPayload.tableC['2'].rev_base_code, '2000725');
+  function simulateCloudBaseMerge(existing, update) {
+    const out = { ...existing };
+    Object.entries(update).forEach(([key, value]) => {
+      if (value && value.__op === 'remove') {
+        delete out[key];
+        return;
+      }
+      if (isEmptyPlainObject(value)) return;
+      out[key] = value;
+    });
+    return out;
+  }
+  const stored = { tableA: [{ id: 1 }], tableC: { 8: { status: 'approved', ethics_deduct: 0 } } };
+  assert.deepStrictEqual(simulateCloudBaseMerge(stored, { tableA: [], tableC: {} }).tableC, stored.tableC);
+  const removed = simulateCloudBaseMerge(stored, clearPayload);
+  assert.strictEqual(removed.tableC, undefined);
+  assert.deepStrictEqual(removed.tableA, []);
+
+  const clearStore = createLocalStore(null);
+  const clearHandle = createHandler(clearStore);
+  const clearLogin = jsonBody(await clearHandle({
+    method: 'POST', path: '/auth/login', bodyObj: { emp_code: '2000725', password: '88888888' },
+  }));
+  const clearH = { 'X-Eval-Token': clearLogin.token };
+  const seeded = await clearHandle({
+    method: 'POST', path: '/table-c/module', headers: clearH,
+    bodyObj: { fid: 3, module: 'ethics', ethics_deduct: 1, ethics_note: '待清除' },
+  });
+  assert.strictEqual(seeded.statusCode, 200);
+  assert.ok(jsonBody(seeded).state.tableC['3']);
+  const cleared = await clearHandle({
+    method: 'POST', path: '/admin/clear-data', headers: clearH, bodyObj: {},
+  });
+  assert.strictEqual(cleared.statusCode, 200);
+  assert.deepStrictEqual(jsonBody(cleared).state.tableC, {});
+  assert.deepStrictEqual(jsonBody(cleared).state.tableA, []);
+
   // 5b. Swapped Table C owners + integer supervision points
   // Frontend getModuleForActor resolves the module whose ownerId matches the actor.
   function getModuleForActor(actor) {
@@ -327,6 +505,13 @@ async function runTests() {
   assert.match(pagesHtml, /function getModuleForActor\(actor\)/);
   assert.match(pagesHtml, /key: 'meeting', ownerId: 6/);
   assert.match(pagesHtml, /key: 'supervision', ownerId: 4/);
+  assert.match(pagesHtml, /function designatedBaseSideCode\(tgt\)/);
+  assert.match(pagesHtml, /function canFinalReviewEvaluatee\(actor, tgt\)/);
+  assert.match(pagesHtml, /教学主任徐时好\(2006022\)/);
+  assert.doesNotMatch(pagesHtml, /\['2000725', '2003819'\]/);
+  const webEval = fs.readFileSync(path.join(__dirname, '../../../web/js/views_eval.js'), 'utf8');
+  assert.match(webEval, /function canFinalReviewRow\(actor, row\)/);
+  assert.doesNotMatch(webEval, /2003819', 'EDU001'/);
   const plain = { is_teaching_group: false };
   const c5Of = (raw) => computeTableC(plain, { super_raw: raw, ethics_deduct: 0, sched_status: '正常排课', research_score: 0 }).c5;
   assert.strictEqual(c5Of('93'), 14);

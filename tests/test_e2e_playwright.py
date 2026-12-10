@@ -206,14 +206,11 @@ def run_e2e() -> None:
                 page.click('#form-login button[type="submit"]')
                 page.click('[data-tab="table_c"]')
                 page.wait_for_selector('[data-rev-tc]')
-                page.locator('[data-rev-tc][data-dec="approved"]').first.click()
-                page.locator(".toast.warn", has_text="利益回避").wait_for()
+                assert page.locator('tr:has-text("王静") [data-rev-tc][data-dec="approved"]').is_disabled()
                 page.click("#btn-logout")
                 page.wait_for_selector("#form-login")
 
-                # 5. Back to 李宇 (2000725):
-                #    5a) Approve 吴昭君 (ordinary teacher -> single final sign succeeds immediately) -> auto-ranked #1
-                #    5b) First half-sign on 王静 (teaching-group -> stays pending_cross_review until EDU001 co-signs!)
+                # 5. 李宇 (2000725) approves ordinary 吴昭君. 王静's base-side signer is 徐时好, not 李宇.
                 page.fill("#inp-emp", "2000725")
                 page.fill("#inp-pwd", "88888888")
                 page.click('#form-login button[type="submit"]')
@@ -221,7 +218,15 @@ def run_e2e() -> None:
                 page.wait_for_selector('[data-rev-tc]')
                 page.locator('tr:has-text("吴昭君") [data-rev-tc][data-dec="approved"]').click()
                 page.locator(".toast.ok", has_text="常规终审通过").wait_for()
+                assert page.locator('tr:has-text("王静") [data-rev-tc][data-dec="approved"]').is_disabled()
+                page.click("#btn-logout")
+                page.wait_for_selector("#form-login")
 
+                page.fill("#inp-emp", "2006022")
+                page.fill("#inp-pwd", "88888888")
+                page.click('#form-login button[type="submit"]')
+                page.click('[data-tab="table_c"]')
+                page.wait_for_selector('tr:has-text("王静") [data-rev-tc]')
                 page.locator('tr:has-text("王静") [data-rev-tc][data-dec="approved"]').click()
                 page.locator(".toast.ok", has_text="仍须科教科(EDU001)联合复核").wait_for()
                 assert page.locator('tr:has-text("王静") [data-rev-tc]').count() >= 1, "王静 must remain in pending queue after only base sign"
@@ -336,13 +341,19 @@ def run_e2e() -> None:
                 wpage.locator("button", has_text="交叉复核与红线").click()
                 wpage.locator('.item-box:has-text("吴柳青") button:has-text("签核通过")').click()
                 wpage.locator(".toast.pill-success", has_text="常规终审「通过」").wait_for()
+                wpage.click("#btn-logout")
+                wpage.wait_for_selector("#f-login")
 
-                # First sign on 王静 by 李宇 -> MUST stay pending_cross_review!
+                # 王静's base-side signer is 徐时好. 李宇's signature must not count.
+                wpage.fill("#inp-emp", "2006022")
+                wpage.fill("#inp-pwd", "88888888")
+                wpage.click('#f-login button[type="submit"]')
+                wpage.locator("#nav-tabs button", has_text="表B").click()
+                wpage.locator("button", has_text="交叉复核与红线").click()
                 wpage.locator('.item-box:has-text("王静") button:has-text("签核通过")').click()
                 wpage.locator(".toast.pill-warning", has_text="仍待科教科复核员(EDU001)").wait_for()
                 wj_half_state = wpage.evaluate("() => window.__AEVAL__.getDB().tableC[3]")
-                assert wj_half_state["status"] == "pending_cross_review" and wj_half_state["rev_base_code"] == "2000725"
-                # Repeating base click still stays pending_cross_review
+                assert wj_half_state["status"] == "pending_cross_review" and wj_half_state["rev_base_code"] == "2006022"
                 wpage.locator('.item-box:has-text("王静") button:has-text("签核通过")').click()
                 assert wpage.evaluate("() => window.__AEVAL__.getDB().tableC[3].status") == "pending_cross_review"
 
@@ -380,7 +391,7 @@ def run_e2e() -> None:
                 wpage.locator('.item-box:has-text("王静") button:has-text("签核通过")').click()
                 wpage.locator(".toast.pill-success", has_text="联合双签完成").wait_for()
                 wj_final_state = wpage.evaluate("() => window.__AEVAL__.getDB().tableC[3]")
-                assert wj_final_state["status"] == "approved" and wj_final_state["rev_base_code"] == "2000725" and wj_final_state["rev_edu_code"] == "EDU001"
+                assert wj_final_state["status"] == "approved" and wj_final_state["rev_base_code"] == "2006022" and wj_final_state["rev_edu_code"] == "EDU001"
 
                 # Verify Fix #3 (No plaintext passwords in localStorage or JSON export) & Fix #2 (Anonymized & Honor Roll CSV)
                 audit_res = wpage.evaluate("""() => {
@@ -396,7 +407,7 @@ def run_e2e() -> None:
                   const forged = {
                     roster: snap.roster,
                     tableC: {
-                      3: { emp_code: '2004868', ethics_deduct: 0, status: 'approved', reviewedByRole: 'director', reviewedByCode: '2000725', rev_base_code: '2000725', rev_base_at: '2026-12-08T01:00:00Z', updatedAt: '2026-12-08T01:00:00Z' }
+                      3: { emp_code: '2004868', ethics_deduct: 0, status: 'approved', reviewedByRole: 'director', reviewedByCode: '2006022', rev_base_code: '2006022', rev_base_at: '2026-12-08T01:00:00Z', updatedAt: '2026-12-08T01:00:00Z' }
                     }
                   };
                   A.mergeJsonData(snap, forged);

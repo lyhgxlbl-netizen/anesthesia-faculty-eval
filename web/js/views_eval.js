@@ -694,7 +694,25 @@ window.ViewsEval = (() => {
     { key: 'meeting', ownerCode: '2004820', label: '会议与配合(5)' },
     { key: 'supervision', ownerCode: '2010384', label: '督导与教学能力(15)' },
   ];
-  const FINAL_REVIEWER_CODES = new Set(['2000725', '2003819', 'EDU001']);
+  const LI_YU_EMP = '2000725';
+  const XU_SHIHAO_EMP = '2006022';
+  const EDU_EMP = 'EDU001';
+  function designatedBaseCode(row) {
+    if (!row || row.emp_code === LI_YU_EMP) return '';
+    if (row.is_teaching_group) return row.emp_code === XU_SHIHAO_EMP ? LI_YU_EMP : XU_SHIHAO_EMP;
+    return LI_YU_EMP;
+  }
+  function canFinalReviewRow(actor, row) {
+    if (!actor || !row) return false;
+    if (actor.emp_code === row.emp_code && actor.emp_code !== EDU_EMP) return false;
+    if (row.emp_code === LI_YU_EMP) return actor.emp_code === EDU_EMP || actor.is_edu_office;
+    if (actor.emp_code === EDU_EMP || actor.is_edu_office) return true;
+    if (row.is_teaching_group) return actor.emp_code === designatedBaseCode(row);
+    return actor.emp_code === LI_YU_EMP;
+  }
+  function canOverrideModule(actor) {
+    return Boolean(actor && (actor.emp_code === LI_YU_EMP || actor.emp_code === EDU_EMP || actor.is_edu_office));
+  }
   let tcActiveMod = null;
   let tcSelectedFid = null;
 
@@ -714,10 +732,9 @@ window.ViewsEval = (() => {
       const own = TC_MODULES.find(m => m.ownerCode === state.actor.emp_code);
       tcActiveMod = own ? own.key : 'ethics';
     }
-    const isFinalRev = FINAL_REVIEWER_CODES.has(state.actor.emp_code);
     const modMeta = TC_MODULES.find(m => m.key === tcActiveMod) || TC_MODULES[0];
     const modOwner = roster.find(f => f.emp_code === modMeta.ownerCode);
-    const canEditMod = (state.actor.id !== tcSelectedFid) && (state.actor.emp_code === modMeta.ownerCode || isFinalRev);
+    const canEditMod = (state.actor.id !== tcSelectedFid) && (state.actor.emp_code === modMeta.ownerCode || canOverrideModule(state.actor));
     const recByFid = Object.fromEntries((tcRes.records || []).map(r => [r.faculty_id, r]));
     const curRec = recByFid[tcSelectedFid] || {
       ethics_deduct: 0, ethics_note: '', sched_status: '正常排课', n_skill: 0, n_round: 0, n_case: 0, n_lecture: 0, n_super: 0,
@@ -767,8 +784,8 @@ window.ViewsEval = (() => {
       <div class="card">
         <div class="card-header">
           <div>
-            <h2 class="card-title">🔒 利益回避与联合双签复核待办（表B 终审区 · 仅基地主任与科教科操作）</h2>
-            <p class="card-sub">基地主任本人须由科教科(EDU001)独立复核；其余教管成员强制「基地侧(非本人)+科教科」双签通过方生效；普通师资常规终审即可；5位分工录入成员审批将触发 HTTP 403 硬拦截。</p>
+            <h2 class="card-title">🔒 利益回避与联合双签复核待办（表B 终审区）</h2>
+            <p class="card-sub">李宇本人只由科教科(EDU001)复核；徐时好本人由李宇+科教科双签；其余教管（含韩晓东）由徐时好+科教科双签；普通带教仍由李宇或科教科终审。韩晓东不再做基地侧签核。</p>
           </div>
         </div>
         ${qRes.table_c.length ? `
@@ -777,11 +794,12 @@ window.ViewsEval = (() => {
               <thead><tr><th class="col-faculty">被评师资</th><th class="num">表B总分</th><th>判定与预警</th><th>回避与签核进度</th><th>全组依据(R列)</th><th>交叉复核</th></tr></thead>
               <tbody>
                 ${qRes.table_c.map(c => {
-                  const signMeta = c.emp_code === '2000725'
+                  const canReview = canFinalReviewRow(state.actor, c);
+                  const signMeta = c.emp_code === LI_YU_EMP
                     ? `<span class="pill ${c.rev_edu_code ? 'pill-success' : 'pill-muted'}">科教科:${c.rev_edu_code ? '已签' : '待签'}</span>`
                     : (c.is_teaching_group
                         ? `<span class="pill ${c.rev_base_code ? 'pill-success' : 'pill-muted'}">基地:${c.rev_base_code || '待签'}</span> <span class="pill ${c.rev_edu_code ? 'pill-success' : 'pill-muted'}">科教科:${c.rev_edu_code || '待签'}</span>`
-                        : '<span class="pill pill-muted">单方终审即可</span>');
+                        : '<span class="pill pill-muted">单方终审(李宇或科教科)</span>');
                   return `
                   <tr>
                     <td class="col-faculty"><span class="num" style="color:var(--primary);font-weight:700;">${esc(c.emp_code || '')}</span> <strong>${esc(c.faculty_name)}</strong></td>
@@ -791,8 +809,8 @@ window.ViewsEval = (() => {
                     <td style="font-size:12px;">${esc(c.combined_note || c.evidence_note || '暂无')}</td>
                     <td>
                       <div class="btn-group">
-                        <button class="btn btn-sm btn-success" data-rev-tc="${c.id}" data-dec="approved">通过</button>
-                        <button class="btn btn-sm btn-danger" data-rev-tc="${c.id}" data-dec="rejected">退回</button>
+                        <button class="btn btn-sm btn-success" data-rev-tc="${c.id}" data-dec="approved" ${canReview ? '' : 'disabled'}>通过</button>
+                        <button class="btn btn-sm btn-danger" data-rev-tc="${c.id}" data-dec="rejected" ${canReview ? '' : 'disabled'}>退回</button>
                       </div>
                     </td>
                   </tr>

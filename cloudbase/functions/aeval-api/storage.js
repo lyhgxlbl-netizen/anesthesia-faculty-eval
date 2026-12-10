@@ -6,6 +6,27 @@ const path = require('path');
 const COLLECTION_NAME = process.env.AEVAL_COLLECTION || 'aeval_kv';
 const DOC_ID = process.env.AEVAL_DOC_ID || 'main_state_v8';
 
+function isEmptyPlainObject(value) {
+  return Boolean(value)
+    && typeof value === 'object'
+    && !Array.isArray(value)
+    && Object.getPrototypeOf(value) === Object.prototype
+    && Object.keys(value).length === 0;
+}
+
+/**
+ * CloudBase document update merges fields, and the SDK drops empty objects,
+ * so writing tableC: {} leaves the stored map in place. An empty tableC must
+ * be sent as a field remove so the stored 教管 scores are actually deleted.
+ * removeField() is db.command.remove (or a test double). The returned object
+ * is only the database payload; callers keep the logical state separately.
+ */
+function cloudBaseUpdatePayload(working, removeField) {
+  const { _id, ...payload } = working;
+  if (!isEmptyPlainObject(payload.tableC)) return payload;
+  return { ...payload, tableC: removeField() };
+}
+
 function readEnv(env, key) {
   const value = env && env[key];
   return typeof value === 'string' && value.trim() ? value.trim() : '';
@@ -119,11 +140,30 @@ function createCloudBaseStore() {
         }
         working.version = expectedVersion + 1;
         working.updatedAt = new Date().toISOString();
-        const { _id: _omit, ...payload } = working;
-        const upd = await coll.where({ _id: DOC_ID, version: expectedVersion }).update(payload);
+        const clearingTableC = isEmptyPlainObject(working.tableC);
+        const dbPayload = cloudBaseUpdatePayload(working, () => db.command.remove());
+        const upd = await coll.where({ _id: DOC_ID, version: expectedVersion }).update(dbPayload);
         const updatedCount = Number(upd?.updated ?? upd?.stats?.updated ?? 1);
         if (updatedCount > 0) {
-          return { state: { _id: DOC_ID, ...payload }, result: outcome ? outcome.result : undefined };
+          const { _id: _ignored, ...logical } = working;
+          let state = { _id: DOC_ID, ...logical };
+          if (clearingTableC) {
+            try {
+              const freshRes = await coll.where({ _id: DOC_ID }).limit(1).get();
+              const fresh = freshRes && Array.isArray(freshRes.data) ? freshRes.data[0] : null;
+              if (fresh) {
+                state = fresh;
+                if (!state.tableC || typeof state.tableC !== 'object' || Array.isArray(state.tableC)) {
+                  state.tableC = {};
+                }
+              } else {
+                state.tableC = {};
+              }
+            } catch (_) {
+              state.tableC = {};
+            }
+          }
+          return { state, result: outcome ? outcome.result : undefined };
         }
       }
       throw new Error('并发写入冲突，请稍后重试');
@@ -217,6 +257,8 @@ function createAutoStore(options = {}) {
 module.exports = {
   COLLECTION_NAME,
   DOC_ID,
+  isEmptyPlainObject,
+  cloudBaseUpdatePayload,
   resolveCloudBaseInitOptions,
   createCloudBaseStore,
   createLocalStore,

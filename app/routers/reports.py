@@ -140,6 +140,7 @@ def get_cross_review_queue(cycle_id: int, token: str | None = Depends(get_token_
                     d,
                     bool(d["is_teaching_group"]),
                     str(d["emp_code"]) == BASE_DIRECTOR_EMP_CODE,
+                    str(d["emp_code"]),
                 )
             )
             table_c.append(d)

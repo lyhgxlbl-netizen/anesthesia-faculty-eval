@@ -23,15 +23,17 @@ from app.models import (
 )
 from app.recusal import (
     BASE_DIRECTOR_EMP_CODE,
-    TABLE_C_FINAL_REVIEWERS,
+    EDU_OFFICE_ACTOR,
     assert_can_approve_target,
     assert_can_edit_table_c_module,
     assert_can_final_review_table_c,
     assert_cycle_mutable,
     assert_not_self_eval,
+    can_final_review_table_c_target,
+    designated_base_side_code,
     get_token_header,
     initial_review_status_for_target,
-    is_base_side_reviewer,
+    is_designated_base_side_reviewer,
     is_edu_side_reviewer,
     require_roles,
     resolve_actor,
@@ -278,6 +280,7 @@ def list_table_c(
                 d,
                 bool(d["is_teaching_group"]),
                 str(d["emp_code"]) == BASE_DIRECTOR_EMP_CODE,
+                str(d["emp_code"]),
             )
             d.update(comp)
             out.append(d)
@@ -300,10 +303,12 @@ def _save_table_c_row(
     rev_edu_code: str = "",
     rev_edu_at: str = "",
 ) -> tuple[int, dict[str, Any]]:
+    emp_row = conn.execute("SELECT emp_code FROM faculty_roster WHERE id = ?", (faculty_id,)).fetchone()
     comp = compute_table_c_modules(
         {**raw_fields, "veto_flag": int(veto_flag)},
         is_teaching_group,
         is_base_director,
+        str(emp_row["emp_code"]) if emp_row else None,
     )
     ts = now_iso()
     conn.execute(
@@ -412,11 +417,6 @@ def upsert_table_c(
         require_roles(actor, {"secretary", "director"})
         assert_cycle_mutable(conn, req.cycle_id)
         assert_not_self_eval(actor, req.faculty_id, "录入本人表B教管评分")
-        if actor.emp_code not in TABLE_C_FINAL_REVIEWERS:
-            raise HTTPException(
-                status_code=403,
-                detail="分工权限隔离：日常录入请使用专属模块接口，整表核准提交仅限基地主任及科教科执行",
-            )
 
         target = conn.execute(
             "SELECT emp_code, is_teaching_group FROM faculty_roster WHERE id = ?",
@@ -424,11 +424,16 @@ def upsert_table_c(
         ).fetchone()
         if not target:
             raise HTTPException(status_code=404, detail="师资不存在")
+        if not can_final_review_table_c_target(actor, str(target["emp_code"]), bool(target["is_teaching_group"])):
+            raise HTTPException(
+                status_code=403,
+                detail="分工权限隔离：整表提交仅限该被评人的指定基地侧复核人或科教科执行",
+            )
 
         is_tg = bool(target["is_teaching_group"])
         is_dir = str(target["emp_code"]) == BASE_DIRECTOR_EMP_CODE
         raw_fields = req.model_dump()
-        comp = compute_table_c_modules(raw_fields, is_tg, is_dir)
+        comp = compute_table_c_modules(raw_fields, is_tg, is_dir, str(target["emp_code"]))
         if comp["mgmt_total"] < 70.0 and not comp["combined_note"]:
             raise HTTPException(status_code=422, detail="表B得分低于70分时，须在依据说明中填写明确扣分依据")
 
@@ -446,7 +451,7 @@ def upsert_table_c(
             if not comp["missing_evidence"]:
                 if is_edu_side_reviewer(actor):
                     rev_edu_code, rev_edu_at = actor.emp_code, ts_now
-                elif is_base_side_reviewer(actor):
+                elif is_designated_base_side_reviewer(actor, str(target["emp_code"]), True):
                     rev_base_code, rev_base_at = actor.emp_code, ts_now
         elif comp["missing_evidence"]:
             review_status = "pending"
@@ -454,7 +459,7 @@ def upsert_table_c(
             review_status = "approved"
             if is_edu_side_reviewer(actor):
                 rev_edu_code, rev_edu_at = actor.emp_code, ts_now
-            elif is_base_side_reviewer(actor):
+            elif is_designated_base_side_reviewer(actor, str(target["emp_code"]), False):
                 rev_base_code, rev_base_at = actor.emp_code, ts_now
 
         cid, comp = _save_table_c_row(
@@ -579,7 +584,7 @@ def review_table_c(
         is_tg = bool(tgt["is_teaching_group"])
         tgt_code = str(tgt["emp_code"])
         is_dir = tgt_code == BASE_DIRECTOR_EMP_CODE
-        comp = compute_table_c_modules(dict(row), is_tg, is_dir)
+        comp = compute_table_c_modules(dict(row), is_tg, is_dir, tgt_code)
 
         ts_now = now_iso()
         if req.decision == "rejected":
@@ -609,7 +614,7 @@ def review_table_c(
 
         if is_edu_side_reviewer(actor):
             rev_edu_code, rev_edu_at = actor.emp_code, ts_now
-        elif is_base_side_reviewer(actor):
+        elif is_designated_base_side_reviewer(actor, tgt_code, is_tg):
             rev_base_code, rev_base_at = actor.emp_code, ts_now
 
         if is_dir:
@@ -617,15 +622,23 @@ def review_table_c(
             new_status = "approved"
             msg = "已由科教科(EDU001)独立复核通过"
         elif is_tg:
-            # 其余教管成员强制 基地侧(非本人) + 科教科(EDU001) 双签齐备方生效
-            has_base = bool(rev_base_code and rev_base_code != tgt_code)
-            has_edu = bool(rev_edu_code)
+            # 教管成员：指定基地侧（徐时好本人为李宇，其余含韩晓东为徐时好）+ 科教科双签
+            expected_base = designated_base_side_code(tgt_code, True)
+            has_base = bool(rev_base_code and rev_base_code == expected_base and rev_base_code != tgt_code)
+            has_edu = rev_edu_code == EDU_OFFICE_ACTOR["emp_code"]
+            if not has_base:
+                rev_base_code, rev_base_at = "", ""
             if has_base and has_edu:
                 new_status = "approved"
                 msg = f"联合双签完成（基地 {rev_base_code} + 科教科 {rev_edu_code}），表B已正式生效"
             else:
                 new_status = "pending_cross_review"
-                waiting = "科教科(EDU001)" if has_base else "基地主任/非本人督导"
+                if has_base:
+                    waiting = "科教科(EDU001)"
+                elif expected_base == BASE_DIRECTOR_EMP_CODE:
+                    waiting = "基地主任李宇(2000725)"
+                else:
+                    waiting = "教学主任徐时好(2006022)"
                 msg = f"已记录{'科教科' if actor.is_edu_office else '基地侧'}签核，仍须{waiting}联合复核通过后方可生效"
         else:
             new_status = "approved"
@@ -681,7 +694,7 @@ def toggle_veto_table_c(
         ts_now = now_iso()
         if is_tg and not is_dir:
             # 教管成员触发/解除一票否决也须走双签确认
-            rev_base_code = actor.emp_code if is_base_side_reviewer(actor) else ""
+            rev_base_code = actor.emp_code if is_designated_base_side_reviewer(actor, str(tgt["emp_code"]), True) else ""
             rev_base_at = ts_now if rev_base_code else ""
             rev_edu_code = actor.emp_code if is_edu_side_reviewer(actor) else ""
             rev_edu_at = ts_now if rev_edu_code else ""

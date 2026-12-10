@@ -282,6 +282,7 @@ def import_ledger_rows(
                     },
                     is_tg,
                     bool(tgt_row and tgt_row["emp_code"] == "2000725"),
+                    str(tgt_row["emp_code"]) if tgt_row else None,
                 )
                 st = initial_review_status_for_target(conn, fid)
                 conn.execute(
