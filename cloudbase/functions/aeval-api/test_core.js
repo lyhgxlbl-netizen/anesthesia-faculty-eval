@@ -80,15 +80,50 @@ async function runTests() {
   });
   assert.strictEqual(anonBlocked.statusCode, 401);
 
+  const maintainer = jsonBody(await handle({
+    method: 'POST',
+    path: '/auth/login',
+    bodyObj: { emp_code: '2004820', password: '88888888' },
+  }));
+  const importedRes = await handle({
+    method: 'POST',
+    path: '/resident/roster-import',
+    headers: { 'X-Eval-Token': maintainer.token },
+    bodyObj: { students: [{ emp_code: 't99001', name: '测试学员' }] },
+  });
+  assert.strictEqual(importedRes.statusCode, 200);
+  const imported = jsonBody(importedRes);
+  const assigned = imported.state.students.find((s) => s.emp_code === 't99001');
+  assert.match(assigned.anon_code, /^AN-[A-Z2-9]{6}$/);
+  assert.strictEqual(imported.state.students.length, 1);
+
+  const otherAdmin = jsonBody(await handle({
+    method: 'POST',
+    path: '/auth/login',
+    bodyObj: { emp_code: '2000725', password: '88888888' },
+  }));
+  assert.strictEqual(otherAdmin.state.students, undefined);
+
   const stuLogin = jsonBody(await handle({
     method: 'POST',
     path: '/auth/login',
-    bodyObj: { emp_code: '2025073', password: '88888888' },
+    bodyObj: { emp_code: 't99001', password: '88888888' },
   }));
-  assert.strictEqual(stuLogin.actor.name, '吴恩慧');
-  assert.strictEqual(stuLogin.actor.anon_code, 'AN-4F8C21');
+  assert.strictEqual(stuLogin.actor.name, '测试学员');
+  assert.strictEqual(stuLogin.actor.anon_code, assigned.anon_code);
   assert.strictEqual(stuLogin.actor.is_resident, true);
+  assert.strictEqual(stuLogin.state.students.length, 1);
+  assert.strictEqual(stuLogin.state.students[0].emp_code, 't99001');
   const stuHeaders = { 'X-Eval-Token': stuLogin.token };
+
+  const beforeOpen = await handle({
+    method: 'POST',
+    path: '/resident/table-a',
+    headers: stuHeaders,
+    bodyObj: { fid: 5, month: '2026-12', a1: 22, a2: 22, a3: 22, a4: 22 },
+  });
+  assert.strictEqual(beforeOpen.statusCode, 403);
+  process.env.AEVAL_EVAL_OPEN_AT = '2020-01-01T00:00:00.000Z';
 
   const badPii = await handle({
     method: 'POST',
@@ -115,7 +150,7 @@ async function runTests() {
   });
   assert.strictEqual(okTa.statusCode, 200);
   assert.strictEqual(jsonBody(okTa).record.total, 80);
-  assert.strictEqual(jsonBody(okTa).record.rater_code, 'AN-4F8C21');
+  assert.strictEqual(jsonBody(okTa).record.rater_code, assigned.anon_code);
 
   // 4. Ordinary teacher login & strict <3 comment masking + zero passwordHashes exposure
   const teacherLogin = await handle({

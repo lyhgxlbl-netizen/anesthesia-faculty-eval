@@ -71,46 +71,82 @@ function verifyPasswordLocal(plain, stored) {
   return timingSafeHexEqual(actual, parts[2]);
 }
 
-const EVAL_OPEN_AT = '2026-12-10T04:30:00.000Z';
+const EVAL_OPEN_AT = '2026-12-24T16:00:00.000Z';
+const STALE_EVAL_OPEN_PREFIXES = ['2026-12-10T04:30:00', '2026-12-27T16:00:00'];
 const REMINDER_MS = 7 * 24 * 60 * 60 * 1000;
 const MAINTAINER_EMP = '2004820';
-const STUDENT_ACCOUNTS = [
-  { id: 101, emp_code: '2025073', name: '吴恩慧', anon_code: 'AN-4F8C21' },
-  { id: 102, emp_code: '2025077', name: '徐涛', anon_code: 'AN-9B2E74' },
-  { id: 103, emp_code: 'zp26025', name: '陈福', anon_code: 'AN-1D6A03' },
-  { id: 104, emp_code: '2025076', name: '田仪', anon_code: 'AN-7C5F88' },
-  { id: 105, emp_code: '2024057', name: '张净', anon_code: 'AN-2E9D16' },
-  { id: 106, emp_code: '2024059', name: '赵正义', anon_code: 'AN-8A1C47' },
-  { id: 107, emp_code: 'zp26027', name: '洪钧剑', anon_code: 'AN-3F7B52' },
-  { id: 108, emp_code: 'zp26028', name: '华英杰', anon_code: 'AN-6D4E90' },
-  { id: 109, emp_code: '2024055', name: '肖可', anon_code: 'AN-5B8A33' },
-  { id: 110, emp_code: 'zp26029', name: '邱书妲', anon_code: 'AN-0C2F61' },
-  { id: 111, emp_code: '2024058', name: '丁美娟', anon_code: 'AN-4A9E17' },
-  { id: 112, emp_code: '2025074', name: '蔡瑞洋', anon_code: 'AN-7E1D28' },
-  { id: 113, emp_code: '2024056', name: '俞琳彦', anon_code: 'AN-9C3B45' },
-  { id: 114, emp_code: '2025039', name: '朱婷', anon_code: 'AN-2A6F80' },
-  { id: 115, emp_code: 'zp26030', name: '诸葛若怀', anon_code: 'AN-8D5C12' },
-  { id: 116, emp_code: '2025075', name: '侯怡茹', anon_code: 'AN-1B7E39' },
-  { id: 117, emp_code: 'zp26026', name: '陈茗佳', anon_code: 'AN-6F0A54' },
-];
+const ANON_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+function canonicalOpenAt() {
+  const override = String(process.env.AEVAL_EVAL_OPEN_AT || '').trim();
+  if (override && Number.isFinite(Date.parse(override))) return new Date(Date.parse(override)).toISOString();
+  return EVAL_OPEN_AT;
+}
 
 function ensureResidentAccounts(draft) {
-  const rosterCodes = new Set((draft.roster || []).map((f) => f.emp_code));
   if (!Array.isArray(draft.students)) draft.students = [];
-  const have = new Set(draft.students.map((s) => s.emp_code));
-  STUDENT_ACCOUNTS.forEach((s) => {
-    if (rosterCodes.has(s.emp_code) || have.has(s.emp_code)) return;
-    draft.students.push({ ...s });
-    have.add(s.emp_code);
-  });
   if (!draft.passwordHashes) draft.passwordHashes = {};
-  draft.students.forEach((s) => {
-    if (!draft.passwordHashes[s.emp_code]) {
-      draft.passwordHashes[s.emp_code] = hashPasswordLocal(DEFAULT_INIT_PW);
-    }
-  });
-  if (!draft.evalOpenAt) draft.evalOpenAt = EVAL_OPEN_AT;
+  const next = canonicalOpenAt();
+  const current = String(draft.evalOpenAt || '');
+  const stale = !current || STALE_EVAL_OPEN_PREFIXES.some((prefix) => current.startsWith(prefix)) || current !== next;
+  if (stale) draft.evalOpenAt = next;
   return draft;
+}
+
+function newAnonCode(used) {
+  for (let attempt = 0; attempt < 30; attempt++) {
+    const bytes = crypto.randomBytes(6);
+    let body = '';
+    for (let i = 0; i < 6; i++) body += ANON_ALPHABET[bytes[i] % ANON_ALPHABET.length];
+    const code = `AN-${body}`;
+    if (!used.has(code)) return code;
+  }
+  throw HttpError(500, '无法分配匿名编码');
+}
+
+function importResidentRoster(draft, rows, rotate) {
+  ensureResidentAccounts(draft);
+  if (!Array.isArray(rows) || !rows.length) throw HttpError(400, '学员名册为空');
+  if (rotate) {
+    const studentCodes = new Set((draft.students || []).map((s) => s.anon_code));
+    const usedByScores = (draft.tableA || []).some((x) => studentCodes.has(x.rater_code));
+    if (usedByScores) throw HttpError(400, '已有学员评价记录，不能更换匿名编码');
+  }
+  const rosterCodes = new Set((draft.roster || []).map((f) => f.emp_code));
+  const byEmp = new Map((draft.students || []).map((s) => [s.emp_code, s]));
+  const used = new Set((draft.students || []).map((s) => s.anon_code));
+  let nextId = (draft.students || []).reduce((m, s) => Math.max(m, Number(s.id) || 0), 100);
+  let created = 0;
+  let rotated = 0;
+  rows.forEach((raw) => {
+    const emp = String(raw.emp_code || '').trim();
+    const name = String(raw.name || '').trim();
+    if (!emp || !name) throw HttpError(400, '学员名册需要工号和姓名');
+    if (emp !== emp.toLowerCase()) throw HttpError(400, '工号中的字母须为小写');
+    if (rosterCodes.has(emp)) throw HttpError(400, `工号 ${emp} 与已有师资登录冲突`);
+    let stu = byEmp.get(emp);
+    if (!stu) {
+      const code = newAnonCode(used);
+      used.add(code);
+      stu = { id: ++nextId, emp_code: emp, name, anon_code: code };
+      draft.students.push(stu);
+      byEmp.set(emp, stu);
+      if (!draft.passwordHashes[emp]) draft.passwordHashes[emp] = hashPasswordLocal(DEFAULT_INIT_PW);
+      created += 1;
+      return;
+    }
+    stu.name = name;
+    if (rotate) {
+      used.delete(stu.anon_code);
+      const code = newAnonCode(used);
+      used.add(code);
+      stu.anon_code = code;
+      rotated += 1;
+    }
+    if (!draft.passwordHashes[emp]) draft.passwordHashes[emp] = hashPasswordLocal(DEFAULT_INIT_PW);
+  });
+  draft.nextId = Math.max(Number(draft.nextId) || 500, nextId);
+  return { imported: rows.length, created, rotated };
 }
 
 function buildPasswordHashes(roster, legacyPasswords) {
@@ -832,6 +868,8 @@ function resolveAction(method, rawPath, query, bodyObj) {
     '/aeval-api/public-roster': 'public_roster',
     '/resident/table-a': 'resident_table_a',
     '/aeval-api/resident/table-a': 'resident_table_a',
+    '/resident/roster-import': 'resident_roster_import',
+    '/aeval-api/resident/roster-import': 'resident_roster_import',
     '/auth/login': 'auth_login',
     '/aeval-api/auth/login': 'auth_login',
     '/auth/change-password': 'auth_change_password',
@@ -1061,6 +1099,9 @@ function createHandler(store) {
 
         const out = await store.mutateState(createInitialState, (draft) => {
           ensureResidentAccounts(draft);
+          if (Date.now() < Date.parse(draft.evalOpenAt)) {
+            throw HttpError(403, '评价尚未开放。开始时间为北京时间 2026-12-25 00:00');
+          }
           const actor = requireAuth(draft, token);
           if (actor.system_role !== 'resident' || !actor.anon_code) {
             throw HttpError(403, '请使用学员账号登录后再提交评价');
@@ -1133,6 +1174,28 @@ function createHandler(store) {
           isDefaultPassword: password === DEFAULT_INIT_PW && !actor.is_edu_office,
           state: projectStateForActor(s, actor),
           version: Number(s.version || 1),
+        });
+      }
+
+      if (action === 'resident_roster_import') {
+        if (upperMethod !== 'POST') throw HttpError(405, '仅支持 POST 导入学员名册');
+        if (!token) throw HttpError(401, '请先登录');
+        const rows = Array.isArray(payload.students) ? payload.students : [];
+        const rotate = payload.rotate === true;
+        let summary = null;
+        let updatedActor = null;
+        const out = await store.mutateState(createInitialState, (draft) => {
+          const actor = requireAuth(draft, token);
+          updatedActor = actor;
+          if (actor.emp_code !== MAINTAINER_EMP) throw HttpError(403, '仅系统维护管理员可导入学员名册');
+          summary = importResidentRoster(draft, rows, rotate);
+          return { result: summary };
+        });
+        return jsonResp(200, {
+          ok: true,
+          message: `已导入学员名册 ${summary.imported} 人，新匿名编码只保存在云端`,
+          summary,
+          state: projectStateForActor(out.state, updatedActor),
         });
       }
 

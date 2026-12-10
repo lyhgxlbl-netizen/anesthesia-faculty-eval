@@ -397,43 +397,21 @@
     const CLOUD_TOKEN_KEY = 'anesthesia_cloud_token_v1';
     const DEFAULT_INIT_PW = '88888888';
     const WEIGHTS = { resident: 0.50, self: 0, peer: 0, mgmt: 0.50 };
-    const EVAL_OPEN_AT = '2026-12-10T04:30:00.000Z';
+    const EVAL_OPEN_AT = '2026-12-24T16:00:00.000Z';
+    const STALE_EVAL_OPEN_PREFIXES = ['2026-12-10T04:30:00', '2026-12-27T16:00:00'];
     const REMINDER_MS = 7 * 24 * 60 * 60 * 1000;
     const MAINTAINER_EMP = '2004820';
-    const STUDENT_ACCOUNTS = [
-      { id: 101, emp_code: '2025073', name: '吴恩慧', anon_code: 'AN-4F8C21' },
-      { id: 102, emp_code: '2025077', name: '徐涛', anon_code: 'AN-9B2E74' },
-      { id: 103, emp_code: 'zp26025', name: '陈福', anon_code: 'AN-1D6A03' },
-      { id: 104, emp_code: '2025076', name: '田仪', anon_code: 'AN-7C5F88' },
-      { id: 105, emp_code: '2024057', name: '张净', anon_code: 'AN-2E9D16' },
-      { id: 106, emp_code: '2024059', name: '赵正义', anon_code: 'AN-8A1C47' },
-      { id: 107, emp_code: 'zp26027', name: '洪钧剑', anon_code: 'AN-3F7B52' },
-      { id: 108, emp_code: 'zp26028', name: '华英杰', anon_code: 'AN-6D4E90' },
-      { id: 109, emp_code: '2024055', name: '肖可', anon_code: 'AN-5B8A33' },
-      { id: 110, emp_code: 'zp26029', name: '邱书妲', anon_code: 'AN-0C2F61' },
-      { id: 111, emp_code: '2024058', name: '丁美娟', anon_code: 'AN-4A9E17' },
-      { id: 112, emp_code: '2025074', name: '蔡瑞洋', anon_code: 'AN-7E1D28' },
-      { id: 113, emp_code: '2024056', name: '俞琳彦', anon_code: 'AN-9C3B45' },
-      { id: 114, emp_code: '2025039', name: '朱婷', anon_code: 'AN-2A6F80' },
-      { id: 115, emp_code: 'zp26030', name: '诸葛若怀', anon_code: 'AN-8D5C12' },
-      { id: 116, emp_code: '2025075', name: '侯怡茹', anon_code: 'AN-1B7E39' },
-      { id: 117, emp_code: 'zp26026', name: '陈茗佳', anon_code: 'AN-6F0A54' },
-    ];
     function ensureResidentAccounts(db) {
-      if (!db.students) db.students = [];
-      const rosterCodes = new Set((db.roster || []).map(f => f.emp_code));
-      const have = new Set(db.students.map(s => s.emp_code));
-      STUDENT_ACCOUNTS.forEach(s => {
-        if (rosterCodes.has(s.emp_code) || have.has(s.emp_code)) return;
-        db.students.push({ ...s });
-        have.add(s.emp_code);
-      });
-      if (!db.passwordHashes) db.passwordHashes = {};
-      db.students.forEach(s => {
-        if (!db.passwordHashes[s.emp_code]) db.passwordHashes[s.emp_code] = hashPasswordLocal(DEFAULT_INIT_PW);
-      });
-      if (!db.evalOpenAt) db.evalOpenAt = EVAL_OPEN_AT;
+      if (!Array.isArray(db.students)) db.students = [];
+      const open = String(db.evalOpenAt || '');
+      const parsed = Date.parse(open);
+      const earlier = Number.isFinite(parsed) && parsed < Date.parse(EVAL_OPEN_AT);
+      if (!open || earlier || STALE_EVAL_OPEN_PREFIXES.some(prefix => open.startsWith(prefix))) db.evalOpenAt = EVAL_OPEN_AT;
       return db;
+    }
+    function submissionsOpen(now) {
+      const open = Date.parse((DB && DB.evalOpenAt) || EVAL_OPEN_AT);
+      return Number.isFinite(open) && (now || Date.now()) >= open;
     }
     function studentActor(stu) {
       return {
@@ -1605,24 +1583,32 @@
     }
 
     function maintainerReminderHtml() {
-      if (!isMaintainer(currentActor) || !reminderDue()) return '';
-      const rows = (DB.students || []).map(s => ({ ...s, prog: residentProgress(s.anon_code) })).filter(s => s.prog.missing.length);
+      if (!isMaintainer(currentActor)) return '';
+      const due = reminderDue();
+      const rows = due ? (DB.students || []).map(s => ({ ...s, prog: residentProgress(s.anon_code) })).filter(s => s.prog.missing.length) : [];
       return `
-        <div id="resident-overdue" class="card" style="margin-bottom:14px;border-color:#F59E0B;">
+        <div id="resident-admin" class="card" style="margin-bottom:14px;">
           <div class="card-hdr"><div>
-            <h2 class="card-title">学员未评提醒（仅系统维护管理员可见）</h2>
-            <p class="card-sub">评价已开放满 7 天。下列学员尚未评完 16 位在岗带教老师。</p>
+            <h2 class="card-title">学员名册导入（仅系统维护管理员）</h2>
+            <p class="card-sub">把工号和姓名贴在下面并导入。匿名编码由云端生成后固定保存，不会写进页面源码。评价开放时间为北京时间 2026-12-25 00:00。</p>
           </div></div>
-          ${rows.length ? `<div class="table-wrap"><table>
-            <thead><tr><th>学员</th><th>工号</th><th>匿名编码</th><th class="num">还剩</th><th>未评带教老师</th></tr></thead>
-            <tbody>${rows.map(s => `<tr>
-              <td>${esc(s.name)}</td>
-              <td class="num">${esc(s.emp_code)}</td>
-              <td class="num">${esc(s.anon_code)}</td>
-              <td class="num">${s.prog.missing.length}</td>
-              <td>${s.prog.missing.map(f => esc(fmtFaculty(f))).join('、')}</td>
-            </tr>`).join('')}</tbody>
-          </table></div>` : '<p class="card-sub">全部学员均已评完 16 位在岗带教老师。</p>'}
+          <form id="resident-import" class="form-grid">
+            <div class="field full-col"><label>名册 JSON（仅工号和姓名）</label><textarea id="resident-import-json" placeholder='[{"emp_code":"工号","name":"姓名"}]'></textarea></div>
+            <div class="full-col"><button type="submit" class="btn btn-primary">导入到云端</button></div>
+          </form>
+          ${due ? `
+            <div id="resident-overdue" style="margin-top:12px;">
+              <h3 class="card-title">学员未评提醒</h3>
+              <p class="card-sub">评价已开放满 7 天。下列学员尚未评完 16 位在岗带教老师。</p>
+              ${rows.length ? `<div class="table-wrap"><table>
+                <thead><tr><th>学员</th><th>工号</th><th>匿名编码</th><th class="num">还剩</th><th>未评带教老师</th></tr></thead>
+                <tbody>${rows.map(s => `<tr>
+                  <td>${esc(s.name)}</td><td class="num">${esc(s.emp_code)}</td><td class="num">${esc(s.anon_code)}</td>
+                  <td class="num">${s.prog.missing.length}</td>
+                  <td>${s.prog.missing.map(f => esc(fmtFaculty(f))).join('、')}</td>
+                </tr>`).join('')}</tbody>
+              </table></div>` : '<p class="card-sub">全部学员均已评完 16 位在岗带教老师。</p>'}
+            </div>` : ''}
         </div>`;
     }
 
@@ -1765,6 +1751,22 @@
       };
       sInp?.addEventListener('input', applyFilter);
       gSel?.addEventListener('change', applyFilter);
+      const importForm = document.getElementById('resident-import');
+      if (importForm) {
+        importForm.onsubmit = (e) => {
+          e.preventDefault();
+          if (!isCloudEnabled()) return toast('请先连接云端。学员名册和匿名编码只写入云数据库', 'warn');
+          let students;
+          try { students = JSON.parse(document.getElementById('resident-import-json').value); }
+          catch (_) { return toast('名册 JSON 无法解析', 'err'); }
+          if (!Array.isArray(students)) return toast('名册必须是数组', 'err');
+          cloudCall('resident_roster_import', { students, rotate: false }, 'POST').then((res) => {
+            if (res.state) applyCloudState(res.state);
+            toast(res.message || '学员名册已导入云端');
+            renderAll();
+          }).catch((err) => toast(err.message || '导入失败', 'err'));
+        };
+      }
     }
 
     // ==================== Table A: 6-Step Progressive Card Flow ====================
@@ -2015,6 +2017,7 @@
           const fid = document.getElementById('ta-fid').value;
           const month = document.getElementById('ta-month').value;
           if (!currentActor || !currentActor.is_resident) return toast('请先使用学员账号登录后再评价', 'err');
+          if (!submissionsOpen()) return toast('评价尚未开放。开始时间为北京时间 2026-12-25 00:00', 'warn');
           if (!fid) return toast('请先选择您当月的带教老师', 'warn');
           taWizard.fid = fid;
           taWizard.month = month;
@@ -2120,6 +2123,7 @@
         if (fSub) fSub.onsubmit = (e) => {
           e.preventDefault();
           if (!currentActor || !currentActor.is_resident) return toast('请先使用学员账号登录后再评价', 'err');
+          if (!submissionsOpen()) return toast('评价尚未开放。开始时间为北京时间 2026-12-25 00:00', 'warn');
           taWizard.code = currentActor.anon_code;
           if (!taWizard.fid) return toast('请先返回第 1 步选择带教老师', 'warn');
           const curStats = taStats();
