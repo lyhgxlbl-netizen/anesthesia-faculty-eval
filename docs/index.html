@@ -1231,7 +1231,17 @@
       });
       const allVA = DB.tableA.filter(x => x.valid);
       const appTCComps = all.filter(r => r.tcStatus === 'approved').map(r => r.tcComp);
-      const avg = (arr, k) => arr.length ? +(arr.reduce((s,x)=>s+x[k],0)/arr.length).toFixed(1) : 0;
+      // 缺任一逐题分就整项留空。普通带教的云端表A只保留 total/valid，不能拿本人那几份冒充科室均分。
+      const avg = (arr, k) => {
+        if (!arr.length) return 0;
+        const nums = [];
+        for (const x of arr) {
+          const v = Number(x[k]);
+          if (!Number.isFinite(v)) return null;
+          nums.push(v);
+        }
+        return +(nums.reduce((s, n) => s + n, 0) / nums.length).toFixed(1);
+      };
       const dimAvgs = [
         { label:'学员评价·带教态度', avg: avg(allVA,'a1'), max:25 },
         { label:'学员评价·带教内容', avg: avg(allVA,'a2'), max:25 },
@@ -1415,6 +1425,7 @@
         ];
       }
       return [
+        { id:'dashboard', ico: ICO.chart, label:'年度汇总与分析' },
         { id:'personal', ico: ICO.user, label:'我的个人评价与PDCA' },
       ];
     }
@@ -1597,12 +1608,12 @@
 
       const desc = isFullAdmin(a)
         ? '全权限账号：可查看全科年度汇总、维护名册、管理表A与表B分工考核与导入导出（本人表B仍受利益回避硬约束）。'
-        : '带教老师个人权限：可查阅本人评价诊断与匿名合并建议。';
+        : '带教老师：可查看全科年度汇总、排名、等级与加权总分，以及本人个人评价与PDCA。不能评价、录入或复核。';
       roleBanner.innerHTML = `${ICO.shield}<span><strong>${esc(fmtFaculty(a))}（${esc(a.role_label)}）</strong>：${desc}</span>`;
 
       const root = document.getElementById('view-root');
       const ev = evaluateAll();
-      if (activeTab === 'dashboard' && isFullAdmin(a)) renderDashboard(root, ev);
+      if (activeTab === 'dashboard') renderDashboard(root, ev);
       else if (activeTab === 'table_a' && isFullAdmin(a)) renderTableAView(root);
       else if (activeTab === 'table_c' && isFullAdmin(a)) renderTableCView(root);
       else if (activeTab === 'roster' && isFullAdmin(a)) renderRosterView(root);
@@ -1644,6 +1655,9 @@
       const f1 = v => v === null || v === undefined ? '-' : Number(v).toFixed(1);
       const recentTwo = DB.roster.filter(f => f.active_months < 12).map(f => f.name).join('、') || '全员满周期';
       const isBlankState = DB.tableA.length === 0 && DB.tableB.length === 0 && Object.keys(DB.tableC).length === 0;
+      const summaryReader = !isFullAdmin(currentActor);
+      const shownDims = ev.dimAvgs.filter(d => d.avg !== null);
+      const omittedItemAvgs = ev.dimAvgs.length - shownDims.length;
       root.innerHTML = `
         ${isBlankState ? `
           <div class="banner-info" style="margin-bottom:14px;">
@@ -1663,7 +1677,9 @@
           <div class="card-hdr">
             <div>
               <h2 class="card-title">${ICO.chart} 2026 年度师资评价汇总表（${ev.all.length}位）</h2>
-              <p class="card-sub">点击「工号 姓名」看个人诊断；本机填报实时保存，多终端可用「同步与导出」安全 JSON 合并（不含密码）。</p>
+              <p class="card-sub">${summaryReader
+                ? '这里是全科排名、等级和加权总分。点自己的姓名可打开本人个人评价与PDCA；其他人的个人诊断不开放。'
+                : '点击「工号 姓名」看个人诊断；本机填报实时保存，多终端可用「同步与导出」安全 JSON 合并（不含密码）。'}</p>
             </div>
             <div class="btn-row">
               <button onclick="downloadCsv('full')" class="btn btn-sm">导出年度汇总CSV</button>
@@ -1738,9 +1754,9 @@
           </div>
 
           <div class="card">
-            <div class="card-hdr"><h3 class="card-title">10 项核心维度均分（表A四维 + 表B六大模块）</h3></div>
+            <div class="card-hdr"><h3 class="card-title">${omittedItemAvgs ? '核心维度均分（当前账号可见项）' : '10 项核心维度均分（表A四维 + 表B六大模块）'}</h3></div>
             <div style="display:flex;flex-direction:column;gap:9px;margin-bottom:14px;">
-              ${ev.dimAvgs.map(d => {
+              ${shownDims.map(d => {
                 const pct = d.max ? Math.min(100, (d.avg / d.max) * 100) : 0;
                 return `
                   <div>
@@ -1752,6 +1768,7 @@
                   </div>
                 `;
               }).join('')}
+              ${omittedItemAvgs ? '<p class="card-sub" style="margin:4px 0 0;">学员评价的逐题均分不在这个账号里。排名、等级和加权总分仍按学员 50% 与教管 50% 的汇总分计算。</p>' : ''}
             </div>
             <div style="padding-top:10px;border-top:1px solid var(--border-soft);font-size:12px;color:var(--muted);line-height:1.75;">
               <strong style="color:var(--navy);">参数设置基准：</strong>

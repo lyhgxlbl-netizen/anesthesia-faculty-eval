@@ -8,6 +8,8 @@ const {
   createHandler,
   TABLE_C_MODULES,
   computeTableC,
+  createInitialState,
+  projectStateForActor,
   createInitialRosterAndPasswords,
   designatedBaseSideCode,
   reconcileTableCSignatures,
@@ -18,6 +20,71 @@ const { createServer, main } = require('./index');
 
 function jsonBody(res) {
   return res.body ? JSON.parse(res.body) : {};
+}
+
+function medianOf(arr) {
+  if (!arr.length) return null;
+  const s = [...arr].sort((a, b) => a - b);
+  const mid = Math.floor(s.length / 2);
+  return +(s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2).toFixed(1);
+}
+
+// Mirrors docs/index.html evaluateAll for the annual summary only.
+// Table B stays out of the 50/50 total, but its presence still marks a faculty as started.
+function annualSummaryRows(state) {
+  const roster = (state.roster || []).filter((f) => f.status === 'active');
+  const tableA = state.tableA || [];
+  const tableB = state.tableB || [];
+  const tableC = state.tableC || {};
+  const validMeans = [];
+  roster.forEach((f) => {
+    const va = tableA.filter((x) => x.fid === f.id && x.valid);
+    if (va.length >= 3) validMeans.push(va.reduce((sum, x) => sum + Number(x.total), 0) / va.length);
+  });
+  const deptMedian = medianOf(validMeans);
+  const rows = roster.map((f) => {
+    const tc = tableC[f.id];
+    const tcComp = computeTableC(f, tc);
+    let mgmtScore = null;
+    let veto = false;
+    if (tc && tc.status === 'approved') {
+      mgmtScore = tcComp.total;
+      veto = Boolean(tc.veto);
+    }
+    const selfArr = tableB.filter((x) => x.fid === f.id && x.type === 'self');
+    const peerArr = tableB.filter((x) => x.fid === f.id && x.type === 'peer');
+    const va = tableA.filter((x) => x.fid === f.id && x.valid);
+    const hasAnyRawEval = va.length > 0 || selfArr.length > 0 || peerArr.length > 0 || mgmtScore !== null;
+    const rawA = va.length ? +(va.reduce((sum, x) => sum + Number(x.total), 0) / va.length).toFixed(1) : null;
+    const dataInsuff = hasAnyRawEval && va.length < 3;
+    const effA = !hasAnyRawEval ? null : (dataInsuff ? (deptMedian ?? rawA) : rawA);
+    const comps = [[effA, 0.5], [mgmtScore, 0.5]];
+    const pw = comps.reduce((sum, [v, w]) => sum + (v !== null && w > 0 ? w : 0), 0);
+    const total = pw > 0
+      ? +(comps.reduce((sum, [v, w]) => sum + (v !== null && w > 0 ? v * w : 0), 0) / pw).toFixed(1)
+      : null;
+    const coreComplete = mgmtScore !== null && effA !== null;
+    return {
+      id: f.id,
+      effA,
+      mgmtScore,
+      total,
+      dataInsuff,
+      veto,
+      eligible: f.active_months >= 6 && !veto && total !== null && coreComplete,
+      trainee_months: f.trainee_months || 0,
+    };
+  });
+  const ranked = rows.filter((r) => r.eligible).sort((a, b) =>
+    (b.total - a.total)
+    || ((b.mgmtScore || 0) - (a.mgmtScore || 0))
+    || ((b.effA || 0) - (a.effA || 0))
+    || ((b.trainee_months || 0) - (a.trainee_months || 0))
+    || (a.id - b.id));
+  const rankById = new Map(ranked.map((r, idx) => [r.id, idx + 1]));
+  return rows
+    .map((r) => ({ ...r, rank: rankById.get(r.id) || null }))
+    .sort((a, b) => a.id - b.id);
 }
 
 function assertCorsPreflight(res, label) {
@@ -864,6 +931,89 @@ async function runTests() {
   });
   assert.strictEqual(tcbPairWins.secretId, 'tcb-sid-synthetic');
   assert.strictEqual(tcbPairWins.secretKey, 'tcb-skey-synthetic');
+
+  // Ordinary teachers already receive the summary numbers the annual rank uses.
+  // Do not widen that payload with names, anon codes, or unmasked comments.
+  const rankState = createInitialState();
+  rankState.students = [{ id: 901, emp_code: 'SYN99001', name: '合成学员甲', anon_code: 'AN-SYNTH-01' }];
+  const ta = (fid, total, comment) => ({
+    id: rankState.tableA.length + 1,
+    fid,
+    emp_code: rankState.roster.find((f) => f.id === fid).emp_code,
+    rater_code: `AN-SYN-${fid}-${rankState.tableA.length + 1}`,
+    month: '2026-12',
+    a1: 20, a2: 20, a3: 20, a4: total - 60,
+    total,
+    valid: true,
+    comments: comment,
+  });
+  [90, 92, 88].forEach((total) => rankState.tableA.push(ta(1, total, '他人评语不要下发')));
+  [80, 82, 84].forEach((total) => rankState.tableA.push(ta(5, total, '本人评语满三份可见')));
+  [70, 72, 74].forEach((total) => rankState.tableA.push(ta(11, total, '他人评语不要下发')));
+  rankState.tableA.push(ta(9, 60, '单份评语不要下发'));
+  [95, 96, 94].forEach((total) => rankState.tableA.push(ta(15, total, '他人评语不要下发')));
+  [86, 86, 86].forEach((total) => rankState.tableA.push(ta(16, total, '他人评语不要下发')));
+  [78, 78, 78].forEach((total) => rankState.tableA.push(ta(3, total, '待复核评语不要下发')));
+  rankState.tableB.push({ id: 1, fid: 4, emp_code: '2010384', type: 'self', evalId: 4, total: 88, b1: 22 });
+  const approved = (extra) => ({
+    ethics_deduct: 0,
+    ethics_note: '合成依据原文',
+    sched_status: '正常排课',
+    n_skill: 2, n_round: 1, n_case: 1, n_lecture: 1, n_super: 1,
+    research_score: 6,
+    act_note: '',
+    exam_deduct: 1,
+    norm_deduct: 1,
+    norm_note: '',
+    meeting_attend: '否',
+    meeting_deduct: 0,
+    meeting_note: '',
+    super_raw: '12',
+    super_note: '督导原文',
+    veto: false,
+    status: 'approved',
+    ...extra,
+  });
+  rankState.tableC = {
+    1: approved({ meeting_attend: '是', meeting_deduct: 1, n_skill: 4, research_score: 10, super_raw: '80' }),
+    2: approved({ veto: true, ethics_note: '否决依据原文' }),
+    3: approved({ status: 'pending_cross_review', ethics_note: '未通过依据原文' }),
+    5: approved({ ethics_note: '本人依据原文', super_note: '本人督导原文' }),
+    6: approved({ sched_status: '客观未排课', super_raw: '未评分', ethics_note: '' , super_note: '' }),
+    9: approved({ n_skill: 1, research_score: 2, exam_deduct: 4 }),
+    11: approved({ n_skill: 1, research_score: 1, exam_deduct: 6, norm_deduct: 4 }),
+    15: approved({ n_skill: 3, research_score: 8 }),
+    16: approved({ n_skill: 3, research_score: 8 }),
+  };
+  const viewer = rankState.roster.find((f) => f.emp_code === '2007112');
+  const projected = projectStateForActor(rankState, viewer);
+  assert.strictEqual(projected.cloudScoped, 'teacher');
+  assert.strictEqual(projected.students, undefined);
+  assert.strictEqual(projected.passwordHashes, undefined);
+  assert.deepStrictEqual(annualSummaryRows(projected), annualSummaryRows(rankState));
+  const projectedJson = JSON.stringify(projected);
+  assert.ok(!projectedJson.includes('合成学员甲'));
+  assert.ok(!projectedJson.includes('AN-SYNTH-01'));
+  assert.ok(!projectedJson.includes('SYN99001'));
+  assert.ok(!projectedJson.includes('他人评语不要下发'));
+  assert.ok(!projectedJson.includes('单份评语不要下发'));
+  assert.ok(!projectedJson.includes('合成依据原文'));
+  assert.ok(!projectedJson.includes('否决依据原文'));
+  assert.ok(projectedJson.includes('本人评语满三份可见'));
+  assert.ok(projectedJson.includes('本人依据原文'));
+  projected.tableA.filter((x) => x.fid !== viewer.id).forEach((x) => {
+    assert.strictEqual(x.comments, undefined);
+    assert.strictEqual(x.rater_code, undefined);
+    assert.strictEqual(x.a1, undefined);
+    assert.strictEqual(typeof x.total, 'number');
+    assert.strictEqual(x.valid, true);
+  });
+  projected.tableA.filter((x) => x.fid === viewer.id).forEach((x) => {
+    assert.strictEqual(x.rater_code, 'ANON');
+  });
+  assert.strictEqual(projected.tableC['1'].ethics_note, '已提交依据');
+  assert.strictEqual(projected.tableC['6'].ethics_note, '');
+  assert.strictEqual(projected.tableC['5'].ethics_note, '本人依据原文');
 
   console.log('ALL CLOUDBASE AEVAL-API CORE TESTS PASSED');
 }

@@ -308,18 +308,30 @@ def run_e2e() -> None:
                 wpage.click("#btn-logout")
                 wpage.wait_for_selector("#f-login")
 
-                # Regular teacher 1991427 林峥 -> only personal PDCA, no self/peer form
+                # Regular teacher 1991427 林峥 -> summary plus own PDCA, no scoring or roster entry
                 wpage.fill("#inp-emp", "1991427")
                 wpage.fill("#inp-pwd", "88888888")
                 wpage.click('#f-login button[type="submit"]')
-                wpage.wait_for_selector("#nav-tabs .tab-btn")
-                assert wpage.locator("#nav-tabs .tab-btn").count() == 1
-                assert "个人评价" in wpage.locator("#nav-tabs").inner_text()
-                assert "自评" not in wpage.locator("#nav-tabs").inner_text()
-                assert "同行" not in wpage.locator("#nav-tabs").inner_text()
+                wpage.wait_for_selector("#dash-tbody tr")
+                nav_txt = wpage.locator("#nav-tabs").inner_text()
+                assert wpage.locator("#nav-tabs .tab-btn").count() == 2
+                assert "年度汇总" in nav_txt and "个人评价" in nav_txt
+                assert "自评" not in nav_txt and "同行" not in nav_txt
+                assert "名册" not in nav_txt and "同步" not in nav_txt and "表B" not in nav_txt
                 assert wpage.locator("#pb-submit-btn").count() == 0
                 assert wpage.locator("#sb-submit-btn").count() == 0
+                assert wpage.locator("#f-tc-mod").count() == 0
+                assert wpage.locator("#resident-import").count() == 0
                 assert "学员评价 50%" in wpage.locator(".hdr-sub").inner_text()
+                assert wpage.locator("#dash-tbody tr").count() == 16
+                wpage.locator("#dash-tbody .link-btn", has_text="黄晓敏").click()
+                wpage.wait_for_selector(".toast.pill-warning")
+                assert "仅可查看本人" in wpage.locator(".toast.pill-warning").last.inner_text()
+                assert wpage.locator("#dash-tbody").count() == 1
+                wpage.locator("#nav-tabs button", has_text="个人评价").click()
+                personal_txt = wpage.locator("#view-root").inner_text()
+                assert "个人评价诊断" in personal_txt and "1991427 林峥" in personal_txt
+                assert "黄晓敏" not in personal_txt
                 wpage.click("#btn-logout")
                 wpage.wait_for_selector("#f-login")
 
