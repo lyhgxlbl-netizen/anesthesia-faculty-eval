@@ -121,7 +121,8 @@ def run_e2e() -> None:
                 page.goto(url, wait_until="networkidle")
                 page.wait_for_selector("#form-login")
                 gate_text = page.locator("body").inner_text()
-                assert "工号登录" in gate_text and "88888888" in gate_text and "出科评价" in gate_text
+                assert "规培医生、带教师资与教管共用此登录" in gate_text and "88888888" in gate_text
+                assert "工号登录" not in gate_text and "出科评价" not in gate_text
                 assert "17位在培规培学员" not in gate_text
                 assert "规培学员评价（表A" not in gate_text
 
