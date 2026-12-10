@@ -389,8 +389,60 @@ class TestScoringEngineV2(unittest.TestCase):
         self.assertEqual(res1["research_dev"], 5.0)
         self.assertEqual(res1["mgmt_total"], 66.0)
         self.assertTrue(res1["missing_evidence"])
-        self.assertEqual(res1["verdict"], "⚠️缺督导/扣分依据")
+        self.assertEqual(res1["verdict"], "需改进")
         self.assertEqual(res1["recusal_req"], "常规终审(基地主任李宇或科教科核准)")
+
+        # Missing notes no longer replace the score grade. Veto still overrides it.
+        high = compute_table_c_modules(
+            {
+                "ethics_deduct": 0, "sched_status": "正常排课", "n_skill": 5,
+                "exam_deduct": 0, "norm_deduct": 0, "meeting_attend": "否",
+                "super_raw": "15", "research_score": 10, "veto_flag": 0,
+            },
+            is_teaching_group=False,
+            is_base_director=False,
+        )
+        self.assertEqual(high["mgmt_total"], 95.0)
+        self.assertTrue(high["missing_evidence"])
+        self.assertEqual(high["verdict"], "优秀")
+
+        good = compute_table_c_modules(
+            {
+                "ethics_deduct": 0, "sched_status": "正常排课", "n_skill": 5,
+                "exam_deduct": 0, "norm_deduct": 0, "meeting_attend": "否",
+                "super_raw": "未评分", "research_score": 6, "veto_flag": 0,
+            },
+            is_teaching_group=False,
+            is_base_director=False,
+        )
+        self.assertEqual(good["mgmt_total"], 85.0)
+        self.assertTrue(good["missing_evidence"])
+        self.assertEqual(good["verdict"], "良好")
+
+        passed = compute_table_c_modules(
+            {
+                "ethics_deduct": 0, "sched_status": "正常排课", "n_skill": 4,
+                "exam_deduct": 0, "norm_deduct": 2, "meeting_attend": "否",
+                "super_raw": "未评分", "research_score": 0, "veto_flag": 0,
+            },
+            is_teaching_group=False,
+            is_base_director=False,
+        )
+        self.assertEqual(passed["mgmt_total"], 75.0)
+        self.assertFalse(passed["missing_evidence"])
+        self.assertEqual(passed["verdict"], "合格")
+
+        vetoed = compute_table_c_modules(
+            {
+                "ethics_deduct": 0, "sched_status": "正常排课", "n_skill": 5,
+                "exam_deduct": 0, "norm_deduct": 0, "meeting_attend": "否",
+                "super_raw": "15", "research_score": 10, "veto_flag": 1,
+            },
+            is_teaching_group=False,
+            is_base_director=False,
+        )
+        self.assertTrue(vetoed["missing_evidence"])
+        self.assertEqual(vetoed["verdict"], "一票否决(不合格)")
 
         res_tg = compute_table_c_modules(
             {

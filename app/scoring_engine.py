@@ -131,8 +131,6 @@ def compute_table_c_modules(
     veto = bool(tc.get("veto_flag", 0))
     if veto:
         verdict = "一票否决(不合格)"
-    elif missing_evidence:
-        verdict = "⚠️缺督导/扣分依据"
     elif mgmt_total >= 90.0:
         verdict = "优秀"
     elif mgmt_total >= 80.0:
@@ -416,10 +414,6 @@ def evaluate_cycle(conn: sqlite3.Connection, cycle_id: int) -> dict[str, Any]:
                 mgmt_base = tc_comp["mgmt_total"]
                 mgmt_bonus = 0.0
                 mgmt_score = tc_comp["mgmt_total"]
-                if mgmt_score >= float(cfg["mgmt_high_evidence_threshold"]) and not tc_comp["combined_note"]:
-                    warnings.append("⚠️缺督导/扣分依据(表B≥85分)")
-                if mgmt_score < float(cfg["mgmt_low_evidence_threshold"]) and not tc_comp["combined_note"]:
-                    warnings.append("⚠️缺督导/扣分依据(表B<70分)")
                 if veto_flag:
                     warnings.append("触发一票否决：直接判定不合格")
             elif mgmt_status == "rejected":

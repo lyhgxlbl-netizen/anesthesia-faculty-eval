@@ -604,7 +604,7 @@ def review_table_c(
         if comp["missing_evidence"]:
             raise HTTPException(
                 status_code=422,
-                detail="⚠️缺督导/扣分依据：总分≥85或<70须补充客观依据后方可归档通过",
+                detail="总分≥85或<70须补充客观依据后方可归档通过",
             )
 
         rev_base_code = str(row["rev_base_code"] or "")

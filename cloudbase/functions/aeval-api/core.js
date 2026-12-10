@@ -1609,7 +1609,7 @@ function createHandler(store) {
 
           const comp = computeTableC(tgt, cur);
           if (comp.missingEvidence) {
-            throw HttpError(400, '⚠️缺督导/扣分依据：总分≥85或<70须补充客观依据后方可归档通过');
+            throw HttpError(400, '总分≥85或<70须补充客观依据后方可归档通过');
           }
           if (isEduSideReviewer(actor)) {
             cur.rev_edu_code = actor.emp_code;

@@ -1164,7 +1164,6 @@
       const missingEvidence = (total >= 85 || total < 70) && !combinedNote;
       let verdict;
       if (tc.veto) verdict = '一票否决(不合格)';
-      else if (missingEvidence) verdict = '⚠️缺督导/扣分依据';
       else if (total >= 90) verdict = '优秀';
       else if (total >= 80) verdict = '良好';
       else if (total >= 70) verdict = '合格';
@@ -1240,7 +1239,6 @@
           mgmtBon = 0;
           mgmtScore = tcComp.total;
           veto = approvedTc.some(x => x.tc.veto);
-          if (tcComp.missingEvidence) warns.push('⚠️缺督导/扣分依据');
           if (veto) warns.push('触发一票否决');
           if (tcComps.length > approvedTc.length) warns.push('另有表B尚未签核通过，未计入教管均分');
         } else if (tcComps.length) {
@@ -3233,7 +3231,7 @@
       if (dec !== 'rejected') {
         const comp = computeTableC(fid, cur);
         if (comp.missingEvidence) {
-          return toast('⚠️缺督导/扣分依据：总分≥85或<70须补充客观依据后方可归档通过', 'err');
+          return toast('总分≥85或<70须补充客观依据后方可归档通过', 'err');
         }
       }
       adminCloudMutate('table_c_review', adminPeriodPayload({ fid: +fid, decision: dec }), () => {
