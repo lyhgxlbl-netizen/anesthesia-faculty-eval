@@ -2064,7 +2064,7 @@
       const periodTitle = periodNoun(periodKind);
       const ratedIds = new Set((DB.tableA || []).filter(x => x.valid !== false && currentActor && x.rater_code === currentActor.anon_code && tableAPeriodKind(x) === periodKind && String(x.month || '') === String(taWizard.month)).map(x => Number(x.fid)));
       const choices = (periodKind === 'quarter' || periodKind === 'year') ? active.filter(f => !ratedIds.has(Number(f.id))) : active;
-      const step1Title = periodKind === 'month' ? 'Step 1 · 选择带教老师与安心确认' : `Step 1 · 选择本${periodKind === 'quarter' ? '季' : '年'}要评价的老师`;
+      const step1Title = periodKind === 'month' ? 'Step 1 · 选择带教老师确认' : `Step 1 · 选择本${periodKind === 'quarter' ? '季' : '年'}要评价的老师`;
       const step1Sub = periodKind === 'month'
         ? '请核对当月实际带教您的临床指导老师（工号 + 姓名），系统采用 6 步渐进填报、无预填分值。'
         : `${periodTitle}必须评价全部在岗老师。请选择一位尚未评价的老师。评完一位不算完成，须评完全部才算完成。评分标准与月评相同。`;
@@ -2077,7 +2077,7 @@
           <div class="row-between">
             <div style="font-size:13px;font-weight:700;color:var(--navy);">
               表A ${periodTitle} · 第 <span id="ta-step-num">${step}</span> / 6 步
-              <span style="font-weight:500;color:var(--muted);margin-left:6px;">${step === 1 ? '身份与安心确认' : (step <= 5 ? TABLE_A_RUBRIC[step-2].short : '总分回显与轻量评语')}</span>
+              <span style="font-weight:500;color:var(--muted);margin-left:6px;">${step === 1 ? '身份确认' : (step <= 5 ? TABLE_A_RUBRIC[step-2].short : '总分回显与轻量评语')}</span>
             </div>
             <div style="display:flex;align-items:center;gap:8px;white-space:nowrap;">
               <span class="pill pill-muted" id="ta-ans-badge">已选 ${st.answeredCount}/20 题</span>
@@ -2984,7 +2984,7 @@
           ${tcActiveViewTab === 'review' ? `
             <div style="margin-bottom:14px;">
               <p class="card-sub" style="margin-bottom:10px;">
-                利益回避硬锁：<strong>基地主任李宇本人</strong>须由<strong>科教科复核员(EDU001)</strong>独立复核；<strong>教学主任徐时好本人</strong>须由<strong>李宇(2000725) + 科教科</strong>双签，徐时好不能自签；<strong>其余教管成员（含韩晓东）</strong>须由<strong>徐时好(2006022) + 科教科(EDU001)</strong>双签，韩晓东不再是基地侧签核人；<strong>普通带教</strong>仍由李宇或科教科单方终审，徐时好不终审普通带教；总分≥85或&lt;70缺依据禁止归档。
+                利益回避硬锁：<strong>基地主任李宇本人</strong>须由<strong>科教科复核员(EDU001)</strong>独立复核；<strong>教学主任徐时好本人</strong>须由<strong>李宇(2000725) + 科教科</strong>双签，徐时好不能自签；<strong>其余教管成员（含韩晓东）</strong>须由<strong>徐时好(2006022) + 科教科(EDU001)</strong>双签，韩晓东不再是基地侧签核人；<strong>普通带教</strong>仍由李宇或科教科单方终审，徐时好不终审普通带教。
               </p>
               ${pending.length ? pending.map(([fid, tc]) => {
                 const f = DB.roster.find(x => x.id === +fid);
@@ -3228,12 +3228,6 @@
       if (!canFinalReviewEvaluatee(currentActor, tgt)) return toast('🔒 权限隔离：基地侧签核须由指定复核人执行（徐时好由李宇签，其余教管由徐时好签；普通带教终审仍为李宇或科教科）', 'warn');
       const cur = readAdminTableC(fid, currentAdminKind());
       if (!cur) return toast('表B记录不存在', 'err');
-      if (dec !== 'rejected') {
-        const comp = computeTableC(fid, cur);
-        if (comp.missingEvidence) {
-          return toast('总分≥85或<70须补充客观依据后方可归档通过', 'err');
-        }
-      }
       adminCloudMutate('table_c_review', adminPeriodPayload({ fid: +fid, decision: dec }), () => {
         const nowIso = new Date().toISOString();
 

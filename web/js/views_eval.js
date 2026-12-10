@@ -172,7 +172,7 @@ window.ViewsEval = (() => {
           <div class="row-between">
             <div style="font-size:13px;font-weight:700;color:var(--navy);">
               表A 规培出科评价 · 第 <span id="ta-step-num">${step}</span> / 6 步
-              <span style="font-weight:500;color:var(--muted);margin-left:6px;">${step === 1 ? '身份与安心确认' : (step <= 5 ? TABLE_A_RUBRIC[step - 2].short : '总分回显与轻量评语')}</span>
+              <span style="font-weight:500;color:var(--muted);margin-left:6px;">${step === 1 ? '身份确认' : (step <= 5 ? TABLE_A_RUBRIC[step - 2].short : '总分回显与轻量评语')}</span>
             </div>
             <div style="display:flex;align-items:center;gap:8px;white-space:nowrap;">
               <span class="pill pill-muted" id="ta-ans-badge">已选 ${st.answeredCount}/20 题</span>
@@ -196,7 +196,7 @@ window.ViewsEval = (() => {
           <div class="card">
             <div class="card-header">
               <div>
-                <h2 class="card-title">Step 1 · 身份选择与安心确认</h2>
+                <h2 class="card-title">Step 1 · 身份选择确认</h2>
                 <p class="card-sub">17 位在培规培学员免登录扫码填报；共 6 步渐进引导，取消默认勾选，按临床客观体验真实评分。</p>
               </div>
             </div>

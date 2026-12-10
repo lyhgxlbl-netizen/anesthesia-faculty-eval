@@ -433,14 +433,11 @@ def upsert_table_c(
         is_tg = bool(target["is_teaching_group"])
         is_dir = str(target["emp_code"]) == BASE_DIRECTOR_EMP_CODE
         raw_fields = req.model_dump()
-        comp = compute_table_c_modules(raw_fields, is_tg, is_dir, str(target["emp_code"]))
-        if comp["mgmt_total"] < 70.0 and not comp["combined_note"]:
-            raise HTTPException(status_code=422, detail="表B得分低于70分时，须在依据说明中填写明确扣分依据")
 
         ts_now = now_iso()
         rev_base_code, rev_base_at, rev_edu_code, rev_edu_at = "", "", "", ""
         if is_dir:
-            if actor.is_edu_office and not comp["missing_evidence"]:
+            if actor.is_edu_office:
                 review_status = "approved"
                 rev_edu_code, rev_edu_at = actor.emp_code, ts_now
             else:
@@ -448,13 +445,10 @@ def upsert_table_c(
         elif is_tg:
             # 其余教管成员强制基地侧 + 科教科联合双签，单次整表提交最多只记操作方半签，不可一步生效
             review_status = "pending_cross_review"
-            if not comp["missing_evidence"]:
-                if is_edu_side_reviewer(actor):
-                    rev_edu_code, rev_edu_at = actor.emp_code, ts_now
-                elif is_designated_base_side_reviewer(actor, str(target["emp_code"]), True):
-                    rev_base_code, rev_base_at = actor.emp_code, ts_now
-        elif comp["missing_evidence"]:
-            review_status = "pending"
+            if is_edu_side_reviewer(actor):
+                rev_edu_code, rev_edu_at = actor.emp_code, ts_now
+            elif is_designated_base_side_reviewer(actor, str(target["emp_code"]), True):
+                rev_base_code, rev_base_at = actor.emp_code, ts_now
         else:
             review_status = "approved"
             if is_edu_side_reviewer(actor):
@@ -584,7 +578,6 @@ def review_table_c(
         is_tg = bool(tgt["is_teaching_group"])
         tgt_code = str(tgt["emp_code"])
         is_dir = tgt_code == BASE_DIRECTOR_EMP_CODE
-        comp = compute_table_c_modules(dict(row), is_tg, is_dir, tgt_code)
 
         ts_now = now_iso()
         if req.decision == "rejected":
@@ -600,12 +593,6 @@ def review_table_c(
             )
             write_audit(conn, actor.emp_code, actor.system_role, "review_table_c_rejected", "table_c", record_id, {"note": req.review_note})
             return {"id": record_id, "review_status": "rejected", "reviewer": actor.name, "message": "表B已退回重评，既有的复核签核已清零"}
-
-        if comp["missing_evidence"]:
-            raise HTTPException(
-                status_code=422,
-                detail="总分≥85或<70须补充客观依据后方可归档通过",
-            )
 
         rev_base_code = str(row["rev_base_code"] or "")
         rev_base_at = str(row["rev_base_at"] or "")
