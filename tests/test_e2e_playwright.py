@@ -33,7 +33,11 @@ def _walk_table_a_6_steps(page, form_sel: str, fid_sel: str, code_sel: str, targ
     fac_val = page.locator(f'{fid_sel} option', has_text=target_option_text).get_attribute("value")
     assert fac_val, f"Option '{target_option_text}' not found in {fid_sel}"
     page.select_option(fid_sel, fac_val)
-    page.fill(code_sel, "X2026-777")
+    code_box = page.locator(code_sel)
+    if code_box.get_attribute("readonly") is None:
+        page.fill(code_sel, "X2026-777")
+    else:
+        assert code_box.input_value().startswith("AN-")
     page.click("#ta-step1-next")
 
     # Step 2: Verify NO default pre-selected scores & missing-answer validation + low-score drawer
@@ -116,7 +120,7 @@ def run_e2e() -> None:
                 page.goto(url, wait_until="networkidle")
                 page.wait_for_selector("#form-login")
                 gate_text = page.locator("body").inner_text()
-                assert "17位在培规培学员专用" in gate_text and "88888888" in gate_text
+                assert "17位在培规培学员" in gate_text and "88888888" in gate_text and "须登录" in gate_text
 
                 # 1b. Admin logs in right on boot -> verifies clean initial state (0 scores, 0 ranked, 待评价)
                 page.fill("#inp-emp", "2000725")
@@ -130,9 +134,12 @@ def run_e2e() -> None:
                 page.click("#btn-logout")
                 page.wait_for_selector("#form-login")
 
-                # 2. Resident No-Login 6-Step Table A Flow -> scores 吴昭君 (2012541)
-                page.click("#btn-enter-resident")
-                assert page.locator("#nav-strip").is_hidden(), "Residents must not see admin nav tabs"
+                # 2. Student login 吴恩慧 (2025073) then 6-step Table A for 吴昭君 (2012541)
+                page.fill("#inp-emp", "2025073")
+                page.fill("#inp-pwd", "88888888")
+                page.click('#form-login button[type="submit"]')
+                page.wait_for_selector("#resident-progress")
+                assert "AN-4F8C21" in page.locator("#resident-progress").inner_text()
                 _walk_table_a_6_steps(page, "#form-table-a", "#ta-fid", "#ta-code", "2012541 吴昭君")
                 page.click('#form-table-a-submit button[type="submit"]')
                 page.locator(".toast.ok", has_text="匿名入库").wait_for()
@@ -257,8 +264,11 @@ def run_e2e() -> None:
                 wpage.click("#btn-logout")
                 wpage.wait_for_selector("#f-login")
 
-                # Resident no-login 6-step Table A submit for 2004867 吴柳青
-                wpage.click("#btn-enter-resident")
+                # Student 吴恩慧 logs in and completes Table A for 2004867 吴柳青
+                wpage.fill("#inp-emp", "2025073")
+                wpage.fill("#inp-pwd", "88888888")
+                wpage.click('#f-login button[type="submit"]')
+                wpage.wait_for_selector("#resident-progress")
                 _walk_table_a_6_steps(wpage, "#f-ta-step1", "#ta-fid", "#ta-code", "2004867 吴柳青")
                 wpage.click('#f-ta-submit button[type="submit"]')
                 wpage.locator(".toast.pill-success", has_text="匿名提交").wait_for()

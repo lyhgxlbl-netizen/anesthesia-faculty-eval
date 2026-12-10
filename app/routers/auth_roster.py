@@ -64,7 +64,30 @@ def login(req: LoginRequest) -> dict[str, Any]:
             """,
             (emp,),
         ).fetchone()
-        if not row or not verify_password(pwd, str(row["password_hash"] or "")):
+        if not row:
+            from app.residents import resident_by_emp
+
+            stu = resident_by_emp(conn, emp)
+            if not stu or not verify_password(pwd, str(stu["password_hash"] or "")):
+                raise HTTPException(status_code=401, detail="工号或密码错误，请核对工号与密码（初始密码 88888888）")
+            write_audit(conn, emp, "resident", "login_success", "auth", emp, {})
+            return {
+                "token": sign_token(emp),
+                "actor": {
+                    "id": int(stu["id"]),
+                    "emp_code": stu["emp_code"],
+                    "name": stu["name"],
+                    "title": "",
+                    "role_label": "规培学员",
+                    "system_role": "resident",
+                    "is_teaching_group": False,
+                    "is_edu_office": False,
+                    "is_resident": True,
+                    "anon_code": stu["anon_code"],
+                    "is_default_password": pwd == DEFAULT_INIT_PASSWORD,
+                },
+            }
+        if not verify_password(pwd, str(row["password_hash"] or "")):
             raise HTTPException(status_code=401, detail="工号或密码错误，请核对工号与密码（初始密码 88888888）")
         actor_dict = _strip_secret(dict(row))
         actor_dict["is_edu_office"] = False
@@ -84,6 +107,18 @@ def change_password(
         actor = resolve_actor(conn, token)
         if actor.is_edu_office:
             raise HTTPException(status_code=400, detail="内置科教科账号密码通过服务器环境变量配置")
+        if actor.is_resident:
+            row = conn.execute(
+                "SELECT password_hash FROM resident_accounts WHERE emp_code = ?", (actor.emp_code,)
+            ).fetchone()
+            if not row or not verify_password(req.old_password.strip(), str(row["password_hash"] or "")):
+                raise HTTPException(status_code=401, detail="原密码不正确")
+            conn.execute(
+                "UPDATE resident_accounts SET password_hash = ? WHERE emp_code = ?",
+                (hash_password(req.new_password.strip()), actor.emp_code),
+            )
+            write_audit(conn, actor.emp_code, actor.system_role, "change_password", "resident", actor.id, {})
+            return {"changed": True}
         row = conn.execute(
             "SELECT password_hash FROM faculty_roster WHERE id = ?", (actor.id,)
         ).fetchone()
@@ -110,6 +145,8 @@ def get_me(token: str | None = Depends(get_token_header)) -> dict[str, Any]:
             "system_role": actor.system_role,
             "is_teaching_group": actor.is_teaching_group,
             "is_edu_office": actor.is_edu_office,
+            "is_resident": actor.is_resident,
+            "anon_code": actor.anon_code if actor.is_resident else "",
         }
 
 

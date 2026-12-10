@@ -16,6 +16,9 @@ window.EvalApp = (() => {
 
   function getTabsForActor(actor) {
     if (!actor) return [];
+    if (actor.system_role === 'resident' || actor.is_resident) {
+      return [{ id: 'resident_form', label: '🎓 我的学员评价(表A)' }];
+    }
     if (actor.is_resident_guest) {
       return [];
     }
@@ -50,20 +53,18 @@ window.EvalApp = (() => {
       <div class="grid-2" style="max-width:920px;margin:20px auto;align-items:stretch;">
         <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;border:2px solid #2563EB;background:linear-gradient(180deg,#EFF6FF 0%,#FFFFFF 42%);">
           <div>
-            <span class="pill pill-primary" style="margin-bottom:10px;">17位在培规培学员专用 · 无需登录</span>
-            <h2 class="card-title" style="font-size:20px;margin-bottom:8px;">🎓 规培学员出科匿名评价（表A · 权重 50%）</h2>
+            <span class="pill pill-primary" style="margin-bottom:10px;">17位在培规培学员 · 须登录</span>
+            <h2 class="card-title" style="font-size:20px;margin-bottom:8px;">🎓 规培学员评价（表A · 权重 50%）</h2>
             <p class="card-sub" style="font-size:13px;line-height:1.7;">
-              规培学员出科当天扫码进入，<strong>无需账号密码登录</strong>，直接选择您当月的带教老师完成评价即可。
+              本年度须使用<strong>学员工号</strong>登录。系统分配固定匿名编码，提交时自动附上，不能修改。
             </p>
             <ul style="font-size:13px;color:var(--muted);padding-left:18px;line-height:1.8;margin:12px 0;">
-              <li>覆盖全部 <strong>16 位</strong>在岗带教老师（工号+姓名清晰核对）</li>
-              <li>系统自动生成匿名流水号，严禁填写真实姓名</li>
-              <li>单人有效份数不足 3 份时绝不向带教老师展示原话</li>
+              <li>账号为工号，初始密码 <strong>88888888</strong></li>
+              <li>登录后显示已评、未评人数和未评老师</li>
+              <li>免登录提交已关闭，以往记录仍保留</li>
             </ul>
           </div>
-          <button id="btn-enter-resident" type="button" class="btn btn-primary" style="width:100%;padding:12px;font-size:15px;">
-            🎓 我是规培学员 · 免登录进入评价
-          </button>
+          <p class="card-sub" style="margin:0;">请在右侧使用工号和密码登录。</p>
         </div>
 
         <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;">
@@ -84,13 +85,12 @@ window.EvalApp = (() => {
             </form>
           </div>
           <div style="font-size:12px;color:var(--muted);margin-top:14px;padding-top:10px;border-top:1px solid var(--border-soft);">
-            权限说明：仅基地教管授权成员拥有全科管理权限；其余带教师资登录后仅可查看本人评价诊断。
+            权限说明：学员使用工号登录后评价；带教老师仅可查看本人评价诊断；未评对照仅系统维护管理员可见。
           </div>
         </div>
       </div>
     `;
 
-    document.getElementById('btn-enter-resident').onclick = () => enterResidentMode();
     document.getElementById('form-login').onsubmit = async (e) => {
       e.preventDefault();
       const fd = new FormData(e.target);
@@ -179,9 +179,11 @@ window.EvalApp = (() => {
     });
 
     const a = state.actor;
-    const roleDesc = isFullAdmin(a)
+    const roleDesc = a.system_role === 'resident'
+      ? `学员账号：匿名编码 ${a.anon_code || ''} 由系统分配，不可修改。`
+      : (isFullAdmin(a)
       ? '全权限账号：可查看全科年度汇总与结果分析、维护师资名册与工号、管理表A与表B评分与导入导出（本人表B仍受利益回避约束）。'
-      : '带教老师个人权限：可查阅本人评价诊断与匿名建议。';
+      : '带教老师个人权限：可查阅本人评价诊断与匿名建议。');
     const banner = document.getElementById('role-banner');
     banner.style.display = 'flex';
     banner.innerHTML = `
@@ -238,7 +240,7 @@ window.EvalApp = (() => {
 
     const params = new URLSearchParams(window.location.search);
     if (params.get('mode') === 'resident') {
-      await enterResidentMode();
+      renderLoginGate();
       return;
     }
 

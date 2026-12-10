@@ -397,6 +397,64 @@
     const CLOUD_TOKEN_KEY = 'anesthesia_cloud_token_v1';
     const DEFAULT_INIT_PW = '88888888';
     const WEIGHTS = { resident: 0.50, self: 0, peer: 0, mgmt: 0.50 };
+    const EVAL_OPEN_AT = '2026-12-10T04:30:00.000Z';
+    const REMINDER_MS = 7 * 24 * 60 * 60 * 1000;
+    const MAINTAINER_EMP = '2004820';
+    const STUDENT_ACCOUNTS = [
+      { id: 101, emp_code: '2025073', name: '吴恩慧', anon_code: 'AN-4F8C21' },
+      { id: 102, emp_code: '2025077', name: '徐涛', anon_code: 'AN-9B2E74' },
+      { id: 103, emp_code: 'zp26025', name: '陈福', anon_code: 'AN-1D6A03' },
+      { id: 104, emp_code: '2025076', name: '田仪', anon_code: 'AN-7C5F88' },
+      { id: 105, emp_code: '2024057', name: '张净', anon_code: 'AN-2E9D16' },
+      { id: 106, emp_code: '2024059', name: '赵正义', anon_code: 'AN-8A1C47' },
+      { id: 107, emp_code: 'zp26027', name: '洪钧剑', anon_code: 'AN-3F7B52' },
+      { id: 108, emp_code: 'zp26028', name: '华英杰', anon_code: 'AN-6D4E90' },
+      { id: 109, emp_code: '2024055', name: '肖可', anon_code: 'AN-5B8A33' },
+      { id: 110, emp_code: 'zp26029', name: '邱书妲', anon_code: 'AN-0C2F61' },
+      { id: 111, emp_code: '2024058', name: '丁美娟', anon_code: 'AN-4A9E17' },
+      { id: 112, emp_code: '2025074', name: '蔡瑞洋', anon_code: 'AN-7E1D28' },
+      { id: 113, emp_code: '2024056', name: '俞琳彦', anon_code: 'AN-9C3B45' },
+      { id: 114, emp_code: '2025039', name: '朱婷', anon_code: 'AN-2A6F80' },
+      { id: 115, emp_code: 'zp26030', name: '诸葛若怀', anon_code: 'AN-8D5C12' },
+      { id: 116, emp_code: '2025075', name: '侯怡茹', anon_code: 'AN-1B7E39' },
+      { id: 117, emp_code: 'zp26026', name: '陈茗佳', anon_code: 'AN-6F0A54' },
+    ];
+    function ensureResidentAccounts(db) {
+      if (!db.students) db.students = [];
+      const rosterCodes = new Set((db.roster || []).map(f => f.emp_code));
+      const have = new Set(db.students.map(s => s.emp_code));
+      STUDENT_ACCOUNTS.forEach(s => {
+        if (rosterCodes.has(s.emp_code) || have.has(s.emp_code)) return;
+        db.students.push({ ...s });
+        have.add(s.emp_code);
+      });
+      if (!db.passwordHashes) db.passwordHashes = {};
+      db.students.forEach(s => {
+        if (!db.passwordHashes[s.emp_code]) db.passwordHashes[s.emp_code] = hashPasswordLocal(DEFAULT_INIT_PW);
+      });
+      if (!db.evalOpenAt) db.evalOpenAt = EVAL_OPEN_AT;
+      return db;
+    }
+    function studentActor(stu) {
+      return {
+        id: stu.id, emp_code: stu.emp_code, name: stu.name, title: '',
+        role_label: '规培学员', system_role: 'resident', is_resident: true,
+        anon_code: stu.anon_code, is_teaching_group: false, is_edu_office: false, status: 'active',
+      };
+    }
+    function isMaintainer(actor) {
+      return !!(actor && actor.emp_code === MAINTAINER_EMP);
+    }
+    function reminderDue(now) {
+      const open = Date.parse((DB && DB.evalOpenAt) || EVAL_OPEN_AT);
+      return Number.isFinite(open) && (now || Date.now()) >= open + REMINDER_MS;
+    }
+    function residentProgress(anonCode) {
+      const active = (DB.roster || []).filter(f => f.status === 'active');
+      const done = new Set((DB.tableA || []).filter(x => x.valid !== false && x.rater_code === anonCode).map(x => x.fid));
+      const missing = active.filter(f => !done.has(f.id));
+      return { done: active.length - missing.length, total: active.length, missing };
+    }
     const RESIDENT_GUEST = { id: -1, emp_code: '__RESIDENT__', name: '规培学员（匿名填报）', role_label: '17位学员出科免登录通道', system_role: 'resident', is_resident_guest: true, is_teaching_group: false, is_edu_office: false };
     const EDU_ACTOR = { id: 0, emp_code: 'EDU001', name: '科教科复核员', role_label: '医院科教科交叉复核', system_role: 'director', is_teaching_group: false, is_edu_office: true };
 
@@ -519,7 +577,7 @@
 
     function defaultDB() {
       const { roster, passwordHashes } = createInitialRosterAndPasswords();
-      return { roster, tableA: [], tableB: [], tableC: {}, passwordHashes, nextId: 500 };
+      return ensureResidentAccounts({ roster, tableA: [], tableB: [], tableC: {}, passwordHashes, nextId: 500 });
     }
 
     function demoDB() {
@@ -606,7 +664,7 @@
         16: { ethics_deduct:0, ethics_note:'无违规', sched_status:'客观未排课', n_skill:0, n_round:0, n_case:0, n_lecture:0, n_super:0, research_detail:'返岗病例总结汇报', research_score:2, act_note:'进修返岗在岗5月客观未排课按18分计', exam_deduct:0, norm_deduct:2, norm_note:'返岗衔接期病历审核提示扣2分', meeting_attend:'否', meeting_deduct:0, meeting_note:'非教管成员', super_raw:'未评分', super_note:'未在督导轮转周期内按及格分9分兜底', veto:false, status:'approved' },
       };
 
-      return { roster, tableA, tableB, tableC, passwordHashes, nextId: 500 };
+      return ensureResidentAccounts({ roster, tableA, tableB, tableC, passwordHashes, nextId: 500 });
     }
 
     function normalizeTableCEntry(fid, tc) {
@@ -641,6 +699,7 @@
         });
       }
       delete parsed.passwords;
+      ensureResidentAccounts(parsed);
       if (parsed.tableC) {
         Object.keys(parsed.tableC).forEach(k => { parsed.tableC[k] = normalizeTableCEntry(+k, parsed.tableC[k]); });
       }
@@ -764,6 +823,9 @@
       DB.tableA = Array.isArray(st.tableA) ? st.tableA : [];
       DB.tableB = Array.isArray(st.tableB) ? st.tableB : [];
       DB.tableC = (st.tableC && typeof st.tableC === 'object') ? st.tableC : {};
+      if (st.evalOpenAt) DB.evalOpenAt = st.evalOpenAt;
+      if (st.cloudScoped === 'admin') DB.students = Array.isArray(st.students) ? st.students : [];
+      else if (st.cloudScoped === 'resident' && Array.isArray(st.students)) DB.students = st.students;
       if (st.nextId) DB.nextId = Number(st.nextId);
       if (st.cloudVersion) DB.cloudVersion = Number(st.cloudVersion);
       saveDB();
@@ -879,7 +941,7 @@
         step: 1,
         fid: '',
         month: new Date().toISOString().slice(0, 7),
-        code: `X2026-${String(Math.floor(100 + Math.random() * 899))}`,
+        code: (currentActor && currentActor.is_resident && currentActor.anon_code) ? currentActor.anon_code : `X2026-${String(Math.floor(100 + Math.random() * 899))}`,
         answers: {}, // "s_q": 1..5 (NO default pre-selection!)
         lowChips: { a1: [], a2: [], a3: [], a4: [] },
         lowNotes: { a1: '', a2: '', a3: '', a4: '' },
@@ -1311,6 +1373,7 @@
 
     function getTabs() {
       if (!currentActor || currentActor.is_resident_guest) return [];
+      if (currentActor.is_resident) return [{ id:'table_a', ico: ICO.grad, label:'我的学员评价(表A)' }];
       if (isFullAdmin(currentActor)) {
         return [
           { id:'dashboard', ico: ICO.chart,  label:'年度汇总与分析' },
@@ -1337,11 +1400,8 @@
     }
 
     function enterResidentMode() {
-      currentActor = RESIDENT_GUEST;
-      taWizard = newTaWizard();
-      activeTab = 'table_a';
+      toast('本年度评价须使用学员工号登录，免登录通道已关闭', 'warn');
       renderAll();
-      if (isCloudEnabled()) pullPublicRosterQuiet();
     }
 
     function logout() {
@@ -1397,27 +1457,25 @@
         <div class="grid-2" style="margin-top:8px;align-items:stretch;">
           <div class="card card-hero" style="display:flex;flex-direction:column;justify-content:space-between;">
             <div>
-              <span class="pill pill-primary" style="margin-bottom:10px;">17位在培规培学员专用 · 无需登录</span>
-              <h2 class="card-title" style="font-size:19px;margin-bottom:6px;">${ICO.grad} 规培学员出科匿名评价（表A · 50%）</h2>
+              <span class="pill pill-primary" style="margin-bottom:10px;">17位在培规培学员 · 须登录</span>
+              <h2 class="card-title" style="font-size:19px;margin-bottom:6px;">${ICO.grad} 规培学员评价（表A · 50%）</h2>
               <p class="card-sub" style="font-size:13px;line-height:1.65;">
-                规培学员出科当天扫码后，<strong>无需输入账号密码</strong>，采用 6 步渐进卡片流完成当月带教老师评价。
+                本年度须使用<strong>学员工号</strong>登录后再评价 16 位在岗带教老师。系统为每个账号分配固定匿名编码，提交时自动带上，不能自行修改。
               </p>
               <ul style="font-size:12.5px;color:var(--muted);padding-left:18px;line-height:1.85;margin:12px 0 16px;">
-                <li>含全部 16 位在岗带教老师（工号 + 姓名核对）</li>
-                <li>自动生成匿名编码，严格脱敏、仅聚合反馈</li>
-                <li>单人有效份数不足 3 份绝不向带教老师展示原话</li>
+                <li>账号为工号，初始密码 88888888（与带教老师相同）</li>
+                <li>登录后可看到已评人数、未评人数和未评老师</li>
+                <li>带教老师看不到学员姓名与匿名编码的对应关系</li>
               </ul>
             </div>
-            <button id="btn-enter-resident" type="button" onclick="enterResidentMode()" class="btn btn-primary" style="width:100%;font-size:15px;">
-              ${ICO.grad} 我是规培学员 · 免登录进入评价
-            </button>
+            <p class="card-sub" style="margin:0;">请在右侧使用工号和密码登录。免登录提交已关闭，以往已提交的评价仍保留。</p>
           </div>
 
           <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;">
             <div>
               <span class="pill pill-muted" style="margin-bottom:10px;">带教师资与教学管理人员</span>
-              <h2 class="card-title" style="font-size:19px;margin-bottom:6px;">${ICO.lock} 师资 / 教管工号登录</h2>
-              <p class="card-sub" style="font-size:13px;">账号为本人<strong>工号</strong>，初始密码为 <strong>88888888</strong>。</p>
+              <h2 class="card-title" style="font-size:19px;margin-bottom:6px;">${ICO.lock} 学员 / 师资 / 教管工号登录</h2>
+              <p class="card-sub" style="font-size:13px;">学员与带教老师的账号均为本人<strong>工号</strong>，初始密码为 <strong>88888888</strong>。</p>
               <form id="f-login" style="display:flex;flex-direction:column;gap:12px;margin-top:14px;">
                 <div class="field">
                   <label>工号 *</label>
@@ -1453,6 +1511,7 @@
               setCloudToken(res.token || '');
               if (res.state) applyCloudState(res.state);
               currentActor = res.actor;
+              if (currentActor && currentActor.is_resident) taWizard = newTaWizard();
               tcActiveModule = getModuleForActor(currentActor);
               const tabs = getTabs();
               activeTab = tabs.length ? tabs[0].id : 'personal';
@@ -1472,11 +1531,16 @@
           return;
         }
         let actor = emp === EDU_ACTOR.emp_code ? EDU_ACTOR : DB.roster.find(f => f.emp_code === emp && f.status === 'active');
+        if (!actor) {
+          const stu = (DB.students || []).find(s => s.emp_code === emp);
+          if (stu) actor = studentActor(stu);
+        }
         if (!actor) return toast('工号不存在或已停用，请核对工号', 'err');
         const stored = (DB.passwordHashes && DB.passwordHashes[actor.emp_code]) || '';
         if (!verifyPasswordLocal(pwd, stored)) return toast('密码错误（初始密码为 88888888）', 'err');
         currentActor = actor;
         tcActiveModule = getModuleForActor(actor);
+        if (actor.is_resident) taWizard = newTaWizard();
         const tabs = getTabs();
         activeTab = tabs.length ? tabs[0].id : 'personal';
         renderAll();
@@ -1501,12 +1565,16 @@
       userBar.classList.remove('hidden');
       roleBanner.classList.remove('hidden');
 
-      if (a.is_resident_guest) {
-        document.getElementById('user-badge').textContent = '规培学员（免登录通道）';
-        document.getElementById('btn-pw').classList.add('hidden');
-        document.getElementById('btn-logout').textContent = '返回登录页';
-        navTabs.classList.add('hidden');
-        roleBanner.innerHTML = `${ICO.grad}<span><strong>17 位在培规培学员出科评价通道（无需登录）</strong>：6 步引导填报，提交后严格匿名、仅聚合反馈。</span>`;
+      if (a.is_resident) {
+        document.getElementById('user-badge').textContent = `${a.emp_code} ${a.name} · 规培学员`;
+        document.getElementById('btn-pw').classList.remove('hidden');
+        document.getElementById('btn-logout').textContent = '退出登录';
+        const prog = residentProgress(a.anon_code);
+        roleBanner.innerHTML = `${ICO.grad}<span><strong>${esc(a.name)}（${esc(a.emp_code)}）</strong>：系统分配的匿名编码 <strong>${esc(a.anon_code)}</strong>，不可修改。已评 ${prog.done} / ${prog.total} 位，未评 ${prog.missing.length} 位。</span>`;
+        const tabs = getTabs();
+        if (!tabs.some(t => t.id === activeTab)) activeTab = tabs[0].id;
+        navTabs.classList.remove('hidden');
+        navTabs.innerHTML = tabs.map(t => `<button class="tab-btn" role="tab" aria-selected="${t.id===activeTab}" onclick="switchTab('${t.id}')">${t.ico}<span>${t.label}</span></button>`).join('');
         renderTableAView(document.getElementById('view-root'));
         return;
       }
@@ -1536,6 +1604,28 @@
       else renderPersonalView(root, ev);
     }
 
+    function maintainerReminderHtml() {
+      if (!isMaintainer(currentActor) || !reminderDue()) return '';
+      const rows = (DB.students || []).map(s => ({ ...s, prog: residentProgress(s.anon_code) })).filter(s => s.prog.missing.length);
+      return `
+        <div id="resident-overdue" class="card" style="margin-bottom:14px;border-color:#F59E0B;">
+          <div class="card-hdr"><div>
+            <h2 class="card-title">学员未评提醒（仅系统维护管理员可见）</h2>
+            <p class="card-sub">评价已开放满 7 天。下列学员尚未评完 16 位在岗带教老师。</p>
+          </div></div>
+          ${rows.length ? `<div class="table-wrap"><table>
+            <thead><tr><th>学员</th><th>工号</th><th>匿名编码</th><th class="num">还剩</th><th>未评带教老师</th></tr></thead>
+            <tbody>${rows.map(s => `<tr>
+              <td>${esc(s.name)}</td>
+              <td class="num">${esc(s.emp_code)}</td>
+              <td class="num">${esc(s.anon_code)}</td>
+              <td class="num">${s.prog.missing.length}</td>
+              <td>${s.prog.missing.map(f => esc(fmtFaculty(f))).join('、')}</td>
+            </tr>`).join('')}</tbody>
+          </table></div>` : '<p class="card-sub">全部学员均已评完 16 位在岗带教老师。</p>'}
+        </div>`;
+    }
+
     function renderDashboard(root, ev) {
       const f1 = v => v === null || v === undefined ? '-' : Number(v).toFixed(1);
       const recentTwo = DB.roster.filter(f => f.active_months < 12).map(f => f.name).join('、') || '全员满周期';
@@ -1547,6 +1637,7 @@
             <span><strong>系统处于初始待评状态（已保留 ${ev.all.length} 位在岗师资名册）：</strong>当前暂无评分流水；当规培学员扫码提交表A（50%）及教管录入复核表B（50%）后，系统将实时自动计算加权总分与动态排名。</span>
           </div>
         ` : ''}
+        ${maintainerReminderHtml()}
         <div class="kpi-grid">
           <div class="kpi"><div class="kpi-lbl">在岗参评师资</div><div class="kpi-val">${ev.all.length} 位</div><div class="kpi-meta">含 ${esc(recentTwo)}</div></div>
           <div class="kpi"><div class="kpi-lbl">年度加权总均分</div><div class="kpi-val" style="color:var(--primary);">${ev.ranked.length ? ev.avgTotal : '待评价'}</div><div class="kpi-meta">${ev.ranked.length ? '50%学员+50%教管' : '暂无已齐备核心维度的师资'}</div></div>
@@ -1695,6 +1786,7 @@
       if (!taWizard) taWizard = newTaWizard();
       const active = DB.roster.filter(f => f.status === 'active');
       const isAdmin = isFullAdmin(currentActor);
+      const studentMode = !!(currentActor && currentActor.is_resident);
       const st = taStats();
       const step = clamp(taWizard.step, 1, 6);
       const stepNames = ['1·身份', '2·态度', '3·内容', '4·方法', '5·效果', '6·提交'];
@@ -1760,10 +1852,10 @@
                 <input id="ta-month" name="month" type="month" value="${esc(taWizard.month)}" required/>
               </div>
               <div class="field full-col">
-                <label>自动生成的匿名评价编码（严禁填写中文实名）*</label>
+                <label>${studentMode ? '系统分配的匿名编码（不可修改）' : '匿名评价编码'} *</label>
                 <div style="display:flex;gap:8px;align-items:center;">
-                  <input id="ta-code" name="code" value="${esc(taWizard.code)}" required style="flex:1;"/>
-                  <button type="button" class="btn btn-soft" onclick="taRegenCode()" style="white-space:nowrap;">换一个编码</button>
+                  <input id="ta-code" name="code" value="${esc(studentMode ? currentActor.anon_code : taWizard.code)}" ${studentMode ? 'readonly' : ''} required style="flex:1;"/>
+                  ${studentMode ? '' : '<button type="button" class="btn btn-soft" onclick="taRegenCode()" style="white-space:nowrap;">换一个编码</button>'}
                 </div>
               </div>
               <div class="full-col">
@@ -1885,9 +1977,19 @@
         `;
       }
 
+      const prog = studentMode ? residentProgress(currentActor.anon_code) : null;
+      const progressHtml = prog ? `
+        <div id="resident-progress" class="card" style="margin-bottom:12px;">
+          <div class="card-hdr"><div>
+            <h2 class="card-title">本年度评价进度</h2>
+            <p class="card-sub">匿名编码 <strong>${esc(currentActor.anon_code)}</strong>（不可修改）。须评价全部 ${prog.total} 位在岗带教老师。已完成 <strong>${prog.done}</strong> 位，还剩 <strong>${prog.missing.length}</strong> 位。</p>
+          </div></div>
+          ${prog.missing.length ? `<p class="card-sub">尚未评价：${prog.missing.map(f => esc(fmtFaculty(f))).join('、')}</p>` : '<p class="card-sub">16 位在岗带教老师均已评价。</p>'}
+        </div>` : '';
       root.innerHTML = `
-        ${taWizard.submittedInfo ? '' : stickyBar}
-        ${stepBody}
+        ${studentMode ? progressHtml : ''}
+        ${studentMode && !taWizard.submittedInfo ? stickyBar : ''}
+        ${studentMode ? stepBody : (isAdmin ? '' : '<div class="card"><p class="card-sub">请使用学员账号登录后再评价。以往免登录提交的记录仍保留。</p></div>')}
         ${isAdmin ? `
         <div class="card">
           <div class="card-hdr"><h3 class="card-title">已回收表A明细（共 ${DB.tableA.length} 份 · 仅全权限教管可见）</h3></div>
@@ -1912,12 +2014,11 @@
           e.preventDefault();
           const fid = document.getElementById('ta-fid').value;
           const month = document.getElementById('ta-month').value;
-          const code = document.getElementById('ta-code').value.trim();
+          if (!currentActor || !currentActor.is_resident) return toast('请先使用学员账号登录后再评价', 'err');
           if (!fid) return toast('请先选择您当月的带教老师', 'warn');
-          if (/[\u4e00-\u9fa5]/.test(code)) return toast('匿名编码严禁填写中文实名，请用流水号如 X2026-108', 'err');
           taWizard.fid = fid;
           taWizard.month = month;
-          taWizard.code = code;
+          taWizard.code = currentActor.anon_code;
           taWizard.step = 2;
           renderAll();
         };
@@ -2018,6 +2119,8 @@
         const fSub = document.getElementById('f-ta-submit');
         if (fSub) fSub.onsubmit = (e) => {
           e.preventDefault();
+          if (!currentActor || !currentActor.is_resident) return toast('请先使用学员账号登录后再评价', 'err');
+          taWizard.code = currentActor.anon_code;
           if (!taWizard.fid) return toast('请先返回第 1 步选择带教老师', 'warn');
           const curStats = taStats();
           if (curStats.answeredCount < 20) {
@@ -2118,6 +2221,7 @@
     }
 
     function taRegenCode() {
+      if (currentActor && currentActor.is_resident) return toast('匿名编码由系统分配，不能更换', 'warn');
       if (!taWizard) return;
       taWizard.code = `X2026-${String(Math.floor(100 + Math.random() * 899))}`;
       const inp = document.getElementById('ta-code');
@@ -3319,8 +3423,7 @@
     (async () => {
       const sp = new URLSearchParams(window.location.search);
       if (sp.get('mode') === 'resident') {
-        enterResidentMode();
-        return;
+        toast('请使用学员工号登录后再评价', 'warn');
       }
       if (isCloudEnabled()) {
         if (getCloudToken()) {

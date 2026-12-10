@@ -52,6 +52,8 @@ class Actor:
     system_role: str  # secretary | director | supervisor | teacher
     is_teaching_group: bool
     is_edu_office: bool = False
+    is_resident: bool = False
+    anon_code: str = ""
 
 
 def sign_token(emp_code: str) -> str:
@@ -89,7 +91,22 @@ def resolve_actor(conn: sqlite3.Connection, token: str | None) -> Actor:
         (emp_code,),
     ).fetchone()
     if not row:
-        raise HTTPException(status_code=401, detail="账号不存在或已移除")
+        from app.residents import resident_by_emp
+
+        stu = resident_by_emp(conn, emp_code)
+        if not stu:
+            raise HTTPException(status_code=401, detail="账号不存在或已移除")
+        return Actor(
+            id=int(stu["id"]),
+            emp_code=str(stu["emp_code"]),
+            name=str(stu["name"]),
+            role_label="规培学员",
+            system_role="resident",
+            is_teaching_group=False,
+            is_edu_office=False,
+            is_resident=True,
+            anon_code=str(stu["anon_code"]),
+        )
     return Actor(
         id=int(row["id"]),
         emp_code=str(row["emp_code"]),

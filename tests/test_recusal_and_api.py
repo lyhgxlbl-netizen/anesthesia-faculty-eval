@@ -142,8 +142,7 @@ class TestRecusalAndAPIV3(unittest.TestCase):
         wu = next(f for f in pub["faculty"] if f["emp_code"] == "2012541")
         self.assertEqual(wu["name"], "吴昭君")
 
-        # Valid anonymous submission
-        code, res = self._req(
+        blocked, _ = self._req(
             "POST",
             "/api/public/resident-eval",
             {
@@ -158,8 +157,28 @@ class TestRecusalAndAPIV3(unittest.TestCase):
                 "comments": "带教清晰耐心，模拟演练收获大",
             },
         )
+        self.assertEqual(blocked, 401)
+        stu_tok, stu = self._login("2025073")
+        self.assertEqual(stu["anon_code"], "AN-4F8C21")
+        code, res = self._req(
+            "POST",
+            "/api/public/resident-eval",
+            {
+                "cycle_id": cid,
+                "faculty_id": wu["id"],
+                "rater_code": "X2026-888",
+                "rotation_month": "2026-12",
+                "attitude_score": 24,
+                "content_score": 23,
+                "method_score": 24,
+                "effect_score": 23,
+                "comments": "带教清晰耐心，模拟演练收获大",
+            },
+            token=stu_tok,
+        )
         self.assertEqual(code, 200, res)
         self.assertEqual(res["total_score"], 94.0)
+        self.assertEqual(res["rater_code"], "AN-4F8C21")
 
         # Chinese real name in rater_code -> 422
         code_cn, _ = self._req(
@@ -492,15 +511,16 @@ class TestCleanInitialBootAPI(unittest.TestCase):
                 self.assertEqual(ev0["summary"]["data_insufficient_count"], 0)
                 self.assertTrue(all(r["grade"] == "待评" and r["rank"] is None and r["weighted_total"] is None for r in ev0["leaderboard"]))
 
-                # Resident submits Table A + teacher submits Table B self + admin submits Table C for 黄晓敏 (2007112)
+                # Logged-in resident submits Table A. Old no-login posts are rejected.
                 _, pub = req("GET", "/api/public/roster-for-resident")
                 hx = next(f for f in pub["faculty"] if f["emp_code"] == "2007112")
+                _, stu = req("POST", "/api/auth/login", {"emp_code": "2025073", "password": "88888888"})
                 for i in range(3):
                     req("POST", "/api/public/resident-eval", {
                         "cycle_id": cid, "faculty_id": hx["id"], "rater_code": f"X2026-10{i}",
                         "rotation_month": "2026-12", "attitude_score": 23, "content_score": 23,
                         "method_score": 23, "effect_score": 23, "comments": "",
-                    })
+                    }, token=stu["token"])
                 _, login_hx = req("POST", "/api/auth/login", {"emp_code": "2007112", "password": "88888888"})
                 req("POST", "/api/table-b", {
                     "cycle_id": cid, "faculty_id": hx["id"], "eval_type": "self",

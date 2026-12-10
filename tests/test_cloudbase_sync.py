@@ -117,12 +117,16 @@ class CloudBaseSyncE2ETests(unittest.TestCase):
                 self.assertIn('本机离线模式', page_off.locator('#btn-cloud-cfg').inner_text())
                 ctx_off.close()
 
-                # 1. Device 1 (Resident Phone): Submit anonymous Table A directly to CloudBase
+                # 1. Device 1 (Student Phone): Log in as 吴恩慧 and submit Table A to CloudBase
                 ctx_res = browser.new_context(viewport={'width': 390, 'height': 844})
                 page_res = ctx_res.new_page()
                 page_res.goto(cloud_url, wait_until='networkidle')
                 self.assertIn('云端实时同步', page_res.locator('#btn-cloud-cfg').inner_text())
-                page_res.locator('#btn-enter-resident').click()
+                page_res.locator('#inp-emp').fill('2025073')
+                page_res.locator('#inp-pwd').fill('88888888')
+                page_res.locator('#btn-login-submit').click()
+                page_res.wait_for_selector('#resident-progress')
+                self.assertIn('AN-4F8C21', page_res.locator('#resident-progress').inner_text())
                 page_res.locator('#ta-fid').select_option('5')  # 2007112 黄晓敏
                 page_res.locator('#f-ta-step1 button[type="submit"]').click()
                 for s_idx in range(4):
@@ -132,7 +136,7 @@ class CloudBaseSyncE2ETests(unittest.TestCase):
                 page_res.locator('#ta-comm').fill('床旁带教耐心细致')
                 with page_res.expect_response(lambda r: _is_action(r, 'resident_table_a') and r.status == 200):
                     page_res.locator('#f-ta-submit button[type="submit"]').click()
-                page_res.wait_for_selector('text=已匿名提交并实时同步至云端', timeout=5000)
+                page_res.wait_for_selector('text=已提交并实时同步至云端', timeout=5000)
 
                 # 2. Device 2 (Teacher 2007112 Phone): Login -> <3 Table A comments MUST be masked in network payload -> Submit Table B Self
                 ctx_tea = browser.new_context(viewport={'width': 390, 'height': 844})

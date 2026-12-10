@@ -111,6 +111,17 @@ window.ViewsEval = (() => {
 
   async function renderResidentForm(root, state) {
     if (!taWiz) resetTaWizard();
+    const isStudent = !!(state.actor && (state.actor.is_resident || state.actor.system_role === 'resident'));
+    if (isStudent && state.actor.anon_code) taWiz.rater_code = state.actor.anon_code;
+    let progressHtml = '';
+    if (isStudent) {
+      try {
+        const prog = await request('/api/resident/my-progress');
+        if (prog.anon_code) taWiz.rater_code = prog.anon_code;
+        const names = (prog.missing || []).map(f => `${f.emp_code} ${f.name}`).join('、');
+        progressHtml = `<div id="resident-progress" class="card"><h2 class="card-title">本年度评价进度</h2><p class="card-sub">已评 <strong>${prog.done}</strong> / ${prog.total} 位，还剩 <strong>${(prog.missing || []).length}</strong> 位。匿名编码 <strong>${prog.anon_code}</strong>（不可修改）。</p>${names ? `<p class="card-sub">尚未评价：${names}</p>` : '<p class="card-sub">16 位在岗带教老师均已评价。</p>'}</div>`;
+      } catch (_) {}
+    }
     const pub = await request('/api/public/roster-for-resident');
     const faculty = pub.faculty || [];
     const cid = pub.cycle ? pub.cycle.id : state.cycleId;
@@ -195,7 +206,7 @@ window.ViewsEval = (() => {
             <form id="form-table-a" class="form-grid">
               <div class="field"><label>请选择您当月的带教老师 *</label><select id="ta-fid" name="faculty_id" required><option value="">-- 请选择当月带教老师 --</option>${facultyOptions(faculty, null, taWiz.faculty_id)}</select></div>
               <div class="field"><label>轮转出科月份 *</label><input id="ta-month" name="rotation_month" type="month" value="${esc(taWiz.rotation_month)}" required /></div>
-              <div class="field" style="grid-column:1/-1;"><label>匿名评价编号（自动生成，严禁填中文姓名）*</label><input id="ta-code" name="rater_code" type="text" value="${esc(taWiz.rater_code)}" required /></div>
+              <div class="field" style="grid-column:1/-1;"><label>${isStudent ? '系统分配的匿名编码（不可修改）' : '匿名评价编号'} *</label><input id="ta-code" name="rater_code" type="text" value="${esc(taWiz.rater_code)}" ${isStudent ? 'readonly' : ''} required /></div>
               <div class="field" style="grid-column:1/-1;"><button type="submit" id="ta-step1-next" class="btn btn-primary" style="width:100%;font-size:15px;">开始分维评价（4 个维度 · 20 题）→</button></div>
             </form>
           </div>
@@ -299,7 +310,8 @@ window.ViewsEval = (() => {
         `;
       }
 
-      root.innerHTML = stickyHtml + cardHtml + tableAListHtml;
+      const wizardHtml = isStudent ? (progressHtml + stickyHtml + cardHtml) : (isAdmin ? '' : '<div class="card"><p class="card-sub">请使用学员账号登录后再评价。以往免登录提交的记录仍保留。</p></div>');
+      root.innerHTML = wizardHtml + tableAListHtml;
 
       root.querySelectorAll('[data-ta-jump]').forEach(btn => {
         btn.onclick = () => {
@@ -425,7 +437,7 @@ window.ViewsEval = (() => {
               json: {
                 cycle_id: cid,
                 faculty_id: Number(taWiz.faculty_id),
-                rater_code: taWiz.rater_code,
+                rater_code: (state.actor && state.actor.anon_code) ? state.actor.anon_code : taWiz.rater_code,
                 rotation_month: taWiz.rotation_month,
                 attitude_score: stNow.dims[0].sum,
                 content_score: stNow.dims[1].sum,
