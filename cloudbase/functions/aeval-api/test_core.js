@@ -72,17 +72,28 @@ async function runTests() {
   assert.strictEqual(pData.passwordHashes, undefined);
   assert.strictEqual(pData.tableA, undefined);
 
-  // 3. Resident Table A anonymous submit + PII guard + Chinese code guard + item_scores recompute
-  const badName = await handle({
+  // 3. Resident Table A requires a student login. The stored code is the fixed account code.
+  const anonBlocked = await handle({
     method: 'POST',
     path: '/resident/table-a',
-    bodyObj: { fid: 5, rater_code: '张三', month: '2026-12', a1: 22, a2: 22, a3: 22, a4: 22 },
+    bodyObj: { fid: 5, rater_code: 'X2026-101', month: '2026-12', a1: 22, a2: 22, a3: 22, a4: 22 },
   });
-  assert.strictEqual(badName.statusCode, 400);
+  assert.strictEqual(anonBlocked.statusCode, 401);
+
+  const stuLogin = jsonBody(await handle({
+    method: 'POST',
+    path: '/auth/login',
+    bodyObj: { emp_code: '2025073', password: '88888888' },
+  }));
+  assert.strictEqual(stuLogin.actor.name, '吴恩慧');
+  assert.strictEqual(stuLogin.actor.anon_code, 'AN-4F8C21');
+  assert.strictEqual(stuLogin.actor.is_resident, true);
+  const stuHeaders = { 'X-Eval-Token': stuLogin.token };
 
   const badPii = await handle({
     method: 'POST',
     path: '/resident/table-a',
+    headers: stuHeaders,
     bodyObj: { fid: 5, rater_code: 'X2026-101', month: '2026-12', a1: 22, a2: 22, a3: 22, a4: 22, comments: '联系电话13812345678' },
   });
   assert.strictEqual(badPii.statusCode, 400);
@@ -92,6 +103,7 @@ async function runTests() {
   const okTa = await handle({
     method: 'POST',
     path: '/resident/table-a',
+    headers: stuHeaders,
     bodyObj: {
       fid: 5,
       rater_code: 'X2026-201',
@@ -103,6 +115,7 @@ async function runTests() {
   });
   assert.strictEqual(okTa.statusCode, 200);
   assert.strictEqual(jsonBody(okTa).record.total, 80);
+  assert.strictEqual(jsonBody(okTa).record.rater_code, 'AN-4F8C21');
 
   // 4. Ordinary teacher login & strict <3 comment masking + zero passwordHashes exposure
   const teacherLogin = await handle({
@@ -154,11 +167,12 @@ async function runTests() {
   assert.doesNotMatch(selfSaved.message, /5%|15%|权重/);
 
   // Add 2 more Table A for id=5 -> 3 valid evals -> now comments unlock!
-  for (const code of ['X2026-202', 'X2026-203']) {
+  for (const [code, a1] of [['X2026-202', 21], ['X2026-203', 20]]) {
     const r = await handle({
       method: 'POST',
       path: '/resident/table-a',
-      bodyObj: { fid: 5, rater_code: code, month: '2026-12', a1: 21, a2: 22, a3: 22, a4: 21, comments: `反馈-${code}` },
+      headers: stuHeaders,
+      bodyObj: { fid: 5, rater_code: code, month: '2026-12', a1, a2: 22, a3: 22, a4: 21, comments: `反馈-${code}` },
     });
     assert.strictEqual(r.statusCode, 200);
   }

@@ -71,6 +71,48 @@ function verifyPasswordLocal(plain, stored) {
   return timingSafeHexEqual(actual, parts[2]);
 }
 
+const EVAL_OPEN_AT = '2026-12-10T04:30:00.000Z';
+const REMINDER_MS = 7 * 24 * 60 * 60 * 1000;
+const MAINTAINER_EMP = '2004820';
+const STUDENT_ACCOUNTS = [
+  { id: 101, emp_code: '2025073', name: '吴恩慧', anon_code: 'AN-4F8C21' },
+  { id: 102, emp_code: '2025077', name: '徐涛', anon_code: 'AN-9B2E74' },
+  { id: 103, emp_code: 'zp26025', name: '陈福', anon_code: 'AN-1D6A03' },
+  { id: 104, emp_code: '2025076', name: '田仪', anon_code: 'AN-7C5F88' },
+  { id: 105, emp_code: '2024057', name: '张净', anon_code: 'AN-2E9D16' },
+  { id: 106, emp_code: '2024059', name: '赵正义', anon_code: 'AN-8A1C47' },
+  { id: 107, emp_code: 'zp26027', name: '洪钧剑', anon_code: 'AN-3F7B52' },
+  { id: 108, emp_code: 'zp26028', name: '华英杰', anon_code: 'AN-6D4E90' },
+  { id: 109, emp_code: '2024055', name: '肖可', anon_code: 'AN-5B8A33' },
+  { id: 110, emp_code: 'zp26029', name: '邱书妲', anon_code: 'AN-0C2F61' },
+  { id: 111, emp_code: '2024058', name: '丁美娟', anon_code: 'AN-4A9E17' },
+  { id: 112, emp_code: '2025074', name: '蔡瑞洋', anon_code: 'AN-7E1D28' },
+  { id: 113, emp_code: '2024056', name: '俞琳彦', anon_code: 'AN-9C3B45' },
+  { id: 114, emp_code: '2025039', name: '朱婷', anon_code: 'AN-2A6F80' },
+  { id: 115, emp_code: 'zp26030', name: '诸葛若怀', anon_code: 'AN-8D5C12' },
+  { id: 116, emp_code: '2025075', name: '侯怡茹', anon_code: 'AN-1B7E39' },
+  { id: 117, emp_code: 'zp26026', name: '陈茗佳', anon_code: 'AN-6F0A54' },
+];
+
+function ensureResidentAccounts(draft) {
+  const rosterCodes = new Set((draft.roster || []).map((f) => f.emp_code));
+  if (!Array.isArray(draft.students)) draft.students = [];
+  const have = new Set(draft.students.map((s) => s.emp_code));
+  STUDENT_ACCOUNTS.forEach((s) => {
+    if (rosterCodes.has(s.emp_code) || have.has(s.emp_code)) return;
+    draft.students.push({ ...s });
+    have.add(s.emp_code);
+  });
+  if (!draft.passwordHashes) draft.passwordHashes = {};
+  draft.students.forEach((s) => {
+    if (!draft.passwordHashes[s.emp_code]) {
+      draft.passwordHashes[s.emp_code] = hashPasswordLocal(DEFAULT_INIT_PW);
+    }
+  });
+  if (!draft.evalOpenAt) draft.evalOpenAt = EVAL_OPEN_AT;
+  return draft;
+}
+
 function buildPasswordHashes(roster, legacyPasswords) {
   const hashes = {};
   (roster || []).forEach((f) => {
@@ -101,17 +143,21 @@ function createInitialRosterAndPasswords() {
     { id: 15, emp_code: '2012541', name: '吴昭君', title: '主治医师',   teach_years: 4,  role_label: '新增带教(2026)',    system_role: 'teacher',   is_teaching_group: false, active_months: 9,  trainee_months: 6,  status: 'active' },
     { id: 16, emp_code: '2019222', name: '李俊杰', title: '主治医师',   teach_years: 3,  role_label: '新增带教(2026)',    system_role: 'teacher',   is_teaching_group: false, active_months: 5,  trainee_months: 3,  status: 'active' },
   ];
-  return { roster, passwordHashes: buildPasswordHashes(roster, null) };
+  const seeded = { roster, passwordHashes: buildPasswordHashes(roster, null) };
+  ensureResidentAccounts(seeded);
+  return seeded;
 }
 
 function createInitialState() {
-  const { roster, passwordHashes } = createInitialRosterAndPasswords();
+  const seeded = createInitialRosterAndPasswords();
   return {
-    roster,
+    roster: seeded.roster,
     tableA: [],
     tableB: [],
     tableC: {},
-    passwordHashes,
+    passwordHashes: seeded.passwordHashes,
+    students: seeded.students,
+    evalOpenAt: seeded.evalOpenAt || EVAL_OPEN_AT,
     tokenSecret: crypto.randomBytes(32).toString('hex'),
     nextId: 500,
     schemaVersion: 8,
@@ -530,7 +576,19 @@ function findActorByEmpCode(state, empCode) {
   if (!empCode) return null;
   const code = String(empCode).trim();
   if (code === EDU_ACTOR.emp_code) return { ...EDU_ACTOR };
-  return (state.roster || []).find((f) => f.emp_code === code && f.status === 'active') || null;
+  const faculty = (state.roster || []).find((f) => f.emp_code === code && f.status === 'active');
+  if (faculty) return faculty;
+  const stu = (state.students || []).find((s) => s.emp_code === code);
+  if (!stu) return null;
+  return {
+    ...stu,
+    system_role: 'resident',
+    is_resident: true,
+    role_label: '规培学员',
+    status: 'active',
+    is_teaching_group: false,
+    is_edu_office: false,
+  };
 }
 
 function safeActorSummary(actor) {
@@ -544,6 +602,8 @@ function safeActorSummary(actor) {
     system_role: actor.system_role || 'teacher',
     is_teaching_group: Boolean(actor.is_teaching_group),
     is_edu_office: Boolean(actor.is_edu_office),
+    is_resident: Boolean(actor.is_resident) || actor.system_role === 'resident',
+    anon_code: actor.system_role === 'resident' ? (actor.anon_code || '') : '',
     active_months: actor.active_months || 12,
     trainee_months: actor.trainee_months || 0,
     status: actor.status || 'active',
@@ -565,18 +625,42 @@ function projectStateForActor(state, actor) {
     status: f.status,
   }));
 
-  if (isFullAdmin(actor)) {
+  if (actor.system_role === 'resident') {
+    const mine = (state.tableA || []).filter((x) => x.rater_code === actor.anon_code);
     return {
+      roster,
+      tableA: JSON.parse(JSON.stringify(mine)),
+      tableB: [],
+      tableC: {},
+      students: [{ id: actor.id, emp_code: actor.emp_code, name: actor.name, anon_code: actor.anon_code }],
+      evalOpenAt: state.evalOpenAt || EVAL_OPEN_AT,
+      nextId: Number(state.nextId || 500),
+      schemaVersion: 8,
+      cloudVersion: Number(state.version || 1),
+      updatedAt: state.updatedAt || new Date().toISOString(),
+      cloudScoped: 'resident',
+    };
+  }
+
+  if (isFullAdmin(actor)) {
+    const projected = {
       roster,
       tableA: JSON.parse(JSON.stringify(state.tableA || [])),
       tableB: JSON.parse(JSON.stringify(state.tableB || [])),
       tableC: JSON.parse(JSON.stringify(state.tableC || {})),
+      evalOpenAt: state.evalOpenAt || EVAL_OPEN_AT,
       nextId: Number(state.nextId || 500),
       schemaVersion: 8,
       cloudVersion: Number(state.version || 1),
       updatedAt: state.updatedAt || new Date().toISOString(),
       cloudScoped: 'admin',
     };
+    if (actor.emp_code === MAINTAINER_EMP) {
+      projected.students = (state.students || []).map((s) => ({
+        id: s.id, emp_code: s.emp_code, name: s.name, anon_code: s.anon_code,
+      }));
+    }
+    return projected;
   }
 
   // Ordinary teacher: strict privacy scoping
@@ -932,12 +1016,10 @@ function createHandler(store) {
 
       if (action === 'resident_table_a') {
         if (upperMethod !== 'POST') throw HttpError(405, '仅支持 POST 提交表A评价');
+        if (!token) throw HttpError(401, '请先使用学员账号登录后再评价');
         const fid = Number(payload.fid);
-        const raterCode = String(payload.rater_code || '').trim();
         const month = String(payload.month || new Date().toISOString().slice(0, 7)).trim();
         const comments = String(payload.comments || '').trim();
-        if (!raterCode || raterCode.length > 32) throw HttpError(400, '匿名编码格式无效');
-        if (/[\u4e00-\u9fa5]/.test(raterCode)) throw HttpError(400, '匿名编码严禁填写中文实名');
         if (hasPii(comments)) throw HttpError(400, '触发隐私脱敏红线：禁止录入手机号/身份证/患者住院号');
 
         let a1 = Number(payload.a1);
@@ -978,6 +1060,12 @@ function createHandler(store) {
         const total = +(a1 + a2 + a3 + a4).toFixed(1);
 
         const out = await store.mutateState(createInitialState, (draft) => {
+          ensureResidentAccounts(draft);
+          const actor = requireAuth(draft, token);
+          if (actor.system_role !== 'resident' || !actor.anon_code) {
+            throw HttpError(403, '请使用学员账号登录后再提交评价');
+          }
+          const raterCode = actor.anon_code;
           const tgt = (draft.roster || []).find((f) => f.id === fid && f.status === 'active');
           if (!tgt) throw HttpError(404, '未找到对应在岗带教老师');
           const dup = (draft.tableA || []).find(
@@ -1006,7 +1094,7 @@ function createHandler(store) {
         });
         return jsonResp(200, {
           ok: true,
-          message: `已匿名提交并实时同步至云端（总分 ${total}）`,
+          message: `已提交并实时同步至云端（总分 ${total}）`,
           record: {
             id: out.result.record.id,
             fid: out.result.record.fid,
@@ -1026,7 +1114,11 @@ function createHandler(store) {
         const password = String(payload.password || '').trim();
         if (!empCode || !password) throw HttpError(400, '请输入工号和密码');
 
-        const s = await store.getState(createInitialState);
+        const ensured = await store.mutateState(createInitialState, (draft) => {
+          ensureResidentAccounts(draft);
+          return { result: { ensured: true } };
+        });
+        const s = ensured.state;
         const actor = findActorByEmpCode(s, empCode);
         if (!actor) throw HttpError(401, '工号不存在或已停用，请核对工号');
         const stored = (s.passwordHashes && s.passwordHashes[actor.emp_code]) || '';
@@ -1045,7 +1137,11 @@ function createHandler(store) {
       }
 
       if (action === 'sync_state') {
-        const s = await store.getState(createInitialState);
+        const ensured = await store.mutateState(createInitialState, (draft) => {
+          ensureResidentAccounts(draft);
+          return { result: { ensured: true } };
+        });
+        const s = ensured.state;
         const actor = requireAuth(s, token);
         return jsonResp(200, {
           ok: true,

@@ -62,9 +62,14 @@ def public_roster_for_resident() -> dict[str, Any]:
 
 
 @router.post("/public/resident-eval")
-def submit_resident_eval_public(req: ResidentEvalCreate) -> dict[str, Any]:
-    """Anonymous QR-code submission for Table A (no login required, rater_code strictly non-Chinese anonymous code)."""
+def submit_resident_eval_public(
+    req: ResidentEvalCreate, token: str | None = Depends(get_token_header)
+) -> dict[str, Any]:
+    """Table A submission for a logged-in resident. The stored code is the account's fixed anonymous code."""
     with get_conn() as conn:
+        actor = resolve_actor(conn, token)
+        if not actor.is_resident or not actor.anon_code:
+            raise HTTPException(status_code=403, detail="请使用学员账号登录后再提交评价")
         assert_cycle_mutable(conn, req.cycle_id)
         f = conn.execute("SELECT id, name FROM faculty_roster WHERE id = ? AND status = 'active'", (req.faculty_id,)).fetchone()
         if not f:
@@ -80,14 +85,41 @@ def submit_resident_eval_public(req: ResidentEvalCreate) -> dict[str, Any]:
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, '', ?, ?)
             """,
             (
-                req.cycle_id, req.faculty_id, req.rater_code, req.rotation_month,
+                req.cycle_id, req.faculty_id, actor.anon_code, req.rotation_month,
                 req.attitude_score, req.content_score, req.method_score, req.effect_score,
                 tot, req.comments, ts,
             ),
         )
         rid = int(cur.lastrowid)
-        write_audit(conn, req.rater_code, "resident_anon", "submit_table_a", "table_a", rid, {"faculty_id": req.faculty_id, "total": tot})
-        return {"id": rid, "total_score": tot, "faculty_name": f["name"]}
+        write_audit(conn, actor.emp_code, "resident", "submit_table_a", "table_a", rid, {"faculty_id": req.faculty_id, "total": tot})
+        return {"id": rid, "total_score": tot, "faculty_name": f["name"], "rater_code": actor.anon_code}
+
+
+@router.get("/resident/my-progress")
+def resident_my_progress(token: str | None = Depends(get_token_header)) -> dict[str, Any]:
+    with get_conn() as conn:
+        actor = resolve_actor(conn, token)
+        if not actor.is_resident:
+            raise HTTPException(status_code=403, detail="仅学员账号可查看本人评价进度")
+        from app.residents import eval_open_at, progress_for_code
+
+        prog = progress_for_code(conn, actor.anon_code)
+        return {
+            "anon_code": actor.anon_code,
+            "eval_open_at": eval_open_at(conn),
+            **prog,
+        }
+
+
+@router.get("/resident/overdue")
+def resident_overdue(token: str | None = Depends(get_token_header)) -> dict[str, Any]:
+    with get_conn() as conn:
+        actor = resolve_actor(conn, token)
+        from app.residents import MAINTAINER_EMP, overdue_rows
+
+        if actor.emp_code != MAINTAINER_EMP:
+            raise HTTPException(status_code=403, detail="未评学员对照仅系统维护管理员可查看")
+        return overdue_rows(conn)
 
 
 @router.get("/table-a")

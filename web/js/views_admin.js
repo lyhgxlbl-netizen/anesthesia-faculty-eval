@@ -5,6 +5,22 @@ window.ViewsAdmin = (() => {
 
   async function renderDashboard(root, state) {
     const data = await request(`/api/evaluation?cycle_id=${state.cycleId}`);
+    let overdueHtml = '';
+    if (state.actor && state.actor.emp_code === '2004820') {
+      try {
+        const overdue = await request('/api/resident/overdue');
+        if (overdue.due) {
+          const items = overdue.items || [];
+          overdueHtml = `<div id="resident-overdue" class="card" style="margin-bottom:14px;border-color:#F59E0B;">
+            <h2 class="card-title">学员未评提醒（仅系统维护管理员可见）</h2>
+            <p class="card-sub">评价已开放满 7 天。下列学员尚未评完全部在岗带教老师。</p>
+            ${items.length ? `<div class="table-wrap"><table><thead><tr><th>学员</th><th>工号</th><th>匿名编码</th><th class="num">还剩</th><th>未评带教老师</th></tr></thead><tbody>
+              ${items.map(s => `<tr><td>${esc(s.name)}</td><td class="num">${esc(s.emp_code)}</td><td class="num">${esc(s.anon_code)}</td><td class="num">${s.remaining}</td><td>${(s.missing || []).map(f => `${esc(f.emp_code)} ${esc(f.name)}`).join('、')}</td></tr>`).join('')}
+            </tbody></table></div>` : '<p class="card-sub">全部学员均已评完。</p>'}
+          </div>`;
+        }
+      } catch (_) {}
+    }
     const s = data.summary;
     const rows = data.leaderboard;
     const gradeDist = data.analytics.grade_distribution || [];
@@ -21,6 +37,7 @@ window.ViewsAdmin = (() => {
     const isBlankState = rows.every(r => r.weighted_total === null && r.table_a.valid_count === 0 && r.table_c.review_status === 'missing');
 
     root.innerHTML = `
+      ${overdueHtml}
       ${isBlankState ? `
         <div class="banner-info" style="margin-bottom:14px;">
           <span><strong>初始待评状态已就绪（已预置 ${s.faculty_count} 位在岗师资名册）：</strong>当前暂无评分记录；规培学员扫码提交表A（50%）、教管小组成员分工录入复核表B（50%）后，系统将自动计算加权总分与动态排名。</span>

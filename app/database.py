@@ -235,6 +235,20 @@ CREATE TABLE IF NOT EXISTS audit_logs (
     detail_json TEXT NOT NULL,
     created_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS resident_accounts (
+    id INTEGER PRIMARY KEY,
+    emp_code TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    anon_code TEXT NOT NULL UNIQUE,
+    password_hash TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS app_settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
 """
 
 
@@ -284,6 +298,9 @@ def init_db(db_path: Path | None = None) -> Path:
         for col_name, col_def in migrations:
             if col_name not in tc_cols:
                 conn.execute(f"ALTER TABLE table_c_mgmt_evals ADD COLUMN {col_name} {col_def}")
+        from app.residents import ensure_resident_accounts
+
+        ensure_resident_accounts(conn)
         conn.commit()
     finally:
         conn.close()
