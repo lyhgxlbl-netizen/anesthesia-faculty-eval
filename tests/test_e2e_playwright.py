@@ -302,10 +302,52 @@ def run_e2e() -> None:
                 wpage.fill("#inp-emp", "t99001")
                 wpage.fill("#inp-pwd", "88888888")
                 wpage.click('#f-login button[type="submit"]')
+                wpage.wait_for_selector("#resident-entries")
+                assert wpage.locator("#f-ta-step1").count() == 0
+                entry_txt = wpage.locator("#resident-entries").inner_text()
+                assert "月评" in entry_txt and "季评" in entry_txt and "年评" in entry_txt
+                wpage.click("#entry-quarter")
                 wpage.wait_for_selector("#resident-progress")
+                quarter_txt = wpage.locator("#resident-progress").inner_text()
+                assert "须评完全部" in quarter_txt and "16" in quarter_txt and "评完一位不算完成" in quarter_txt
+                assert wpage.locator("button", has_text="完成季评").count() == 0
+                wpage.click("#back-resident-entries")
+                wpage.wait_for_selector("#resident-entries")
+                wpage.click("#entry-month")
+                wpage.wait_for_selector("#f-ta-step1")
                 _walk_table_a_6_steps(wpage, "#f-ta-step1", "#ta-fid", "#ta-code", "2004867 吴柳青")
                 wpage.click('#f-ta-submit button[type="submit"]')
                 wpage.locator(".toast.pill-success", has_text="匿名提交").wait_for()
+                period_guard = wpage.evaluate("""() => {
+                  const A = window.__AEVAL__;
+                  const beforeEv = A.evaluateAll();
+                  const db = A.getDB();
+                  db.tableA.push({
+                    id: 99001, fid: 11, emp_code: '2004867', rater_code: 'AN-TEST1',
+                    month: '2026-Q4', period_kind: 'quarter',
+                    a1: 1, a2: 1, a3: 1, a4: 1, total: 4, valid: true, comments: '季评不应进年度加权'
+                  });
+                  const midEv = A.evaluateAll();
+                  db.tableA = db.tableA.filter(x => x.id !== 99001);
+                  const before = beforeEv.all.find(r => r.id === 11);
+                  const mid = midEv.all.find(r => r.id === 11);
+                  return {
+                    before: before && before.effA,
+                    mid: mid && mid.effA,
+                    validBefore: beforeEv.validResTotal,
+                    validMid: midEv.validResTotal,
+                  };
+                }""")
+                assert period_guard["before"] == period_guard["mid"], period_guard
+                assert period_guard["validBefore"] == period_guard["validMid"], period_guard
+                wpage.click("#back-resident-entries")
+                wpage.wait_for_selector("#resident-entries")
+                assert "已提交" in wpage.locator("#entry-month").inner_text()
+                assert "吴柳青" in wpage.locator("#entry-month").inner_text()
+                wpage.click("#entry-month")
+                wpage.wait_for_selector("#resident-period-status")
+                assert wpage.locator("#f-ta-step1").count() == 0
+                assert "吴柳青" in wpage.locator("#resident-period-status").inner_text()
                 wpage.click("#btn-logout")
                 wpage.wait_for_selector("#f-login")
 

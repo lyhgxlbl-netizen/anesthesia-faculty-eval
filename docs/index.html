@@ -108,6 +108,13 @@
       background: linear-gradient(160deg, rgba(8, 145, 178, 0.07) 0%, #FFFFFF 48%);
       border: 1.5px solid rgba(8, 145, 178, 0.35); box-shadow: var(--shadow-md);
     }
+    .entry-card {
+      display: block; width: 100%; text-align: left; cursor: pointer; color: inherit; font: inherit;
+      background: var(--card); border: 1.5px solid rgba(8, 145, 178, 0.35); border-radius: var(--r-card);
+      padding: 16px; margin: 0 0 12px; box-shadow: var(--shadow-sm);
+    }
+    .entry-card:hover { border-color: var(--primary); }
+    .entry-kicker { font-size: 20px; font-weight: 800; color: var(--navy); letter-spacing: -0.02em; }
     .card-hdr {
       display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between;
       gap: 10px; padding-bottom: 12px; margin-bottom: 14px; border-bottom: 1px solid var(--border-soft);
@@ -469,11 +476,41 @@
       const open = Date.parse((DB && DB.evalOpenAt) || EVAL_OPEN_AT);
       return Number.isFinite(open) && (now || Date.now()) >= open + REMINDER_MS;
     }
-    function residentProgress(anonCode) {
+    function tableAPeriodKind(x) {
+      const kind = x && x.period_kind;
+      if (kind === 'month' || kind === 'quarter' || kind === 'year') return kind;
+      const month = String((x && x.month) || '');
+      if (/^\d{4}-Q[1-4]$/.test(month)) return 'quarter';
+      if (/^\d{4}-Y$/.test(month)) return 'year';
+      return 'month';
+    }
+    function countsInAnnualTableA(x) {
+      return tableAPeriodKind(x) === 'month';
+    }
+    function beijingPeriod(kind, nowMs) {
+      const shifted = new Date((nowMs || Date.now()) + 8 * 60 * 60 * 1000);
+      const y = shifted.getUTCFullYear();
+      const m = shifted.getUTCMonth() + 1;
+      const q = Math.floor((m - 1) / 3) + 1;
+      if (kind === 'quarter') {
+        return { kind: 'quarter', key: `${y}-Q${q}`, hint: `${y}年第${q}季度`, title: '季评' };
+      }
+      if (kind === 'year') {
+        return { kind: 'year', key: `${y}-Y`, hint: `${y}年度`, title: '年评' };
+      }
+      return { kind: 'month', key: `${y}-${String(m).padStart(2, '0')}`, hint: `${y}年${m}月`, title: '月评' };
+    }
+    function facultyLabelById(fid) {
+      const f = (DB.roster || []).find(r => Number(r.id) === Number(fid));
+      return f ? fmtFaculty(f) : `师资#${fid}`;
+    }
+    function residentPeriodCoverage(anonCode, kind, key) {
       const active = (DB.roster || []).filter(f => f.status === 'active');
-      const done = new Set((DB.tableA || []).filter(x => x.valid !== false && x.rater_code === anonCode).map(x => x.fid));
-      const missing = active.filter(f => !done.has(f.id));
-      return { done: active.length - missing.length, total: active.length, missing };
+      const records = (DB.tableA || []).filter(x => x.valid !== false && x.rater_code === anonCode && tableAPeriodKind(x) === kind && String(x.month || '') === String(key));
+      const doneIds = new Set(records.map(x => Number(x.fid)));
+      const missing = active.filter(f => !doneIds.has(Number(f.id)));
+      const evaluated = active.filter(f => doneIds.has(Number(f.id)));
+      return { done: evaluated.length, total: active.length, missing, evaluated, records, complete: active.length > 0 && missing.length === 0 };
     }
     const RESIDENT_GUEST = { id: -1, emp_code: '__RESIDENT__', name: '规培学员（匿名填报）', role_label: '17位学员出科免登录通道', system_role: 'resident', is_resident_guest: true, is_teaching_group: false, is_edu_office: false };
     const EDU_ACTOR = { id: 0, emp_code: 'EDU001', name: '科教科复核员', role_label: '医院科教科交叉复核', system_role: 'director', is_teaching_group: false, is_edu_office: true };
@@ -956,11 +993,15 @@
 
     // UI transient states (Table A 6-step wizard, Table C module tab, Table B unset forms)
     let taWizard = null;
-    function newTaWizard() {
+    let residentView = 'pick';
+    function newTaWizard(kind) {
+      const period = beijingPeriod(kind || 'month');
       return {
         step: 1,
         fid: '',
-        month: new Date().toISOString().slice(0, 7),
+        periodKind: period.kind,
+        month: period.key,
+        periodLabel: period.hint,
         code: (currentActor && currentActor.is_resident && currentActor.anon_code) ? currentActor.anon_code : `X2026-${String(Math.floor(100 + Math.random() * 899))}`,
         answers: {}, // "s_q": 1..5 (NO default pre-selection!)
         lowChips: { a1: [], a2: [], a3: [], a4: [] },
@@ -1130,7 +1171,7 @@
 
       const validMeans = [];
       activeRoster.forEach(f => {
-        const va = DB.tableA.filter(x => x.fid === f.id && x.valid);
+        const va = DB.tableA.filter(x => x.fid === f.id && x.valid && countsInAnnualTableA(x));
         if (va.length >= 3) validMeans.push(va.reduce((s,x)=>s+x.total,0)/va.length);
       });
       const deptMedian = median(validMeans);
@@ -1187,8 +1228,8 @@
         }, 0) / peerArr.length).toFixed(1) : null;
         const selfGap = (selfScore !== null && peerScore !== null) ? +(selfScore - peerScore).toFixed(1) : null;
 
-        // Table A with zero-eval guard. Stored Table B never enters the annual total.
-        const va = DB.tableA.filter(x => x.fid === fid && x.valid);
+        // 表A 年度 50% 只计月评。季评、年评另存周期，不计入年度加权。无周期字段的旧 YYYY-MM 记录仍算月评。
+        const va = DB.tableA.filter(x => x.fid === fid && x.valid && countsInAnnualTableA(x));
         const hasAnyRawEval = va.length > 0 || selfArr.length > 0 || peerArr.length > 0 || mgmtScore !== null;
         const rawA = va.length ? +(va.reduce((s,x)=>s+x.total,0)/va.length).toFixed(1) : null;
         const dataInsuff = hasAnyRawEval && va.length < 3;
@@ -1271,7 +1312,7 @@
         else if (r.grade.startsWith('合格')) gCounts['合格']++;
         else if (r.grade === '不合格') gCounts['不合格']++;
       });
-      const allVA = DB.tableA.filter(x => x.valid);
+      const allVA = DB.tableA.filter(x => x.valid && countsInAnnualTableA(x));
       const appTCComps = all.filter(r => r.tcStatus === 'approved').map(r => r.tcComp);
       // 缺任一逐题分就整项留空。普通带教的云端表A只保留 total/valid，不能拿本人那几份冒充科室均分。
       const avg = (arr, k) => {
@@ -1455,7 +1496,7 @@
 
     function getTabs() {
       if (!currentActor || currentActor.is_resident_guest) return [];
-      if (currentActor.is_resident) return [{ id:'table_a', ico: ICO.grad, label:'我的规培医生评价(表A)' }];
+      if (currentActor.is_resident) return [{ id:'table_a', ico: ICO.grad, label:'月评 / 季评 / 年评' }];
       if (isFullAdmin(currentActor)) {
         return [
           { id:'dashboard', ico: ICO.chart,  label:'年度汇总与分析' },
@@ -1492,6 +1533,7 @@
       currentActor = null;
       inspectPersonalId = null;
       taWizard = null;
+      residentView = 'pick';
       if (wasCloud) {
         DB.tableA = [];
         DB.tableB = [];
@@ -1569,7 +1611,7 @@
               setCloudToken(res.token || '');
               if (res.state) applyCloudState(res.state);
               currentActor = res.actor;
-              if (currentActor && currentActor.is_resident) taWizard = newTaWizard();
+              if (currentActor && currentActor.is_resident) { residentView = 'pick'; taWizard = null; }
               tcActiveModule = getModuleForActor(currentActor);
               const tabs = getTabs();
               activeTab = tabs.length ? tabs[0].id : 'personal';
@@ -1598,7 +1640,7 @@
         if (!verifyPasswordLocal(pwd, stored)) return toast('密码错误（初始密码为 88888888）', 'err');
         currentActor = actor;
         tcActiveModule = getModuleForActor(actor);
-        if (actor.is_resident) taWizard = newTaWizard();
+        if (actor.is_resident) { residentView = 'pick'; taWizard = null; }
         const tabs = getTabs();
         activeTab = tabs.length ? tabs[0].id : 'personal';
         renderAll();
@@ -1627,8 +1669,7 @@
         document.getElementById('user-badge').textContent = `${a.emp_code} ${a.name} · 规培医生`;
         document.getElementById('btn-pw').classList.remove('hidden');
         document.getElementById('btn-logout').textContent = '退出登录';
-        const prog = residentProgress(a.anon_code);
-        roleBanner.innerHTML = `${ICO.grad}<span><strong>${esc(a.name)}（${esc(a.emp_code)}）</strong>：系统分配的匿名编码 <strong>${esc(a.anon_code)}</strong>，不可修改。已评 ${prog.done} / ${prog.total} 位，未评 ${prog.missing.length} 位。</span>`;
+        roleBanner.innerHTML = `${ICO.grad}<span><strong>${esc(a.name)}（${esc(a.emp_code)}）</strong>：请先选择月评、季评或年评。匿名编码 <strong>${esc(a.anon_code)}</strong>，不可修改。</span>`;
         const tabs = getTabs();
         if (!tabs.some(t => t.id === activeTab)) activeTab = tabs[0].id;
         navTabs.classList.remove('hidden');
@@ -1665,7 +1706,13 @@
     function maintainerReminderHtml() {
       if (!isMaintainer(currentActor)) return '';
       const due = reminderDue();
-      const rows = due ? (DB.students || []).map(s => ({ ...s, prog: residentProgress(s.anon_code) })).filter(s => s.prog.missing.length) : [];
+      const qPeriod = beijingPeriod('quarter');
+      const yPeriod = beijingPeriod('year');
+      const rows = due ? (DB.students || []).map(s => ({
+        ...s,
+        q: residentPeriodCoverage(s.anon_code, 'quarter', qPeriod.key),
+        y: residentPeriodCoverage(s.anon_code, 'year', yPeriod.key),
+      })).filter(s => s.q.missing.length || s.y.missing.length) : [];
       return `
         <div id="resident-admin" class="card" style="margin-bottom:14px;">
           <div class="card-hdr"><div>
@@ -1679,15 +1726,15 @@
           ${due ? `
             <div id="resident-overdue" style="margin-top:12px;">
               <h3 class="card-title">学员未评提醒</h3>
-              <p class="card-sub">评价已开放满 7 天。下列学员尚未评完 16 位在岗带教老师。</p>
+              <p class="card-sub">评价已开放满 7 天。下列学员的季评或年评尚未评完全部在岗老师。月评只评价当月一位带教老师，不在这张提醒里。</p>
               ${rows.length ? `<div class="table-wrap"><table>
-                <thead><tr><th>学员</th><th>工号</th><th>匿名编码</th><th class="num">还剩</th><th>未评带教老师</th></tr></thead>
+                <thead><tr><th>学员</th><th>工号</th><th>匿名编码</th><th class="num">季评还剩</th><th class="num">年评还剩</th></tr></thead>
                 <tbody>${rows.map(s => `<tr>
                   <td>${esc(s.name)}</td><td class="num">${esc(s.emp_code)}</td><td class="num">${esc(s.anon_code)}</td>
-                  <td class="num">${s.prog.missing.length}</td>
-                  <td>${s.prog.missing.map(f => esc(fmtFaculty(f))).join('、')}</td>
+                  <td class="num">${s.q.missing.length}</td>
+                  <td class="num">${s.y.missing.length}</td>
                 </tr>`).join('')}</tbody>
-              </table></div>` : '<p class="card-sub">全部学员均已评完 16 位在岗带教老师。</p>'}
+              </table></div>` : '<p class="card-sub">季评和年评均已评完全部在岗老师。</p>'}
             </div>` : ''}
         </div>`;
     }
@@ -1870,21 +1917,120 @@
       return { dims, answeredCount, totalScore };
     }
 
+    function periodNoun(kind) {
+      if (kind === 'quarter') return '季评';
+      if (kind === 'year') return '年评';
+      return '月评';
+    }
+    function residentPeriodBlocks(fid) {
+      if (!currentActor || !currentActor.is_resident || !taWizard) return false;
+      const cov = residentPeriodCoverage(currentActor.anon_code, taWizard.periodKind || 'month', taWizard.month);
+      if ((taWizard.periodKind || 'month') === 'month') return cov.records.length > 0;
+      return cov.records.some(x => Number(x.fid) === Number(fid));
+    }
+    function chooseResidentEntry(kind) {
+      if (!currentActor || !currentActor.is_resident) return;
+      const period = beijingPeriod(kind);
+      const cov = residentPeriodCoverage(currentActor.anon_code, period.kind, period.key);
+      residentView = kind;
+      if ((kind === 'month' && cov.records.length) || (kind !== 'month' && cov.complete)) {
+        taWizard = null;
+        renderAll();
+        return;
+      }
+      taWizard = newTaWizard(kind);
+      renderAll();
+    }
+    function backToResidentEntries() {
+      residentView = 'pick';
+      taWizard = null;
+      renderAll();
+    }
+    function residentEntryHtml() {
+      const anon = currentActor.anon_code;
+      const specs = [
+        ['month', 'entry-month', '选择当月带教老师，只评价这一位。'],
+        ['quarter', 'entry-quarter', '必须评价全部在岗老师，评完一位不算完成。'],
+        ['year', 'entry-year', '必须评价全部在岗老师，评完一位不算完成。'],
+      ];
+      const cards = specs.map(([kind, id, blurb]) => {
+        const period = beijingPeriod(kind);
+        const cov = residentPeriodCoverage(anon, period.kind, period.key);
+        let status;
+        if (kind === 'month') {
+          status = cov.records.length
+            ? `已提交：${cov.records.map(x => esc(facultyLabelById(x.fid))).join('、')}`
+            : '未提交。只评价当月这一位带教老师。';
+        } else if (cov.complete) {
+          status = `已评完全部 ${cov.total} 位在岗老师。`;
+        } else {
+          status = `已评 ${cov.done} / ${cov.total} 位。须评完全部老师才算完成。`;
+        }
+        return `<button type="button" id="${id}" class="entry-card" onclick="chooseResidentEntry('${kind}')">
+          <div class="entry-kicker">${period.title}</div>
+          <p class="card-sub">${esc(period.hint)} · ${blurb}</p>
+          <p class="card-sub">${status}</p>
+        </button>`;
+      }).join('');
+      return `<div id="resident-entries">
+        <div class="card">
+          <h2 class="card-title">请选择评价入口</h2>
+          <p class="card-sub">月评、季评、年评使用同一张表A。月评对象是当月这一位带教老师。季评和年评必须评价全部在岗老师。季评和年评不计入年度加权。</p>
+        </div>
+        ${cards}
+      </div>`;
+    }
+    function residentPeriodStatusHtml(kind) {
+      const period = beijingPeriod(kind || 'month');
+      const cov = residentPeriodCoverage(currentActor.anon_code, period.kind, period.key);
+      const names = (period.kind === 'month' ? cov.records : cov.evaluated)
+        .map(x => esc(period.kind === 'month' ? facultyLabelById(x.fid) : fmtFaculty(x)))
+        .join('、');
+      const lead = period.kind === 'month'
+        ? `本月月评已提交，对象是当月带教老师：${names || '已记录'}。月评只评价这一位，不能再提交其他老师。`
+        : `${period.title}已完成：全部 ${cov.total} 位在岗老师均已评价。${names ? `已评：${names}。` : ''}`;
+      return `<div id="resident-period-status" class="card">
+        <h2 class="card-title">${period.title}</h2>
+        <p class="card-sub">${esc(period.hint)}</p>
+        <p>${lead}</p>
+        <button type="button" id="back-resident-entries" class="btn btn-primary" onclick="backToResidentEntries()">返回月评、季评、年评</button>
+      </div>`;
+    }
+
     function renderTableAView(root) {
-      if (!taWizard) taWizard = newTaWizard();
-      const active = DB.roster.filter(f => f.status === 'active');
       const isAdmin = isFullAdmin(currentActor);
       const studentMode = !!(currentActor && currentActor.is_resident);
+      if (studentMode && residentView === 'pick') {
+        root.innerHTML = residentEntryHtml();
+        return;
+      }
+      if (studentMode && !taWizard) {
+        root.innerHTML = residentPeriodStatusHtml(residentView);
+        return;
+      }
+      if (!taWizard) taWizard = newTaWizard('month');
+      const active = DB.roster.filter(f => f.status === 'active');
       const st = taStats();
       const step = clamp(taWizard.step, 1, 6);
       const stepNames = ['1·身份', '2·态度', '3·内容', '4·方法', '5·效果', '6·提交'];
       const targetFac = active.find(f => String(f.id) === String(taWizard.fid));
+      const periodKind = taWizard.periodKind || 'month';
+      const periodTitle = periodNoun(periodKind);
+      const ratedIds = new Set((DB.tableA || []).filter(x => x.valid !== false && currentActor && x.rater_code === currentActor.anon_code && tableAPeriodKind(x) === periodKind && String(x.month || '') === String(taWizard.month)).map(x => Number(x.fid)));
+      const choices = (periodKind === 'quarter' || periodKind === 'year') ? active.filter(f => !ratedIds.has(Number(f.id))) : active;
+      const step1Title = periodKind === 'month' ? 'Step 1 · 选择带教老师与安心确认' : `Step 1 · 选择本${periodKind === 'quarter' ? '季' : '年'}要评价的老师`;
+      const step1Sub = periodKind === 'month'
+        ? '请核对当月实际带教您的临床指导老师（工号 + 姓名），系统采用 6 步渐进填报、无预填分值。'
+        : `${periodTitle}必须评价全部在岗老师。请选择一位尚未评价的老师。评完一位不算完成，须评完全部才算完成。评分标准与月评相同。`;
+      const teacherLabel = periodKind === 'month' ? '请选择您当月的带教老师 *' : '请选择一位尚未评价的老师 *';
+      const teacherPlaceholder = periodKind === 'month' ? '-- 请选择当月带教老师（工号 姓名） --' : '-- 请选择尚未评价的老师（工号 姓名） --';
+      const submitLabel = periodKind === 'month' ? '匿名提交当月评价（表A）' : (periodKind === 'quarter' ? '匿名提交本季评价（表A）' : '匿名提交本年度评价（表A）');
 
       const stickyBar = `
         <div id="ta-sticky-bar" class="ta-sticky">
           <div class="row-between">
             <div style="font-size:13px;font-weight:700;color:var(--navy);">
-              表A 规培出科评价 · 第 <span id="ta-step-num">${step}</span> / 6 步
+              表A ${periodTitle} · 第 <span id="ta-step-num">${step}</span> / 6 步
               <span style="font-weight:500;color:var(--muted);margin-left:6px;">${step === 1 ? '身份与安心确认' : (step <= 5 ? TABLE_A_RUBRIC[step-2].short : '总分回显与轻量评语')}</span>
             </div>
             <div style="display:flex;align-items:center;gap:8px;white-space:nowrap;">
@@ -1906,13 +2052,23 @@
       let stepBody = '';
       if (taWizard.submittedInfo) {
         const si = taWizard.submittedInfo;
+        const after = studentMode ? residentPeriodCoverage(currentActor.anon_code, periodKind, taWizard.month) : null;
+        const backBtn = `<button type="button" id="back-resident-entries" class="btn btn-soft" onclick="backToResidentEntries()">返回月评、季评、年评</button>`;
+        let follow = `本月月评已提交，对象是当月带教老师 ${esc(si.facultyLabel)}。月评不要求再评其他老师。`;
+        let actions = backBtn;
+        if (periodKind !== 'month' && after && after.missing.length) {
+          follow = `已提交对 ${esc(si.facultyLabel)} 的${periodTitle}。还剩 ${after.missing.length} 位，须评完全部 ${after.total} 位才算完成。`;
+          actions = `<button type="button" class="btn btn-primary" onclick="taResetWizard()">继续评价下一位老师</button>${backBtn}`;
+        } else if (periodKind !== 'month') {
+          follow = `${periodTitle}已完成：全部 ${after ? after.total : ''} 位在岗老师均已评价。`;
+        }
         stepBody = `
           <div class="card card-hero" style="text-align:center;padding:28px 18px;">
             <span class="pill pill-success" style="font-size:13px;padding:4px 12px;">匿名提交成功</span>
-            <h2 style="margin:12px 0 6px;font-size:20px;color:var(--navy);">感谢您对 ${esc(si.facultyLabel)} 的出科评价</h2>
-            <p class="card-sub" style="font-size:13.5px;">匿名编码 <strong>${esc(si.code)}</strong> · 评价总分 <strong>${si.total}</strong> / 100（${si.month}）</p>
-            <p style="font-size:12.5px;color:var(--muted);max-width:460px;margin:10px auto 18px;">数据已脱敏存入系统。单名带教老师满 3 份有效评价后方聚合反馈文字建议，严格保护学员隐私。</p>
-            <button type="button" class="btn btn-primary" onclick="taResetWizard()">继续评价下一位带教老师</button>
+            <h2 style="margin:12px 0 6px;font-size:20px;color:var(--navy);">感谢您对 ${esc(si.facultyLabel)} 的${periodTitle}</h2>
+            <p class="card-sub" style="font-size:13.5px;">匿名编码 <strong>${esc(si.code)}</strong> · 评价总分 <strong>${si.total}</strong> / 100（${esc(taWizard.periodLabel || si.month)}）</p>
+            <p style="font-size:12.5px;color:var(--muted);max-width:460px;margin:10px auto 18px;">${follow}数据已脱敏存入系统。单名带教老师满 3 份有效月评后方聚合反馈文字建议，严格保护学员隐私。</p>
+            <div class="btn-row" style="justify-content:center;">${actions}</div>
           </div>
         `;
       } else if (step === 1) {
@@ -1920,8 +2076,8 @@
           <div class="card">
             <div class="card-hdr">
               <div>
-                <h2 class="card-title">${ICO.grad} Step 1 · 选择带教老师与安心确认</h2>
-                <p class="card-sub">请核对当月实际带教您的临床指导老师（工号 + 姓名），系统采用 6 步渐进填报、无预填分值。</p>
+                <h2 class="card-title">${ICO.grad} ${step1Title}</h2>
+                <p class="card-sub">${step1Sub}</p>
               </div>
             </div>
             <div class="item-box" style="background:rgba(5,150,105,0.06);border-color:rgba(5,150,105,0.22);color:var(--success);margin-bottom:14px;">
@@ -1929,15 +2085,15 @@
             </div>
             <form id="f-ta-step1" class="form-grid">
               <div class="field">
-                <label>请选择您当月的带教老师 *</label>
+                <label>${teacherLabel}</label>
                 <select id="ta-fid" name="fid" required>
-                  <option value="">-- 请选择当月带教老师（工号 姓名） --</option>
-                  ${active.map(f=>`<option value="${f.id}" ${String(f.id)===String(taWizard.fid)?'selected':''}>${esc(fmtFaculty(f))}（${esc(f.title)}）</option>`).join('')}
+                  <option value="">${teacherPlaceholder}</option>
+                  ${choices.map(f=>`<option value="${f.id}" ${String(f.id)===String(taWizard.fid)?'selected':''}>${esc(fmtFaculty(f))}（${esc(f.title)}）</option>`).join('')}
                 </select>
               </div>
               <div class="field">
-                <label>轮转出科月份 *</label>
-                <input id="ta-month" name="month" type="month" value="${esc(taWizard.month)}" required/>
+                <label>评价周期</label>
+                <input id="ta-period" value="${esc(taWizard.periodLabel || taWizard.month)}" readonly/>
               </div>
               <div class="field full-col">
                 <label>${studentMode ? '系统分配的匿名编码（不可修改）' : '匿名评价编码'} *</label>
@@ -1946,8 +2102,9 @@
                   ${studentMode ? '' : '<button type="button" class="btn btn-soft" onclick="taRegenCode()" style="white-space:nowrap;">换一个编码</button>'}
                 </div>
               </div>
-              <div class="full-col">
-                <button type="submit" id="ta-step1-next" class="btn btn-primary" style="width:100%;font-size:15px;">开始分维评价（4 个维度 · 20 题）→</button>
+              <div class="full-col" style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button type="button" id="back-resident-entries" class="btn btn-soft" onclick="backToResidentEntries()">返回三个入口</button>
+                <button type="submit" id="ta-step1-next" class="btn btn-primary" style="flex:1;font-size:15px;">开始分维评价（4 个维度 · 20 题）→</button>
               </div>
             </form>
           </div>
@@ -1963,7 +2120,7 @@
             <div class="card-hdr">
               <div>
                 <h2 class="card-title">${esc(sec.title)}</h2>
-                <p class="card-sub">对象：<strong>${esc(fmtFaculty(targetFac))}</strong> · ${esc(taWizard.month)} · 请结合实际带教体验逐题点选（无默认预选分）</p>
+                <p class="card-sub">对象：<strong>${esc(fmtFaculty(targetFac))}</strong> · ${esc(taWizard.periodLabel || taWizard.month)} · 请结合实际带教体验逐题点选（无默认预选分）</p>
               </div>
               <div style="text-align:right;white-space:nowrap;">
                 <span class="pill pill-primary" id="w-sub-${sec.key}" style="font-size:13px;">本维小计 ${dimStat.sum}/25</span>
@@ -2027,7 +2184,7 @@
             <div class="card-hdr">
               <div>
                 <h2 class="card-title">${ICO.grad} Step 6 · 总分回显与轻量评语</h2>
-                <p class="card-sub">被评带教老师：<strong>${esc(fmtFaculty(targetFac))}</strong> · ${esc(taWizard.month)} · 编码 ${esc(taWizard.code)}</p>
+                <p class="card-sub">被评带教老师：<strong>${esc(fmtFaculty(targetFac))}</strong> · ${esc(taWizard.periodLabel || taWizard.month)} · 编码 ${esc(taWizard.code)}</p>
               </div>
               <div style="text-align:right;white-space:nowrap;">
                 <div style="font-size:11.5px;color:var(--muted);">表A 综合得分</div>
@@ -2058,36 +2215,42 @@
               </div>
               <div class="row-between" style="margin-top:14px;">
                 <button type="button" class="btn btn-soft" onclick="taGoStep(5)">← 返回检查第4维</button>
-                <button type="submit" class="btn btn-primary" style="min-width:190px;font-size:15px;">匿名提交当月评价（表A）</button>
+                <button type="submit" class="btn btn-primary" style="min-width:190px;font-size:15px;">${submitLabel}</button>
               </div>
             </form>
           </div>
         `;
       }
 
-      const prog = studentMode ? residentProgress(currentActor.anon_code) : null;
-      const progressHtml = prog ? `
+      const prog = studentMode ? residentPeriodCoverage(currentActor.anon_code, periodKind, taWizard.month) : null;
+      const progressHtml = !prog ? '' : (periodKind === 'month' ? `
         <div id="resident-progress" class="card" style="margin-bottom:12px;">
           <div class="card-hdr"><div>
-            <h2 class="card-title">本年度评价进度</h2>
-            <p class="card-sub">匿名编码 <strong>${esc(currentActor.anon_code)}</strong>（不可修改）。须评价全部 ${prog.total} 位在岗带教老师。已完成 <strong>${prog.done}</strong> 位，还剩 <strong>${prog.missing.length}</strong> 位。</p>
+            <h2 class="card-title">月评</h2>
+            <p class="card-sub">只评价当月这一位带教老师（${esc(taWizard.periodLabel || taWizard.month)}）。匿名编码 <strong>${esc(currentActor.anon_code)}</strong>，不可修改。</p>
           </div></div>
-          ${prog.missing.length ? `<p class="card-sub">尚未评价：${prog.missing.map(f => esc(fmtFaculty(f))).join('、')}</p>` : '<p class="card-sub">16 位在岗带教老师均已评价。</p>'}
-        </div>` : '';
+        </div>` : `
+        <div id="resident-progress" class="card" style="margin-bottom:12px;">
+          <div class="card-hdr"><div>
+            <h2 class="card-title">${periodTitle}进度</h2>
+            <p class="card-sub">匿名编码 <strong>${esc(currentActor.anon_code)}</strong>（不可修改）。须评完全部 ${prog.total} 位在岗老师。已评 <strong>${prog.done}</strong> 位，还剩 <strong>${prog.missing.length}</strong> 位。评完一位不算完成。</p>
+          </div></div>
+          ${prog.missing.length ? `<p class="card-sub">尚未评价：${prog.missing.map(f => esc(fmtFaculty(f))).join('、')}</p>` : `<p class="card-sub">全部 ${prog.total} 位在岗老师均已评价。</p>`}
+        </div>`);
       root.innerHTML = `
         ${studentMode ? progressHtml : ''}
         ${studentMode && !taWizard.submittedInfo ? stickyBar : ''}
         ${studentMode ? stepBody : (isAdmin ? '' : '<div class="card"><p class="card-sub">请使用规培医生账号登录后再评价。以往免登录提交的记录仍保留。</p></div>')}
         ${isAdmin ? `
         <div class="card">
-          <div class="card-hdr"><h3 class="card-title">已回收表A明细（共 ${DB.tableA.length} 份 · 仅全权限教管可见）</h3></div>
+          <div class="card-hdr"><div><h3 class="card-title">已回收表A明细（共 ${DB.tableA.length} 份 · 仅全权限教管可见）</h3><p class="card-sub">年度加权只统计月评。季评和年评不计入年度加权。</p></div></div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>匿名编号</th><th class="col-faculty">被评师资</th><th>月份</th><th class="num">态度</th><th class="num">内容</th><th class="num">方法</th><th class="num">效果</th><th class="num">总分</th><th>状态</th></tr></thead>
+              <thead><tr><th>匿名编号</th><th class="col-faculty">被评师资</th><th>周期</th><th class="num">态度</th><th class="num">内容</th><th class="num">方法</th><th class="num">效果</th><th class="num">总分</th><th>状态</th></tr></thead>
               <tbody>
                 ${DB.tableA.length ? DB.tableA.slice().reverse().slice(0,25).map(x => {
                   const f = DB.roster.find(r=>r.id===x.fid);
-                  return `<tr><td class="num">${esc(x.rater_code)}</td><td class="col-faculty"><strong>${esc(fmtFaculty(f))}</strong></td><td class="num">${esc(x.month)}</td><td class="num">${x.a1}</td><td class="num">${x.a2}</td><td class="num">${x.a3}</td><td class="num">${x.a4}</td><td class="num"><strong>${x.total}</strong></td><td><button onclick="toggleValidA(${x.id})" class="btn btn-sm ${x.valid?'btn-success':'btn-danger'}">${x.valid?'有效':'已剔除'}</button></td></tr>`;
+                  return `<tr><td class="num">${esc(x.rater_code)}</td><td class="col-faculty"><strong>${esc(fmtFaculty(f))}</strong></td><td class="num">${esc(x.month || '-')} · ${periodNoun(tableAPeriodKind(x))}</td><td class="num">${x.a1}</td><td class="num">${x.a2}</td><td class="num">${x.a3}</td><td class="num">${x.a4}</td><td class="num"><strong>${x.total}</strong></td><td><button onclick="toggleValidA(${x.id})" class="btn btn-sm ${x.valid?'btn-success':'btn-danger'}">${x.valid?'有效':'已剔除'}</button></td></tr>`;
                 }).join('') : '<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:18px;">暂无规培学员表A提交记录，学员扫码填报后将自动汇总至此。</td></tr>'}
               </tbody>
             </table>
@@ -2101,12 +2264,11 @@
         fStep1.onsubmit = (e) => {
           e.preventDefault();
           const fid = document.getElementById('ta-fid').value;
-          const month = document.getElementById('ta-month').value;
           if (!currentActor || !currentActor.is_resident) return toast('请先使用规培医生账号登录后再评价', 'err');
           if (!submissionsOpen()) return toast('评价尚未开放。开始时间为北京时间 2026-12-25 00:00', 'warn');
-          if (!fid) return toast('请先选择您当月的带教老师', 'warn');
+          if (!fid) return toast(taWizard.periodKind === 'month' ? '请先选择您当月的带教老师' : '请先选择一位尚未评价的老师', 'warn');
+          if (residentPeriodBlocks(fid)) return toast(taWizard.periodKind === 'month' ? '本月月评已提交，对象是当月这一位带教老师' : '这位老师在本周期已经评价过', 'warn');
           taWizard.fid = fid;
-          taWizard.month = month;
           taWizard.code = currentActor.anon_code;
           taWizard.step = 2;
           renderAll();
@@ -2211,7 +2373,8 @@
           if (!currentActor || !currentActor.is_resident) return toast('请先使用规培医生账号登录后再评价', 'err');
           if (!submissionsOpen()) return toast('评价尚未开放。开始时间为北京时间 2026-12-25 00:00', 'warn');
           taWizard.code = currentActor.anon_code;
-          if (!taWizard.fid) return toast('请先返回第 1 步选择带教老师', 'warn');
+          if (!taWizard.fid) return toast('请先返回第 1 步选择老师', 'warn');
+          if (residentPeriodBlocks(taWizard.fid)) return toast(taWizard.periodKind === 'month' ? '本月月评已提交，对象是当月这一位带教老师' : '这位老师在本周期已经评价过', 'warn');
           const curStats = taStats();
           if (curStats.answeredCount < 20) {
             const firstMiss = [0,1,2,3].find(s => curStats.dims[s].cnt < 5);
@@ -2234,11 +2397,19 @@
           const total = +(a1 + a2 + a3 + a4).toFixed(1);
           const recPayload = {
             fid: +taWizard.fid, emp_code: tgt?.emp_code || '',
-            rater_code: taWizard.code, month: taWizard.month,
+            rater_code: taWizard.code, month: taWizard.month, period_kind: taWizard.periodKind || 'month',
             a1, a2, a3, a4, item_scores: { ...taWizard.answers },
             total, valid: true, comments: rawComm,
             updatedAt: new Date().toISOString(), is_user_entry: true,
           };
+          const noun = periodNoun(taWizard.periodKind);
+          const stillMissing = residentPeriodCoverage(currentActor.anon_code, taWizard.periodKind || 'month', taWizard.month)
+            .missing.filter(f => Number(f.id) !== Number(taWizard.fid)).length;
+          const localToast = (taWizard.periodKind || 'month') === 'month'
+            ? `已匿名提交对「${fmtFaculty(tgt)}」的当月评价（总分 ${total}）！`
+            : (stillMissing > 0
+              ? `已匿名提交对「${fmtFaculty(tgt)}」的${noun}（总分 ${total}）。还剩 ${stillMissing} 位，须评完全部才算完成。`
+              : `已匿名提交对「${fmtFaculty(tgt)}」的${noun}（总分 ${total}）。全部在岗老师均已评价。`);
 
           if (isCloudEnabled()) {
             const subBtn = fSub.querySelector('button[type="submit"]');
@@ -2250,7 +2421,7 @@
                 DB.tableA.push({ ...recPayload, id: res.record?.id || ++DB.nextId });
                 saveDB();
                 taWizard.submittedInfo = { facultyLabel: fmtFaculty(tgt), total, code: taWizard.code, month: taWizard.month };
-                toast(res.message || `已匿名提交并实时同步至云端（总分 ${total}）！`);
+                toast(localToast);
                 renderAll();
               } catch (err) {
                 toast('云端提交失败，请重试：' + err.message, 'err');
@@ -2263,18 +2434,18 @@
           DB.tableA.push({ id: ++DB.nextId, ...recPayload });
           saveDB();
           taWizard.submittedInfo = { facultyLabel: fmtFaculty(tgt), total, code: taWizard.code, month: taWizard.month };
-          toast(`已匿名提交对「${fmtFaculty(tgt)}」的当月评价（总分 ${total}）！`);
+          toast(localToast);
           renderAll();
         };
       }
     }
 
     function taGoStep(targetStep) {
-      if (!taWizard) taWizard = newTaWizard();
+      if (!taWizard) return toast('请先选择月评、季评或年评', 'warn');
       if (targetStep > 1 && !taWizard.fid) {
         const fidEl = document.getElementById('ta-fid');
         if (fidEl && fidEl.value) taWizard.fid = fidEl.value;
-        else return toast('请先在第 1 步选择您当月的带教老师', 'warn');
+        else return toast(taWizard.periodKind === 'month' ? '请先在第 1 步选择您当月的带教老师' : '请先在第 1 步选择要评价的老师', 'warn');
       }
       if (targetStep === 6) {
         const curStats = taStats();
@@ -2319,7 +2490,9 @@
     }
 
     function taResetWizard() {
-      taWizard = newTaWizard();
+      const kind = (taWizard && taWizard.periodKind) || (residentView !== 'pick' ? residentView : 'month');
+      residentView = kind;
+      taWizard = newTaWizard(kind);
       renderAll();
     }
 
@@ -3047,7 +3220,7 @@
         : currentActor.id;
       const r = ev.all.find(x => x.id === targetId) || ev.all[0];
       const f1 = v => v === null || v === undefined ? '-' : Number(v).toFixed(1);
-      const resComms = r.vaCount >= 3 ? DB.tableA.filter(x => x.fid === r.id && x.valid && x.comments).map(x => x.comments) : [];
+      const resComms = r.vaCount >= 3 ? DB.tableA.filter(x => x.fid === r.id && x.valid && countsInAnnualTableA(x) && x.comments).map(x => x.comments) : [];
       const tc = r.tcComp;
 
       root.innerHTML = `
