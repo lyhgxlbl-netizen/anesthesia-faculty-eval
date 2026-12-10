@@ -954,17 +954,72 @@
       return +(s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2).toFixed(1);
     }
 
+    const LI_YU_EMP = '2000725';
+    const XU_SHIHAO_EMP = '2006022';
     function isBaseDirector(f) {
-      return Boolean(f && (f.id === 1 || f.emp_code === '2000725' || f.emp_code === 'T001'));
+      return Boolean(f && (Number(f.id) === 1 || f.emp_code === LI_YU_EMP || f.emp_code === 'T001'));
     }
-    function isFinalTableCReviewer(actor) {
-      return Boolean(actor && (actor.is_edu_office || actor.id === 1 || actor.id === 8 || actor.emp_code === '2000725' || actor.emp_code === '2003819'));
-    }
-    function isBaseSideReviewer(actor) {
-      return Boolean(actor && !actor.is_edu_office && (actor.id === 1 || actor.id === 8 || actor.emp_code === '2000725' || actor.emp_code === '2003819'));
+    function isXuShihao(f) {
+      return Boolean(f && (Number(f.id) === 2 || f.emp_code === XU_SHIHAO_EMP));
     }
     function isEduSideReviewer(actor) {
       return Boolean(actor && actor.is_edu_office);
+    }
+    function isSamePerson(a, b) {
+      if (!a || !b) return false;
+      if (a.emp_code && b.emp_code && a.emp_code === b.emp_code) return true;
+      const aId = Number(a.id);
+      const bId = Number(b.id);
+      return Number.isFinite(aId) && Number.isFinite(bId) && aId > 0 && aId === bId;
+    }
+    function actorMatchesEmp(actor, emp) {
+      if (!actor || !emp) return false;
+      if (actor.emp_code === emp) return true;
+      if (emp === LI_YU_EMP && (Number(actor.id) === 1 || actor.emp_code === 'T001')) return true;
+      if (emp === XU_SHIHAO_EMP && Number(actor.id) === 2) return true;
+      return false;
+    }
+    function designatedBaseSideCode(tgt) {
+      if (!tgt || isBaseDirector(tgt)) return '';
+      if (tgt.is_teaching_group) return isXuShihao(tgt) ? LI_YU_EMP : XU_SHIHAO_EMP;
+      return LI_YU_EMP;
+    }
+    function baseSignatureIsValid(code, tgt) {
+      if (!code || !tgt || isBaseDirector(tgt)) return false;
+      if (code === tgt.emp_code) return false;
+      return code === designatedBaseSideCode(tgt);
+    }
+    function isDesignatedBaseSideReviewer(actor, tgt) {
+      if (!actor || !tgt || isEduSideReviewer(actor) || isSamePerson(actor, tgt)) return false;
+      const code = designatedBaseSideCode(tgt);
+      return Boolean(code) && actorMatchesEmp(actor, code);
+    }
+    function canFinalReviewEvaluatee(actor, tgt) {
+      if (!actor || !tgt) return false;
+      if (!isEduSideReviewer(actor) && isSamePerson(actor, tgt)) return false;
+      if (isBaseDirector(tgt)) return isEduSideReviewer(actor);
+      if (isEduSideReviewer(actor)) return true;
+      if (tgt.is_teaching_group) return isDesignatedBaseSideReviewer(actor, tgt);
+      return actorMatchesEmp(actor, LI_YU_EMP);
+    }
+    function canOverrideTableCModule(actor) {
+      return Boolean(actor && (isEduSideReviewer(actor) || actorMatchesEmp(actor, LI_YU_EMP)));
+    }
+    function baseSideWaitingLabel(tgt) {
+      const code = designatedBaseSideCode(tgt);
+      if (code === LI_YU_EMP) return '基地主任李宇(2000725)';
+      if (code === XU_SHIHAO_EMP) return '教学主任徐时好(2006022)';
+      return '基地侧复核人';
+    }
+    function recusalRequirement(tgt) {
+      if (!tgt) return '';
+      if (isBaseDirector(tgt)) return '须科教科独立复核(基地主任回避)';
+      if (tgt.is_teaching_group) {
+        return isXuShihao(tgt)
+          ? '须基地主任李宇(2000725)+科教科联合双签'
+          : '须教学主任徐时好(2006022)+科教科联合双签';
+      }
+      return '常规终审(基地主任李宇或科教科核准)';
     }
     function getModuleForActor(actor) {
       if (!actor) return 'ethics';
@@ -975,10 +1030,7 @@
     function computeTableC(fid, tc) {
       const f = DB.roster.find(r => r.id === +fid);
       const isTg = Boolean(f && f.is_teaching_group);
-      const isDir = isBaseDirector(f);
-      const recusalReq = isDir
-        ? '须科教科独立复核(基地主任回避)'
-        : (isTg ? '须基地主任/督导(非本人)+科教科联合双签复核' : '常规终审(基地主任或科教科核准)');
+      const recusalReq = recusalRequirement(f);
 
       if (!tc) {
         return {
@@ -2483,10 +2535,9 @@
         super_raw: '未评分', super_note: '', veto: false, status: tgt?.is_teaching_group ? 'pending_cross_review' : 'pending',
       };
       const pending = Object.entries(DB.tableC).filter(([_, v]) => v.status !== 'approved');
-      const isFinalRev = isFinalTableCReviewer(currentActor);
       const curModMeta = TABLE_C_MODULES.find(m => m.key === tcActiveModule) || TABLE_C_MODULES[0];
       const curOwner = DB.roster.find(r => r.id === curModMeta.ownerId);
-      const canEditCurMod = (currentActor.id !== tcSelectedFid) && (currentActor.id === curModMeta.ownerId || isFinalRev);
+      const canEditCurMod = (currentActor.id !== tcSelectedFid) && (currentActor.id === curModMeta.ownerId || canOverrideTableCModule(currentActor));
 
       const modSegHtml = TABLE_C_MODULES.map(m => {
         const own = DB.roster.find(r => r.id === m.ownerId);
@@ -2547,7 +2598,7 @@
           <div class="card-hdr">
             <div>
               <h2 class="card-title">${ICO.shield} 表B · 教管小组客观细化考核与分工系统（6大模块=100分·取消独立加分）</h2>
-              <p class="card-sub">10（师德）+ 30（教学活动）+ 30（规范出科考）+ 5（会议·非教管0分）+ 15（督导）+ 10（教研奖项）= 100；一票否决与终审仅限基地主任+科教科。</p>
+              <p class="card-sub">10（师德）+ 30（教学活动）+ 30（规范出科考）+ 5（会议·非教管0分）+ 15（督导）+ 10（教研奖项）= 100。教管基地侧签核为徐时好；徐时好本人由李宇签；李宇只由科教科复核；普通带教终审仍为李宇或科教科。</p>
             </div>
             <div class="seg-bar">
               <button type="button" class="seg-pill ${tcActiveViewTab==='entry'?'active':''}" onclick="tcSetView('entry')">分工录入与汇总</button>
@@ -2558,7 +2609,7 @@
           ${tcActiveViewTab === 'review' ? `
             <div style="margin-bottom:14px;">
               <p class="card-sub" style="margin-bottom:10px;">
-                利益回避硬锁：涉及<strong>基地主任本人</strong>须由<strong>科教科复核员(EDU001)</strong>独立复核；<strong>其余教管成员</strong>强制须由<strong>基地主任/督导(非本人) + 科教科(EDU001)</strong>双方联合签核方生效（缺一方不入总榜）；<strong>普通非教管师资</strong>常规单方终审即可；<strong>5位分工录入成员</strong>严禁审批/否决；总分≥85或&lt;70缺依据禁止归档。
+                利益回避硬锁：<strong>基地主任李宇本人</strong>须由<strong>科教科复核员(EDU001)</strong>独立复核；<strong>教学主任徐时好本人</strong>须由<strong>李宇(2000725) + 科教科</strong>双签，徐时好不能自签；<strong>其余教管成员（含韩晓东）</strong>须由<strong>徐时好(2006022) + 科教科(EDU001)</strong>双签，韩晓东不再是基地侧签核人；<strong>普通带教</strong>仍由李宇或科教科单方终审，徐时好不终审普通带教；总分≥85或&lt;70缺依据禁止归档。
               </p>
               ${pending.length ? pending.map(([fid, tc]) => {
                 const f = DB.roster.find(x => x.id === +fid);
@@ -2588,7 +2639,7 @@
 
             <div class="table-wrap">
               <table>
-                <thead><tr><th class="col-faculty">工号 姓名</th><th>回避与签核进度</th><th class="num">总分</th><th>判定</th><th>一票否决（仅基地主任/科教科）</th><th>操作</th></tr></thead>
+                <thead><tr><th class="col-faculty">工号 姓名</th><th>回避与签核进度</th><th class="num">总分</th><th>判定</th><th>一票否决（指定基地侧复核人或科教科）</th><th>操作</th></tr></thead>
                 <tbody>
                   ${active.map(f => {
                     const tc = DB.tableC[f.id];
@@ -2599,13 +2650,14 @@
                       : (f.is_teaching_group
                           ? `<div style="margin-top:3px;"><span class="pill ${tc.rev_base_code?'pill-success':'pill-muted'}" style="font-size:11px;">基地:${esc(tc.rev_base_code||'待签')}</span> <span class="pill ${tc.rev_edu_code?'pill-success':'pill-muted'}" style="font-size:11px;">科教科:${esc(tc.rev_edu_code||'待签')}</span></div>`
                           : ''));
+                    const canReviewRow = canFinalReviewEvaluatee(currentActor, f);
                     return `<tr>
                       <td class="col-faculty"><strong>${esc(fmtFaculty(f))}</strong></td>
                       <td style="font-size:12px;"><div>${esc(comp.recusalReq)}</div>${signMini}</td>
                       <td class="num"><strong>${comp.total.toFixed(1)}</strong></td>
                       <td><span class="pill ${veto?'pill-danger':comp.missingEvidence?'pill-warning':'pill-primary'}">${esc(comp.verdict)}</span></td>
-                      <td><button onclick="toggleVetoTableC(${f.id})" class="btn btn-sm ${veto?'btn-danger':'btn-soft'}" ${isFinalRev && f.id!==currentActor.id?'':'disabled'}>${veto?'是（点击撤销）':'否（触发否决）'}</button></td>
-                      <td class="btn-row"><button onclick="reviewTableC(${f.id}, 'approved')" class="btn btn-sm btn-success" ${isFinalRev && f.id!==currentActor.id?'':'disabled'}>签核通过</button></td>
+                      <td><button onclick="toggleVetoTableC(${f.id})" class="btn btn-sm ${veto?'btn-danger':'btn-soft'}" ${canReviewRow?'':'disabled'}>${veto?'是（点击撤销）':'否（触发否决）'}</button></td>
+                      <td class="btn-row"><button onclick="reviewTableC(${f.id}, 'approved')" class="btn btn-sm btn-success" ${canReviewRow?'':'disabled'}>签核通过</button></td>
                     </tr>`;
                   }).join('')}
                 </tbody>
@@ -2769,9 +2821,9 @@
 
     function toggleVetoTableC(fid) {
       const tgt = DB.roster.find(f => f.id === +fid);
-      if (!currentActor.is_edu_office && currentActor.id === tgt.id) return toast('🔒 利益回避硬拦截：严禁对本人判定一票否决！', 'warn');
+      if (!currentActor.is_edu_office && isSamePerson(currentActor, tgt)) return toast('🔒 利益回避硬拦截：严禁对本人判定一票否决！', 'warn');
       if (isBaseDirector(tgt) && !currentActor.is_edu_office) return toast('🔒 利益回避硬拦截：基地主任本人考核须由科教科复核员(EDU001)独立裁定！', 'warn');
-      if (!isFinalTableCReviewer(currentActor)) return toast('🔒 分工与权限隔离：一票否决仅限基地主任及科教科执行！', 'warn');
+      if (!canFinalReviewEvaluatee(currentActor, tgt)) return toast('🔒 分工与权限隔离：一票否决仅限该被评人的指定基地侧复核人及科教科执行！', 'warn');
       const cur = DB.tableC[fid];
       if (!cur) return toast('请先录入该师资表B数据', 'warn');
       mutateCloudOrLocal('table_c_veto', { fid: +fid }, () => {
@@ -2781,7 +2833,7 @@
         cur.ts_review = nowIso;
         if (tgt.is_teaching_group && !isBaseDirector(tgt)) {
           cur.status = 'pending_cross_review';
-          cur.rev_base_code = isBaseSideReviewer(currentActor) ? currentActor.emp_code : '';
+          cur.rev_base_code = isDesignatedBaseSideReviewer(currentActor, tgt) ? currentActor.emp_code : '';
           cur.rev_base_at = cur.rev_base_code ? nowIso : '';
           cur.rev_edu_code = isEduSideReviewer(currentActor) ? currentActor.emp_code : '';
           cur.rev_edu_at = cur.rev_edu_code ? nowIso : '';
@@ -2796,9 +2848,9 @@
 
     function reviewTableC(fid, dec) {
       const tgt = DB.roster.find(f => f.id === +fid);
-      if (!currentActor.is_edu_office && currentActor.id === tgt.id) return toast('🔒 利益回避硬拦截：严禁审批本人表B评分！', 'warn');
+      if (!currentActor.is_edu_office && isSamePerson(currentActor, tgt)) return toast('🔒 利益回避硬拦截：严禁审批本人表B评分！', 'warn');
       if (isBaseDirector(tgt) && !currentActor.is_edu_office) return toast('🔒 利益回避硬拦截：基地主任本人须由科教科复核员(EDU001)独立复核！', 'warn');
-      if (!isFinalTableCReviewer(currentActor)) return toast(`🔒 利益回避硬拦截：仅基地主任或科教科复核员可审批终审！`, 'warn');
+      if (!canFinalReviewEvaluatee(currentActor, tgt)) return toast('🔒 权限隔离：基地侧签核须由指定复核人执行（徐时好由李宇签，其余教管由徐时好签；普通带教终审仍为李宇或科教科）', 'warn');
       const cur = DB.tableC[fid];
       if (!cur) return toast('表B记录不存在', 'err');
       if (dec !== 'rejected') {
@@ -2831,7 +2883,7 @@
         if (isEduSideReviewer(currentActor)) {
           cur.rev_edu_code = currentActor.emp_code;
           cur.rev_edu_at = nowIso;
-        } else if (isBaseSideReviewer(currentActor)) {
+        } else if (isDesignatedBaseSideReviewer(currentActor, tgt)) {
           cur.rev_base_code = currentActor.emp_code;
           cur.rev_base_at = nowIso;
         }
@@ -2841,14 +2893,18 @@
           cur.status = 'approved';
           toastMsg = `已由 ${fmtFaculty(currentActor)} 独立复核「通过」`;
         } else if (tgt.is_teaching_group) {
-          const hasBase = Boolean(cur.rev_base_code && cur.rev_base_code !== tgt.emp_code && ['2000725', '2003819'].includes(cur.rev_base_code));
+          const hasBase = baseSignatureIsValid(cur.rev_base_code, tgt);
           const hasEdu = cur.rev_edu_code === EDU_ACTOR.emp_code;
+          if (!hasBase) {
+            cur.rev_base_code = '';
+            cur.rev_base_at = '';
+          }
           if (hasBase && hasEdu) {
             cur.status = 'approved';
             toastMsg = `联合双签完成（基地 ${cur.rev_base_code} + 科教科 ${cur.rev_edu_code}），交叉复核「通过」生效`;
           } else {
             cur.status = 'pending_cross_review';
-            const waiting = hasBase ? '科教科复核员(EDU001)' : '基地主任/非本人督导';
+            const waiting = hasBase ? '科教科复核员(EDU001)' : baseSideWaitingLabel(tgt);
             toastMsg = `已记录${isEduSideReviewer(currentActor) ? '科教科' : '基地侧'}签核，仍待${waiting}联合复核后方可生效`;
           }
         } else {
@@ -3050,8 +3106,7 @@
       if (!tc || typeof tc !== 'object') return tc;
       const isTg = Boolean(tgt && tgt.is_teaching_group);
       const isDir = isBaseDirector(tgt);
-      const validBase = (tc.rev_base_code && ['2000725', '2003819'].includes(tc.rev_base_code) && tc.rev_base_code !== tgt?.emp_code && !isDir)
-        ? tc.rev_base_code : '';
+      const validBase = baseSignatureIsValid(tc.rev_base_code, tgt) ? tc.rev_base_code : '';
       const validEdu = tc.rev_edu_code === EDU_ACTOR.emp_code ? EDU_ACTOR.emp_code : '';
       tc.rev_base_code = validBase;
       if (!validBase) tc.rev_base_at = '';
@@ -3070,7 +3125,7 @@
         const legacyOrdAuth = Boolean(
           tc.status === 'approved' && (
             tc.reviewedByCode === EDU_ACTOR.emp_code
-            || (['2000725', '2003819'].includes(tc.reviewedByCode) && tc.reviewedByCode !== tgt?.emp_code)
+            || (tc.reviewedByCode === LI_YU_EMP && tc.reviewedByCode !== tgt?.emp_code)
           )
         );
         tc.status = (validBase || validEdu || legacyOrdAuth) ? 'approved' : 'pending';
@@ -3220,7 +3275,7 @@
             const incRevTs = parseTs(incClean.ts_review || (!incHasPerMod ? incClean.updatedAt : 0));
             const isExplicitRevAuth = Boolean(
               incClean.reviewedByCode === EDU_ACTOR.emp_code
-              || (['2000725', '2003819'].includes(incClean.reviewedByCode) && incClean.reviewedByCode !== tgt?.emp_code && !isBaseDirector(tgt))
+              || (designatedBaseSideCode(tgt) && incClean.reviewedByCode === designatedBaseSideCode(tgt) && incClean.reviewedByCode !== tgt?.emp_code && !isBaseDirector(tgt))
             );
             if (isExplicitRevAuth && incRevTs > curRevTs) {
               merged.veto = incClean.veto;

@@ -21,7 +21,9 @@ const TABLE_C_MODULES = [
   { key: 'supervision', ownerId: 4, tsKey: 'ts_super', label: '督导与教学能力(15)' },
 ];
 
-const BASE_SIDE_REVIEWER_CODES = ['2000725', '2003819'];
+// 基地侧签核人按被评人确定，不能再把韩晓东(2003819)当成固定基地侧复核员。
+const LI_YU_EMP = '2000725';
+const XU_SHIHAO_EMP = '2006022';
 
 function clamp(v, lo, hi) {
   return Math.max(lo, Math.min(hi, v));
@@ -278,11 +280,11 @@ function buildDemoSeedData(roster) {
   const tableC = {
     2:  { ethics_deduct:0, ethics_note:'无违规', sched_status:'正常排课', n_skill:2, n_round:2, n_case:1, n_lecture:1, n_super:2, research_detail:'市级住培教学课题PI；核心教学论文', research_score:9, act_note:'教学活动满额30分', exam_deduct:0, norm_deduct:0, norm_note:'出科考与手册审核全部按期完成', meeting_attend:'是', meeting_deduct:0, meeting_note:'教管成员教学例会全勤', super_raw:'14.0', super_note:'Q2/Q3现场督导均≥93分', veto:false, status:'approved', rev_base_code:'2000725', rev_edu_code:'EDU001' },
     1:  { ethics_deduct:0, ethics_note:'无违规', sched_status:'正常排课', n_skill:2, n_round:2, n_case:1, n_lecture:2, n_super:1, research_detail:'省级住培教改立项；核心期刊一作', research_score:9, act_note:'省级评估重点带教示范', exam_deduct:0, norm_deduct:0, norm_note:'教学档案与出科审核全勤达标', meeting_attend:'是', meeting_deduct:0, meeting_note:'主持并全勤参加教管例会', super_raw:'93', super_note:'Q3现场督导93分折算14分', veto:false, status:'approved', rev_edu_code:'EDU001' },
-    7:  { ethics_deduct:0, ethics_note:'无违规', sched_status:'正常排课', n_skill:2, n_round:2, n_case:1, n_lecture:1, n_super:1, research_detail:'一作核心教学论文；TEE课程建设', research_score:8, act_note:'TEE技能实操带教突出', exam_deduct:0, norm_deduct:0, norm_note:'考核归档零超时', meeting_attend:'是', meeting_deduct:0, meeting_note:'教管例会全勤', super_raw:'13.0', super_note:'心功能评估教学查房督导良好', veto:false, status:'approved', rev_base_code:'2000725', rev_edu_code:'EDU001' },
-    6:  { ethics_deduct:0, ethics_note:'无违规', sched_status:'正常排课', n_skill:2, n_round:2, n_case:1, n_lecture:1, n_super:0, research_detail:'院级技能竞赛一等奖；危机模拟脚本', research_score:8, act_note:'模拟演练带教满额', exam_deduct:0, norm_deduct:1, norm_note:'1次轮转记录补充归档扣1分', meeting_attend:'是', meeting_deduct:0, meeting_note:'教管例会全勤', super_raw:'13.0', super_note:'气道技能工作坊现场督导优良', veto:false, status:'approved', rev_base_code:'2000725', rev_edu_code:'EDU001' },
+    7:  { ethics_deduct:0, ethics_note:'无违规', sched_status:'正常排课', n_skill:2, n_round:2, n_case:1, n_lecture:1, n_super:1, research_detail:'一作核心教学论文；TEE课程建设', research_score:8, act_note:'TEE技能实操带教突出', exam_deduct:0, norm_deduct:0, norm_note:'考核归档零超时', meeting_attend:'是', meeting_deduct:0, meeting_note:'教管例会全勤', super_raw:'13.0', super_note:'心功能评估教学查房督导良好', veto:false, status:'approved', rev_base_code:'2006022', rev_edu_code:'EDU001' },
+    6:  { ethics_deduct:0, ethics_note:'无违规', sched_status:'正常排课', n_skill:2, n_round:2, n_case:1, n_lecture:1, n_super:0, research_detail:'院级技能竞赛一等奖；危机模拟脚本', research_score:8, act_note:'模拟演练带教满额', exam_deduct:0, norm_deduct:1, norm_note:'1次轮转记录补充归档扣1分', meeting_attend:'是', meeting_deduct:0, meeting_note:'教管例会全勤', super_raw:'13.0', super_note:'气道技能工作坊现场督导优良', veto:false, status:'approved', rev_base_code:'2006022', rev_edu_code:'EDU001' },
     3:  { ethics_deduct:0, ethics_note:'无违规', sched_status:'正常排课', n_skill:1, n_round:2, n_case:2, n_lecture:2, n_super:1, research_detail:'院级模拟课程与题库建设', research_score:5, act_note:'产科教学任务完成良好', exam_deduct:0, norm_deduct:2, norm_note:'1次轮转手册审核超时扣2分', meeting_attend:'是', meeting_deduct:0, meeting_note:'教管例会全勤(待交叉复核)', super_raw:'13.5', super_note:'产科麻醉教学查房督导良好', veto:false, status:'pending_cross_review' },
-    4:  { ethics_deduct:0, ethics_note:'无违规', sched_status:'正常排课', n_skill:1, n_round:2, n_case:1, n_lecture:1, n_super:2, research_detail:'超声引导神经阻滞规范课件', research_score:4, act_note:'技能培训规范达标', exam_deduct:0, norm_deduct:1, norm_note:'台账核对补录扣1分', meeting_attend:'是', meeting_deduct:0, meeting_note:'负责会议签到且全勤', super_raw:'13.0', super_note:'超声穿刺现场督导良好', veto:false, status:'approved', rev_base_code:'2000725', rev_edu_code:'EDU001' },
-    8:  { ethics_deduct:0, ethics_note:'无违规', sched_status:'正常排课', n_skill:1, n_round:2, n_case:1, n_lecture:1, n_super:1, research_detail:'小儿急诊麻醉案例汇编', research_score:6, act_note:'小儿气道培训有序完成', exam_deduct:0, norm_deduct:2, norm_note:'出科资料延迟2日提交扣2分', meeting_attend:'是', meeting_deduct:1, meeting_note:'急诊冲突缺会未书面补审扣1分', super_raw:'13.0', super_note:'小儿麻醉查房现场督导良好', veto:false, status:'approved', rev_base_code:'2000725', rev_edu_code:'EDU001' },
+    4:  { ethics_deduct:0, ethics_note:'无违规', sched_status:'正常排课', n_skill:1, n_round:2, n_case:1, n_lecture:1, n_super:2, research_detail:'超声引导神经阻滞规范课件', research_score:4, act_note:'技能培训规范达标', exam_deduct:0, norm_deduct:1, norm_note:'台账核对补录扣1分', meeting_attend:'是', meeting_deduct:0, meeting_note:'负责会议签到且全勤', super_raw:'13.0', super_note:'超声穿刺现场督导良好', veto:false, status:'approved', rev_base_code:'2006022', rev_edu_code:'EDU001' },
+    8:  { ethics_deduct:0, ethics_note:'无违规', sched_status:'正常排课', n_skill:1, n_round:2, n_case:1, n_lecture:1, n_super:1, research_detail:'小儿急诊麻醉案例汇编', research_score:6, act_note:'小儿气道培训有序完成', exam_deduct:0, norm_deduct:2, norm_note:'出科资料延迟2日提交扣2分', meeting_attend:'是', meeting_deduct:1, meeting_note:'急诊冲突缺会未书面补审扣1分', super_raw:'13.0', super_note:'小儿麻醉查房现场督导良好', veto:false, status:'approved', rev_base_code:'2006022', rev_edu_code:'EDU001' },
     5:  { ethics_deduct:0, ethics_note:'无违规', sched_status:'正常排课', n_skill:1, n_round:2, n_case:1, n_lecture:1, n_super:1, research_detail:'院级出科考核题库建设', research_score:5, act_note:'配合出科考核与带教', exam_deduct:0, norm_deduct:2, norm_note:'手册审核轻微滞后扣2分', meeting_attend:'否', meeting_deduct:0, meeting_note:'非教管成员不计参会赋分', super_raw:'13.0', super_note:'教学规范及督导反馈良好', veto:false, status:'approved', rev_base_code:'2000725' },
     15: { ethics_deduct:0, ethics_note:'无违规', sched_status:'客观未排课', n_skill:0, n_round:0, n_case:0, n_lecture:0, n_super:0, research_detail:'青年教师微课比赛获奖', research_score:5, act_note:'在岗9月客观未排课按18分及格兜底', exam_deduct:0, norm_deduct:0.5, norm_note:'规范达标(微调0.5分)', meeting_attend:'否', meeting_deduct:0, meeting_note:'非教管成员', super_raw:'13.0', super_note:'腔镜呼吸力学查房督导良好', veto:false, status:'approved', rev_base_code:'2000725' },
     9:  { ethics_deduct:0, ethics_note:'无违规', sched_status:'正常排课', n_skill:1, n_round:1, n_case:1, n_lecture:2, n_super:1, research_detail:'科室临床教学案例整理', research_score:3, act_note:'常规排课活动完成', exam_deduct:0, norm_deduct:1, norm_note:'1次系统审核延迟扣1分', meeting_attend:'否', meeting_deduct:0, meeting_note:'非教管成员', super_raw:'未评分', super_note:'当年未抽检按及格分9分兜底计入', veto:false, status:'approved', rev_base_code:'2000725' },
@@ -300,23 +302,95 @@ function buildDemoSeedData(roster) {
 }
 
 function isBaseDirector(f) {
-  return Boolean(f && (f.id === 1 || f.emp_code === '2000725' || f.emp_code === 'T001'));
+  return Boolean(f && (Number(f.id) === 1 || f.emp_code === LI_YU_EMP || f.emp_code === 'T001'));
+}
+
+function isXuShihao(f) {
+  return Boolean(f && (Number(f.id) === 2 || f.emp_code === XU_SHIHAO_EMP));
 }
 
 function isFullAdmin(actor) {
   return Boolean(actor && (actor.is_edu_office || actor.is_teaching_group || actor.system_role === 'director' || actor.system_role === 'secretary'));
 }
 
-function isFinalTableCReviewer(actor) {
-  return Boolean(actor && (actor.is_edu_office || actor.id === 1 || actor.id === 8 || BASE_SIDE_REVIEWER_CODES.includes(actor.emp_code)));
-}
-
-function isBaseSideReviewer(actor) {
-  return Boolean(actor && !actor.is_edu_office && (actor.id === 1 || actor.id === 8 || BASE_SIDE_REVIEWER_CODES.includes(actor.emp_code)));
-}
-
 function isEduSideReviewer(actor) {
   return Boolean(actor && actor.is_edu_office);
+}
+
+function isSamePerson(a, b) {
+  if (!a || !b) return false;
+  if (a.emp_code && b.emp_code && a.emp_code === b.emp_code) return true;
+  const aId = Number(a.id);
+  const bId = Number(b.id);
+  return Number.isFinite(aId) && Number.isFinite(bId) && aId > 0 && aId === bId;
+}
+
+function actorMatchesEmp(actor, emp) {
+  if (!actor || !emp) return false;
+  if (actor.emp_code === emp) return true;
+  if (emp === LI_YU_EMP && (Number(actor.id) === 1 || actor.emp_code === 'T001')) return true;
+  if (emp === XU_SHIHAO_EMP && Number(actor.id) === 2) return true;
+  return false;
+}
+
+/**
+ * 基地侧工号。空字符串表示没有基地侧签核（李宇只由科教科独立复核）。
+ * - 被评人是徐时好：李宇
+ * - 被评人是其他教管（含韩晓东）：徐时好
+ * - 被评人是普通带教：李宇（终审人，不是教管双签）
+ */
+function designatedBaseSideCode(tgt) {
+  if (!tgt || isBaseDirector(tgt)) return '';
+  if (tgt.is_teaching_group) return isXuShihao(tgt) ? LI_YU_EMP : XU_SHIHAO_EMP;
+  return LI_YU_EMP;
+}
+
+function baseSignatureIsValid(code, tgt) {
+  if (!code || !tgt || isBaseDirector(tgt)) return false;
+  if (code === tgt.emp_code) return false;
+  return code === designatedBaseSideCode(tgt);
+}
+
+function isDesignatedBaseSideReviewer(actor, tgt) {
+  if (!actor || !tgt || isEduSideReviewer(actor) || isSamePerson(actor, tgt)) return false;
+  const code = designatedBaseSideCode(tgt);
+  return Boolean(code) && actorMatchesEmp(actor, code);
+}
+
+/**
+ * 谁可以终审/否决这一位被评人。
+ * 普通带教仍只由李宇或科教科终审，徐时好不是普通带教的终审人。
+ */
+function canFinalReviewEvaluatee(actor, tgt) {
+  if (!actor || !tgt) return false;
+  if (!isEduSideReviewer(actor) && isSamePerson(actor, tgt)) return false;
+  if (isBaseDirector(tgt)) return isEduSideReviewer(actor);
+  if (isEduSideReviewer(actor)) return true;
+  if (tgt.is_teaching_group) return isDesignatedBaseSideReviewer(actor, tgt);
+  return actorMatchesEmp(actor, LI_YU_EMP);
+}
+
+/** 可改任意表B模块的人：基地主任李宇与科教科。韩晓东不再拥有该权限。徐时好只改自己负责的模块。 */
+function canOverrideTableCModule(actor) {
+  return Boolean(actor && (isEduSideReviewer(actor) || actorMatchesEmp(actor, LI_YU_EMP)));
+}
+
+function baseSideWaitingLabel(tgt) {
+  const code = designatedBaseSideCode(tgt);
+  if (code === LI_YU_EMP) return '基地主任李宇(2000725)';
+  if (code === XU_SHIHAO_EMP) return '教学主任徐时好(2006022)';
+  return '基地侧复核人';
+}
+
+function recusalRequirement(tgt) {
+  if (!tgt) return '';
+  if (isBaseDirector(tgt)) return '须科教科独立复核(基地主任回避)';
+  if (tgt.is_teaching_group) {
+    return isXuShihao(tgt)
+      ? '须基地主任李宇(2000725)+科教科联合双签'
+      : '须教学主任徐时好(2006022)+科教科联合双签';
+  }
+  return '常规终审(基地主任李宇或科教科核准)';
 }
 
 function normalizeTableCEntry(fid, tc) {
@@ -348,8 +422,7 @@ function reconcileTableCSignatures(tgt, tc) {
   if (!tc || typeof tc !== 'object') return tc;
   const isTg = Boolean(tgt && tgt.is_teaching_group);
   const isDir = isBaseDirector(tgt);
-  const validBase = (tc.rev_base_code && BASE_SIDE_REVIEWER_CODES.includes(tc.rev_base_code) && tc.rev_base_code !== tgt?.emp_code && !isDir)
-    ? tc.rev_base_code : '';
+  const validBase = baseSignatureIsValid(tc.rev_base_code, tgt) ? tc.rev_base_code : '';
   const validEdu = tc.rev_edu_code === EDU_ACTOR.emp_code ? EDU_ACTOR.emp_code : '';
   tc.rev_base_code = validBase;
   if (!validBase) tc.rev_base_at = '';
@@ -368,7 +441,7 @@ function reconcileTableCSignatures(tgt, tc) {
     const legacyOrdAuth = Boolean(
       tc.status === 'approved' && (
         tc.reviewedByCode === EDU_ACTOR.emp_code
-        || (BASE_SIDE_REVIEWER_CODES.includes(tc.reviewedByCode) && tc.reviewedByCode !== tgt?.emp_code)
+        || (tc.reviewedByCode === LI_YU_EMP && tc.reviewedByCode !== tgt?.emp_code)
       )
     );
     tc.status = (validBase || validEdu || legacyOrdAuth) ? 'approved' : 'pending';
@@ -551,9 +624,15 @@ function mergeJsonData(snap, d) {
         }
         const curRevTs = parseTs(curNorm.ts_review || (!curHasPerMod ? curNorm.updatedAt : 0));
         const incRevTs = parseTs(incClean.ts_review || (!incHasPerMod ? incClean.updatedAt : 0));
+        const designated = designatedBaseSideCode(tgt);
         const isExplicitRevAuth = Boolean(
           incClean.reviewedByCode === EDU_ACTOR.emp_code
-          || (BASE_SIDE_REVIEWER_CODES.includes(incClean.reviewedByCode) && incClean.reviewedByCode !== tgt?.emp_code && !isBaseDirector(tgt))
+          || (
+            designated
+            && incClean.reviewedByCode === designated
+            && incClean.reviewedByCode !== tgt?.emp_code
+            && !isBaseDirector(tgt)
+          )
         );
         if (isExplicitRevAuth && incRevTs > curRevTs) {
           merged.veto = incClean.veto;
@@ -1321,7 +1400,7 @@ function createHandler(store) {
           const tgt = (draft.roster || []).find((f) => f.id === fid);
           if (!tgt) throw HttpError(404, '未找到对应师资');
           if (actor.id === tgt.id) throw HttpError(403, '利益回避硬拦截：严禁修改本人表B评分');
-          const canEdit = actor.id === modMeta.ownerId || isFinalTableCReviewer(actor);
+          const canEdit = actor.id === modMeta.ownerId || canOverrideTableCModule(actor);
           if (!canEdit) throw HttpError(403, '权限隔离：仅该模块责任人或基地主任/科教科可修改');
 
           const nowIso = new Date().toISOString();
@@ -1396,9 +1475,11 @@ function createHandler(store) {
           updatedActor = actor;
           const tgt = (draft.roster || []).find((f) => f.id === fid);
           if (!tgt) throw HttpError(404, '表B记录或师资不存在');
-          if (!actor.is_edu_office && actor.id === tgt.id) throw HttpError(403, '利益回避硬拦截：严禁审批本人表B评分');
+          if (!actor.is_edu_office && isSamePerson(actor, tgt)) throw HttpError(403, '利益回避硬拦截：严禁审批本人表B评分');
           if (isBaseDirector(tgt) && !actor.is_edu_office) throw HttpError(403, '利益回避硬拦截：基地主任本人须由科教科(EDU001)独立复核');
-          if (!isFinalTableCReviewer(actor)) throw HttpError(403, '权限隔离：仅基地主任/教管督导或科教科可审批终审');
+          if (!canFinalReviewEvaluatee(actor, tgt)) {
+            throw HttpError(403, '权限隔离：基地侧签核须由指定复核人执行（徐时好由李宇签，其余教管由徐时好签；普通带教终审仍为李宇或科教科）');
+          }
 
           const cur = draft.tableC[fid];
           if (!cur) throw HttpError(404, '表B记录不存在');
@@ -1427,7 +1508,7 @@ function createHandler(store) {
           if (isEduSideReviewer(actor)) {
             cur.rev_edu_code = actor.emp_code;
             cur.rev_edu_at = nowIso;
-          } else if (isBaseSideReviewer(actor)) {
+          } else if (isDesignatedBaseSideReviewer(actor, tgt)) {
             cur.rev_base_code = actor.emp_code;
             cur.rev_base_at = nowIso;
           }
@@ -1436,14 +1517,18 @@ function createHandler(store) {
             cur.status = 'approved';
             msg = `已由 ${actor.emp_code} ${actor.name} 独立复核「通过」`;
           } else if (tgt.is_teaching_group) {
-            const hasBase = Boolean(cur.rev_base_code && cur.rev_base_code !== tgt.emp_code && BASE_SIDE_REVIEWER_CODES.includes(cur.rev_base_code));
+            const hasBase = baseSignatureIsValid(cur.rev_base_code, tgt);
             const hasEdu = cur.rev_edu_code === EDU_ACTOR.emp_code;
+            if (!hasBase) {
+              cur.rev_base_code = '';
+              cur.rev_base_at = '';
+            }
             if (hasBase && hasEdu) {
               cur.status = 'approved';
               msg = `联合双签完成（基地 ${cur.rev_base_code} + 科教科 ${cur.rev_edu_code}），交叉复核「通过」生效`;
             } else {
               cur.status = 'pending_cross_review';
-              const waiting = hasBase ? '科教科复核员(EDU001)' : '基地主任/非本人督导';
+              const waiting = hasBase ? '科教科复核员(EDU001)' : baseSideWaitingLabel(tgt);
               msg = `已记录${isEduSideReviewer(actor) ? '科教科' : '基地侧'}签核，仍待${waiting}联合复核后方可生效`;
             }
           } else {
@@ -1477,9 +1562,9 @@ function createHandler(store) {
           const tgt = (draft.roster || []).find((f) => f.id === fid);
           if (!tgt) throw HttpError(404, '师资不存在');
           tgtObj = tgt;
-          if (!actor.is_edu_office && actor.id === tgt.id) throw HttpError(403, '利益回避硬拦截：严禁对本人判定一票否决');
+          if (!actor.is_edu_office && isSamePerson(actor, tgt)) throw HttpError(403, '利益回避硬拦截：严禁对本人判定一票否决');
           if (isBaseDirector(tgt) && !actor.is_edu_office) throw HttpError(403, '利益回避硬拦截：基地主任本人须由科教科(EDU001)裁定');
-          if (!isFinalTableCReviewer(actor)) throw HttpError(403, '权限隔离：一票否决仅限基地主任及科教科执行');
+          if (!canFinalReviewEvaluatee(actor, tgt)) throw HttpError(403, '权限隔离：一票否决仅限该被评人的指定基地侧复核人及科教科执行');
           const cur = draft.tableC[fid];
           if (!cur) throw HttpError(400, '请先录入该师资表B数据');
           const nowIso = new Date().toISOString();
@@ -1488,7 +1573,7 @@ function createHandler(store) {
           cur.ts_review = nowIso;
           if (tgt.is_teaching_group && !isBaseDirector(tgt)) {
             cur.status = 'pending_cross_review';
-            cur.rev_base_code = isBaseSideReviewer(actor) ? actor.emp_code : '';
+            cur.rev_base_code = isDesignatedBaseSideReviewer(actor, tgt) ? actor.emp_code : '';
             cur.rev_base_at = cur.rev_base_code ? nowIso : '';
             cur.rev_edu_code = isEduSideReviewer(actor) ? actor.emp_code : '';
             cur.rev_edu_at = cur.rev_edu_code ? nowIso : '';
@@ -1711,7 +1796,14 @@ module.exports = {
   DEFAULT_INIT_PW,
   EDU_ACTOR,
   TABLE_C_MODULES,
-  BASE_SIDE_REVIEWER_CODES,
+  LI_YU_EMP,
+  XU_SHIHAO_EMP,
+  designatedBaseSideCode,
+  baseSignatureIsValid,
+  isDesignatedBaseSideReviewer,
+  canFinalReviewEvaluatee,
+  canOverrideTableCModule,
+  recusalRequirement,
   createInitialState,
   createInitialRosterAndPasswords,
   buildDemoSeedData,

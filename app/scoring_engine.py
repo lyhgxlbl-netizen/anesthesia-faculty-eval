@@ -10,6 +10,7 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from typing import Any
 
 from app.database import DEFAULT_RULE_CONFIG
+from app.recusal import BASE_DIRECTOR_EMP_CODE, XU_SHIHAO_EMP_CODE
 
 
 def clamp(value: float, lo: float = 0.0, hi: float = 100.0) -> float:
@@ -49,10 +50,26 @@ def compute_supervision_raw_score(rec: dict[str, Any]) -> float:
     return round(clamp((s5 / 5.0) * 100.0, 0.0, 100.0), 2)
 
 
+def table_c_recusal_text(
+    evaluatee_emp_code: str | None,
+    is_teaching_group: bool,
+    is_base_director: bool,
+) -> str:
+    code = str(evaluatee_emp_code or "")
+    if is_base_director or code in {BASE_DIRECTOR_EMP_CODE, "T001"}:
+        return "须科教科独立复核(基地主任回避)"
+    if is_teaching_group:
+        if code == XU_SHIHAO_EMP_CODE:
+            return "须基地主任李宇(2000725)+科教科联合双签"
+        return "须教学主任徐时好(2006022)+科教科联合双签"
+    return "常规终审(基地主任李宇或科教科核准)"
+
+
 def compute_table_c_modules(
     tc: dict[str, Any],
     is_teaching_group: bool,
     is_base_director: bool = False,
+    evaluatee_emp_code: str | None = None,
 ) -> dict[str, Any]:
     """Compute the 6-module objective Table C scores (10+30+30+5+15+10=100, zero separate bonus)."""
     ethics_deduct = float(tc.get("ethics_deduct", 0.0) or 0.0)
@@ -125,12 +142,7 @@ def compute_table_c_modules(
     else:
         verdict = "需改进"
 
-    if is_base_director:
-        recusal_req = "须科教科独立复核(基地主任回避)"
-    elif is_teaching_group:
-        recusal_req = "须基地主任/督导(非本人)+科教科联合双签复核"
-    else:
-        recusal_req = "常规终审(基地主任或科教科核准)"
+    recusal_req = table_c_recusal_text(evaluatee_emp_code, is_teaching_group, is_base_director)
 
     return {
         "ethics_awareness": c1,
@@ -390,7 +402,7 @@ def evaluate_cycle(conn: sqlite3.Connection, cycle_id: int) -> dict[str, Any]:
         }
         if tc:
             mgmt_status = tc["review_status"]
-            tc_comp = compute_table_c_modules(tc, bool(f["is_teaching_group"]), is_dir)
+            tc_comp = compute_table_c_modules(tc, bool(f["is_teaching_group"]), is_dir, str(f["emp_code"]))
             tc_dims = {
                 "ethics_awareness": tc_comp["ethics_awareness"],
                 "teaching_activity": tc_comp["teaching_activity"],
@@ -505,8 +517,8 @@ def evaluate_cycle(conn: sqlite3.Connection, cycle_id: int) -> dict[str, Any]:
                     "combined_note": tc_comp["combined_note"] if tc_comp else "",
                     "missing_evidence": tc_comp["missing_evidence"] if tc_comp else False,
                     "verdict": tc_comp["verdict"] if tc_comp else "待录入",
-                    "recusal_req": tc_comp["recusal_req"] if tc_comp else (
-                        "须科教科独立复核(基地主任回避)" if is_dir else ("须基地主任/督导(非本人)+科教科联合双签复核" if bool(f["is_teaching_group"]) else "常规终审(基地主任或科教科核准)")
+                    "recusal_req": tc_comp["recusal_req"] if tc_comp else table_c_recusal_text(
+                        str(f["emp_code"]), bool(f["is_teaching_group"]), is_dir
                     ),
                     "dims": tc_dims,
                     "supervision_count": len([s for s in sup_by_f[fid] if not bool(s["is_remedial_followup"])]),

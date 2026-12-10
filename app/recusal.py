@@ -151,8 +151,7 @@ def assert_can_approve_target(
 ) -> None:
     """Enforce conflict-of-interest recusal:
     1. Nobody can ever approve/review their own item.
-    2. If target is a teaching-group member, secretaries/same-group peers are strictly blocked;
-       only Base Director (non-self) or Hospital Science & Education Office (EDU001) may cross-review.
+    2. Teaching-group members are cross-reviewed by the designated base-side signer plus EDU001.
     3. For ordinary faculty, secretary or director/edu_office may approve.
     """
     assert_not_self_eval(actor, target_faculty_id, action_label)
@@ -188,7 +187,9 @@ def initial_review_status_for_target(conn: sqlite3.Connection, target_faculty_id
 
 
 BASE_DIRECTOR_EMP_CODE = "2000725"
-TABLE_C_FINAL_REVIEWERS = {"2000725", "2003819", "EDU001"}
+XU_SHIHAO_EMP_CODE = "2006022"
+# 韩晓东 2003819 不再是基地侧签核人。整表/任意模块改分仍只给基地主任与科教科。
+TABLE_C_MODULE_OVERRIDE = {BASE_DIRECTOR_EMP_CODE, "EDU001"}
 TABLE_C_MODULE_OWNERS = {
     "ethics": "2006022",            # 徐时好: 师德与教学意识(10)
     "activity_research": "2004868", # 王静: 教学活动(30) + 教研与奖项(10)
@@ -203,11 +204,44 @@ def assert_can_edit_table_c_module(actor: Actor, target_faculty_id: int, module_
     owner_code = TABLE_C_MODULE_OWNERS.get(module_key)
     if not owner_code:
         raise HTTPException(status_code=400, detail=f"未知表B模块: {module_key}")
-    if actor.emp_code != owner_code and actor.emp_code not in TABLE_C_FINAL_REVIEWERS:
+    if actor.emp_code != owner_code and actor.emp_code not in TABLE_C_MODULE_OVERRIDE:
         raise HTTPException(
             status_code=403,
             detail="分工权限隔离：该模块仅限指定教管分工成员或基地主任/科教科录入",
         )
+
+
+def designated_base_side_code(emp_code: str, is_teaching_group: bool) -> str:
+    """基地侧工号。空字符串表示没有基地侧（李宇只由科教科独立复核）。
+
+    徐时好本人由李宇签；其余教管（含韩晓东）由徐时好签；普通带教终审仍是李宇。
+    """
+    code = str(emp_code or "")
+    if code in {BASE_DIRECTOR_EMP_CODE, "T001"}:
+        return ""
+    if is_teaching_group:
+        return BASE_DIRECTOR_EMP_CODE if code == XU_SHIHAO_EMP_CODE else XU_SHIHAO_EMP_CODE
+    return BASE_DIRECTOR_EMP_CODE
+
+
+def is_designated_base_side_reviewer(actor: Actor, emp_code: str, is_teaching_group: bool) -> bool:
+    if actor.is_edu_office or actor.emp_code == emp_code:
+        return False
+    expected = designated_base_side_code(emp_code, is_teaching_group)
+    return bool(expected) and actor.emp_code == expected
+
+
+def can_final_review_table_c_target(actor: Actor, emp_code: str, is_teaching_group: bool) -> bool:
+    code = str(emp_code or "")
+    if actor.emp_code == code and not actor.is_edu_office:
+        return False
+    if code in {BASE_DIRECTOR_EMP_CODE, "T001"}:
+        return bool(actor.is_edu_office)
+    if actor.is_edu_office:
+        return True
+    if is_teaching_group:
+        return is_designated_base_side_reviewer(actor, code, True)
+    return actor.emp_code == BASE_DIRECTOR_EMP_CODE
 
 
 def assert_can_final_review_table_c(
@@ -228,15 +262,11 @@ def assert_can_final_review_table_c(
             status_code=403,
             detail="利益回避硬拦截：基地主任本人考核须由科教科复核员(EDU001)独立复核",
         )
-    if actor.emp_code not in TABLE_C_FINAL_REVIEWERS:
+    if not can_final_review_table_c_target(actor, str(target["emp_code"]), bool(target["is_teaching_group"])):
         raise HTTPException(
             status_code=403,
-            detail="利益回避与权限隔离：一票否决与终审复核仅限基地主任及科教科联合执行，5位分工录入成员无权审批",
+            detail="权限隔离：基地侧签核须由指定复核人执行（徐时好由李宇签，其余教管由徐时好签；普通带教终审仍为李宇或科教科）",
         )
-
-
-def is_base_side_reviewer(actor: Actor) -> bool:
-    return (not actor.is_edu_office) and (actor.emp_code in {"2000725", "2003819"})
 
 
 def is_edu_side_reviewer(actor: Actor) -> bool:
