@@ -310,7 +310,7 @@ window.ViewsEval = (() => {
         `;
       }
 
-      const wizardHtml = isStudent ? (progressHtml + stickyHtml + cardHtml) : (isAdmin ? '' : '<div class="card"><p class="card-sub">请使用学员账号登录后再评价。以往免登录提交的记录仍保留。</p></div>');
+      const wizardHtml = isStudent ? (progressHtml + stickyHtml + cardHtml) : (isAdmin ? '' : '<div class="card"><p class="card-sub">请使用规培医生账号登录后再评价。以往免登录提交的记录仍保留。</p></div>');
       root.innerHTML = wizardHtml + tableAListHtml;
 
       root.querySelectorAll('[data-ta-jump]').forEach(btn => {

@@ -17,7 +17,7 @@ window.EvalApp = (() => {
   function getTabsForActor(actor) {
     if (!actor) return [];
     if (actor.system_role === 'resident' || actor.is_resident) {
-      return [{ id: 'resident_form', label: '🎓 我的学员评价(表A)' }];
+      return [{ id: 'resident_form', label: '🎓 我的规培医生评价(表A)' }];
     }
     if (actor.is_resident_guest) {
       return [];
@@ -37,6 +37,15 @@ window.EvalApp = (() => {
     ];
   }
 
+  function isResidentActor(actor) {
+    return !!(actor && !actor.is_resident_guest && (actor.system_role === 'resident' || actor.is_resident));
+  }
+
+  function displayRoleLabel(actor) {
+    if (isResidentActor(actor)) return '规培医生';
+    return (actor && actor.role_label) || '';
+  }
+
   function renderLoginGate() {
     state.mode = 'login';
     state.actor = null;
@@ -50,20 +59,20 @@ window.EvalApp = (() => {
 
     const root = document.getElementById('view-root');
     root.innerHTML = `
-      <div style="max-width:440px;margin:24px auto 0;">
-        <div class="card">
-          <h2 class="card-title" style="font-size:20px;margin-bottom:8px;">🔐 工号登录</h2>
-          <p class="card-sub" style="font-size:13px;line-height:1.7;">学员、带教师资与教管共用此登录。出科评价使用同一工号，不另开入口。初始密码为 <strong>88888888</strong>。</p>
-          <form id="form-login" style="display:flex;flex-direction:column;gap:12px;margin-top:14px;">
+      <div class="login-stage">
+        <div class="card login-card">
+          <p class="login-lead">规培医生、带教师资与教管共用此登录</p>
+          <form id="form-login" class="login-form">
             <div class="field">
-              <label>工号 *</label>
-              <input id="inp-emp" name="emp_code" type="text" placeholder="请输入工号（如 2000725）" autocomplete="username" required />
+              <label for="inp-emp">工号</label>
+              <input id="inp-emp" name="emp_code" type="text" placeholder="请输入工号" autocomplete="username" required />
             </div>
             <div class="field">
-              <label>登录密码 *</label>
-              <input id="inp-pwd" name="password" type="password" placeholder="初始密码 88888888" autocomplete="current-password" required />
+              <label for="inp-pwd">登录密码</label>
+              <input id="inp-pwd" name="password" type="password" placeholder="请输入密码" autocomplete="current-password" required />
             </div>
-            <button type="submit" class="btn btn-primary" style="width:100%;padding:11px;font-size:15px;">登录系统</button>
+            <p class="login-hint">初始密码 88888888</p>
+            <button type="submit" class="btn btn-primary">登录系统</button>
           </form>
         </div>
       </div>
@@ -84,7 +93,6 @@ window.EvalApp = (() => {
 
   async function enterResidentMode() {
     renderLoginGate();
-    toast('出科评价使用同一工号登录，免登录通道已关闭', 'warn');
   }
 
   async function completeFacultyLogin(token, actor) {
@@ -109,7 +117,7 @@ window.EvalApp = (() => {
     state.activeTab = tabs[0].id;
 
     document.getElementById('topbar-controls').style.display = 'flex';
-    document.getElementById('user-badge').textContent = `${actor.emp_code} ${actor.name} · ${actor.role_label}`;
+    document.getElementById('user-badge').textContent = `${actor.emp_code} ${actor.name} · ${displayRoleLabel(actor)}`;
     document.getElementById('btn-change-pw').style.display = actor.is_edu_office ? 'none' : '';
     document.getElementById('btn-logout').textContent = '退出登录';
     document.getElementById('nav-strip').style.display = 'block';
@@ -136,8 +144,8 @@ window.EvalApp = (() => {
     });
 
     const a = state.actor;
-    const roleDesc = a.system_role === 'resident'
-      ? `学员账号：匿名编码 ${a.anon_code || ''} 由系统分配，不可修改。`
+    const roleDesc = isResidentActor(a)
+      ? `规培医生账号：匿名编码 ${a.anon_code || ''} 由系统分配，不可修改。`
       : (isFullAdmin(a)
       ? '全权限账号：可查看全科年度汇总与结果分析、维护师资名册与工号、管理表A与表B评分与导入导出（本人表B仍受利益回避约束）。'
       : '带教老师个人权限：可查阅本人评价诊断与匿名建议。');
@@ -145,7 +153,7 @@ window.EvalApp = (() => {
     banner.style.display = 'flex';
     banner.innerHTML = `
       <div>
-        <strong>当前登录：${esc(a.emp_code)} ${esc(a.name)}（${esc(a.role_label)}）</strong>
+        <strong>当前登录：${esc(a.emp_code)} ${esc(a.name)}（${esc(displayRoleLabel(a))}）</strong>
         <span style="margin-left:8px;">${esc(roleDesc)}</span>
       </div>
     `;
@@ -198,7 +206,6 @@ window.EvalApp = (() => {
     const params = new URLSearchParams(window.location.search);
     if (params.get('mode') === 'resident') {
       renderLoginGate();
-      toast('出科评价使用同一工号登录，免登录通道已关闭', 'warn');
       return;
     }
 

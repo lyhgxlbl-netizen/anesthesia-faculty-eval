@@ -330,6 +330,48 @@
     }
     .cloud-pill.is-online { background: #ECFDF5; color: #047857; border-color: #A7F3D0; }
     .cloud-pill.is-offline { background: var(--surface-2); color: var(--muted); border-color: var(--border); }
+
+    .login-stage {
+      min-height: calc(100dvh - 88px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 40px 16px 72px;
+    }
+    .login-card {
+      width: min(100%, 420px);
+      margin: 0;
+      padding: 42px 36px 34px;
+      border-radius: 24px;
+      box-shadow: 0 1px 2px rgba(15, 41, 66, 0.04), 0 22px 50px rgba(15, 41, 66, 0.08);
+    }
+    .login-lead {
+      margin: 0 0 30px;
+      text-align: center;
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      color: var(--navy);
+      line-height: 1.7;
+    }
+    .login-form { display: flex; flex-direction: column; gap: 16px; }
+    .login-hint {
+      margin: 0;
+      text-align: center;
+      font-size: 12.5px;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+    }
+    .login-form .btn-primary {
+      margin-top: 6px;
+      min-height: 48px;
+      font-size: 15px;
+      letter-spacing: 0.14em;
+    }
+    @media (max-width: 640px) {
+      .login-stage { min-height: auto; padding: 28px 2px 40px; align-items: flex-start; }
+      .login-card { padding: 32px 22px 26px; }
+    }
   </style>
 </head>
 <body>
@@ -416,7 +458,7 @@
     function studentActor(stu) {
       return {
         id: stu.id, emp_code: stu.emp_code, name: stu.name, title: '',
-        role_label: '规培学员', system_role: 'resident', is_resident: true,
+        role_label: '规培医生', system_role: 'resident', is_resident: true,
         anon_code: stu.anon_code, is_teaching_group: false, is_edu_office: false, status: 'active',
       };
     }
@@ -1413,7 +1455,7 @@
 
     function getTabs() {
       if (!currentActor || currentActor.is_resident_guest) return [];
-      if (currentActor.is_resident) return [{ id:'table_a', ico: ICO.grad, label:'我的学员评价(表A)' }];
+      if (currentActor.is_resident) return [{ id:'table_a', ico: ICO.grad, label:'我的规培医生评价(表A)' }];
       if (isFullAdmin(currentActor)) {
         return [
           { id:'dashboard', ico: ICO.chart,  label:'年度汇总与分析' },
@@ -1441,7 +1483,6 @@
     }
 
     function enterResidentMode() {
-      toast('出科评价使用同一工号登录，免登录通道已关闭', 'warn');
       renderAll();
     }
 
@@ -1495,20 +1536,20 @@
 
       const root = document.getElementById('view-root');
       root.innerHTML = `
-        <div style="max-width:440px;margin:24px auto 0;">
-          <div class="card">
-            <h2 class="card-title" style="font-size:19px;margin-bottom:6px;">${ICO.lock} 工号登录</h2>
-            <p class="card-sub" style="font-size:13px;line-height:1.65;">学员、带教师资与教管共用此登录。出科评价使用同一工号，不另开入口。初始密码为 <strong>88888888</strong>。</p>
-            <form id="f-login" style="display:flex;flex-direction:column;gap:12px;margin-top:14px;">
+        <div class="login-stage">
+          <div class="card login-card">
+            <p class="login-lead">规培医生、带教师资与教管共用此登录</p>
+            <form id="f-login" class="login-form">
               <div class="field">
-                <label>工号 *</label>
-                <input id="inp-emp" name="emp_code" type="text" placeholder="请输入工号（如 2000725）" autocomplete="username" required/>
+                <label for="inp-emp">工号</label>
+                <input id="inp-emp" name="emp_code" type="text" placeholder="请输入工号" autocomplete="username" required/>
               </div>
               <div class="field">
-                <label>登录密码 *</label>
-                <input id="inp-pwd" name="password" type="password" placeholder="初始密码 88888888" autocomplete="current-password" required/>
+                <label for="inp-pwd">登录密码</label>
+                <input id="inp-pwd" name="password" type="password" placeholder="请输入密码" autocomplete="current-password" required/>
               </div>
-              <button id="btn-login-submit" type="submit" class="btn btn-primary" style="width:100%;font-size:15px;">登录系统</button>
+              <p class="login-hint">初始密码 88888888</p>
+              <button id="btn-login-submit" type="submit" class="btn btn-primary">登录系统</button>
             </form>
           </div>
         </div>
@@ -1583,7 +1624,7 @@
       roleBanner.classList.remove('hidden');
 
       if (a.is_resident) {
-        document.getElementById('user-badge').textContent = `${a.emp_code} ${a.name} · 规培学员`;
+        document.getElementById('user-badge').textContent = `${a.emp_code} ${a.name} · 规培医生`;
         document.getElementById('btn-pw').classList.remove('hidden');
         document.getElementById('btn-logout').textContent = '退出登录';
         const prog = residentProgress(a.anon_code);
@@ -2036,7 +2077,7 @@
       root.innerHTML = `
         ${studentMode ? progressHtml : ''}
         ${studentMode && !taWizard.submittedInfo ? stickyBar : ''}
-        ${studentMode ? stepBody : (isAdmin ? '' : '<div class="card"><p class="card-sub">请使用学员账号登录后再评价。以往免登录提交的记录仍保留。</p></div>')}
+        ${studentMode ? stepBody : (isAdmin ? '' : '<div class="card"><p class="card-sub">请使用规培医生账号登录后再评价。以往免登录提交的记录仍保留。</p></div>')}
         ${isAdmin ? `
         <div class="card">
           <div class="card-hdr"><h3 class="card-title">已回收表A明细（共 ${DB.tableA.length} 份 · 仅全权限教管可见）</h3></div>
@@ -2061,7 +2102,7 @@
           e.preventDefault();
           const fid = document.getElementById('ta-fid').value;
           const month = document.getElementById('ta-month').value;
-          if (!currentActor || !currentActor.is_resident) return toast('请先使用学员账号登录后再评价', 'err');
+          if (!currentActor || !currentActor.is_resident) return toast('请先使用规培医生账号登录后再评价', 'err');
           if (!submissionsOpen()) return toast('评价尚未开放。开始时间为北京时间 2026-12-25 00:00', 'warn');
           if (!fid) return toast('请先选择您当月的带教老师', 'warn');
           taWizard.fid = fid;
@@ -2167,7 +2208,7 @@
         const fSub = document.getElementById('f-ta-submit');
         if (fSub) fSub.onsubmit = (e) => {
           e.preventDefault();
-          if (!currentActor || !currentActor.is_resident) return toast('请先使用学员账号登录后再评价', 'err');
+          if (!currentActor || !currentActor.is_resident) return toast('请先使用规培医生账号登录后再评价', 'err');
           if (!submissionsOpen()) return toast('评价尚未开放。开始时间为北京时间 2026-12-25 00:00', 'warn');
           taWizard.code = currentActor.anon_code;
           if (!taWizard.fid) return toast('请先返回第 1 步选择带教老师', 'warn');
@@ -3473,10 +3514,6 @@
     }, 20000);
 
     (async () => {
-      const sp = new URLSearchParams(window.location.search);
-      if (sp.get('mode') === 'resident') {
-        toast('出科评价使用同一工号登录，免登录通道已关闭', 'warn');
-      }
       if (isCloudEnabled()) {
         if (getCloudToken()) {
           try {
