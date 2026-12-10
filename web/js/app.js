@@ -50,43 +50,21 @@ window.EvalApp = (() => {
 
     const root = document.getElementById('view-root');
     root.innerHTML = `
-      <div class="grid-2" style="max-width:920px;margin:20px auto;align-items:stretch;">
-        <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;border:2px solid #2563EB;background:linear-gradient(180deg,#EFF6FF 0%,#FFFFFF 42%);">
-          <div>
-            <span class="pill pill-primary" style="margin-bottom:10px;">17位在培规培学员 · 须登录</span>
-            <h2 class="card-title" style="font-size:20px;margin-bottom:8px;">🎓 规培学员评价（表A · 权重 50%）</h2>
-            <p class="card-sub" style="font-size:13px;line-height:1.7;">
-              本年度须使用<strong>学员工号</strong>登录。系统分配固定匿名编码，提交时自动附上，不能修改。
-            </p>
-            <ul style="font-size:13px;color:var(--muted);padding-left:18px;line-height:1.8;margin:12px 0;">
-              <li>账号为工号，初始密码 <strong>88888888</strong></li>
-              <li>登录后显示已评、未评人数和未评老师</li>
-              <li>免登录提交已关闭，以往记录仍保留</li>
-            </ul>
-          </div>
-          <p class="card-sub" style="margin:0;">请在右侧使用工号和密码登录。</p>
-        </div>
-
-        <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;">
-          <div>
-            <span class="pill pill-muted" style="margin-bottom:10px;">师资与教学管理人员入口</span>
-            <h2 class="card-title" style="font-size:20px;margin-bottom:8px;">🔐 师资 / 教管工号登录</h2>
-            <p class="card-sub" style="font-size:13px;">账号为本人<strong>工号</strong>，初始密码为 <strong>88888888</strong>（登录后可自行修改）。</p>
-            <form id="form-login" style="display:flex;flex-direction:column;gap:12px;margin-top:14px;">
-              <div class="field">
-                <label>工号 *</label>
-                <input id="inp-emp" name="emp_code" type="text" placeholder="请输入工号（如 2000725）" autocomplete="username" required />
-              </div>
-              <div class="field">
-                <label>登录密码 *</label>
-                <input id="inp-pwd" name="password" type="password" placeholder="初始密码 88888888" autocomplete="current-password" required />
-              </div>
-              <button type="submit" class="btn btn-primary" style="width:100%;padding:11px;font-size:15px;">登录系统</button>
-            </form>
-          </div>
-          <div style="font-size:12px;color:var(--muted);margin-top:14px;padding-top:10px;border-top:1px solid var(--border-soft);">
-            权限说明：学员使用工号登录后评价；带教老师仅可查看本人评价诊断；未评对照仅系统维护管理员可见。
-          </div>
+      <div style="max-width:440px;margin:24px auto 0;">
+        <div class="card">
+          <h2 class="card-title" style="font-size:20px;margin-bottom:8px;">🔐 工号登录</h2>
+          <p class="card-sub" style="font-size:13px;line-height:1.7;">学员、带教师资与教管共用此登录。出科评价使用同一工号，不另开入口。初始密码为 <strong>88888888</strong>。</p>
+          <form id="form-login" style="display:flex;flex-direction:column;gap:12px;margin-top:14px;">
+            <div class="field">
+              <label>工号 *</label>
+              <input id="inp-emp" name="emp_code" type="text" placeholder="请输入工号（如 2000725）" autocomplete="username" required />
+            </div>
+            <div class="field">
+              <label>登录密码 *</label>
+              <input id="inp-pwd" name="password" type="password" placeholder="初始密码 88888888" autocomplete="current-password" required />
+            </div>
+            <button type="submit" class="btn btn-primary" style="width:100%;padding:11px;font-size:15px;">登录系统</button>
+          </form>
         </div>
       </div>
     `;
@@ -105,29 +83,8 @@ window.EvalApp = (() => {
   }
 
   async function enterResidentMode() {
-    state.mode = 'resident';
-    setToken('');
-    state.actor = {
-      id: -1, emp_code: '__RESIDENT__', name: '规培学员（匿名）',
-      role_label: '出科免登录评价', system_role: 'resident',
-      is_resident_guest: true, is_edu_office: false, is_teaching_group: false,
-    };
-    const pub = await request('/api/public/roster-for-resident');
-    if (pub.cycle) state.cycleId = pub.cycle.id;
-
-    document.getElementById('topbar-controls').style.display = 'flex';
-    document.getElementById('sel-cycle').style.display = 'none';
-    document.getElementById('btn-change-pw').style.display = 'none';
-    document.getElementById('user-badge').textContent = '🎓 规培学员（免登录匿名通道）';
-    document.getElementById('btn-logout').textContent = '返回登录页';
-    document.getElementById('nav-strip').style.display = 'none';
-
-    const banner = document.getElementById('role-banner');
-    banner.style.display = 'flex';
-    banner.innerHTML = '<div><strong>🎓 17 位在培规培学员出科评价通道（无需登录）</strong>：请选择您当月的带教老师完成表A评价，提交后系统严格匿名保护。</div>';
-
-    state.activeTab = 'resident_form';
-    await renderActiveTab();
+    renderLoginGate();
+    toast('出科评价使用同一工号登录，免登录通道已关闭', 'warn');
   }
 
   async function completeFacultyLogin(token, actor) {
@@ -241,6 +198,7 @@ window.EvalApp = (() => {
     const params = new URLSearchParams(window.location.search);
     if (params.get('mode') === 'resident') {
       renderLoginGate();
+      toast('出科评价使用同一工号登录，免登录通道已关闭', 'warn');
       return;
     }
 
