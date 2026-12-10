@@ -9,7 +9,7 @@
     :root {
       --navy: #0F2942;
       --navy-2: #164E63;
-      --bg: #F2F5F9;
+      --bg: #EEF2F7;
       --surface-2: #F6F8FB;
       --card: #FFFFFF;
       --glass: rgba(255, 255, 255, 0.86);
@@ -379,6 +379,47 @@
       .login-stage { min-height: auto; padding: 28px 2px 40px; align-items: flex-start; }
       .login-card { padding: 32px 22px 26px; }
     }
+
+    .sup-layout { display: grid; grid-template-columns: 1fr; gap: 12px; }
+    @media (min-width: 900px) { .sup-layout { grid-template-columns: 1.15fr 0.85fr; align-items: start; } }
+    .sup-btn-grid { display: grid; grid-template-columns: 1fr; gap: 8px; }
+    @media (min-width: 640px) { .sup-btn-grid { grid-template-columns: 1fr 1fr; } }
+    .sup-form-btn {
+      text-align: left; border: 1px solid rgba(8, 145, 178, 0.35); background: #FFFFFF; border-radius: 14px;
+      padding: 12px; cursor: pointer; color: var(--navy); min-height: 72px;
+    }
+    .sup-form-btn.filled { border-color: #059669; background: #F0FDFA; }
+    .sup-form-btn-title { display: flex; justify-content: space-between; gap: 8px; font-weight: 800; }
+    .sup-form-btn-sub { margin-top: 4px; font-size: 12px; color: var(--muted); font-weight: 600; }
+    .conv-box {
+      display: flex; justify-content: space-between; gap: 10px; align-items: center;
+      padding: 12px; border-radius: 14px; background: #F8FBFC; border: 1px solid var(--border); margin-bottom: 10px;
+    }
+    .conv-val { font-size: 22px; font-weight: 800; color: var(--navy); }
+    .conv-res { font-size: 28px; font-weight: 800; color: #0E7490; }
+    .upload-zone {
+      border: 1px dashed rgba(8, 145, 178, 0.45); border-radius: 14px; padding: 14px; text-align: center; background: #F8FBFC; margin-bottom: 10px;
+    }
+    .avg-list { display: grid; gap: 6px; margin-bottom: 10px; }
+    .avg-item {
+      display: flex; justify-content: space-between; gap: 8px; align-items: center;
+      padding: 8px 10px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border-soft);
+    }
+    .sup-modal-card { width: min(920px, 100%); max-height: min(92dvh, 900px); display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+    .sup-modal-head, .sup-modal-foot { padding: 12px 14px; display: flex; justify-content: space-between; gap: 10px; align-items: center; }
+    .sup-modal-head { border-bottom: 1px solid var(--border-soft); }
+    .sup-modal-foot { border-top: 1px solid var(--border-soft); }
+    .sup-modal-body { overflow: auto; padding: 12px 14px 16px; }
+    .form-item-card { border: 1px solid var(--border-soft); border-radius: 12px; padding: 10px; margin-bottom: 8px; background: #FFFFFF; }
+    .form-item-top { display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; }
+    .meta-grid-2 { display: grid; grid-template-columns: 1fr; gap: 8px; margin-bottom: 12px; }
+    @media (min-width: 700px) { .meta-grid-2 { grid-template-columns: 1fr 1fr; } }
+    @media (max-width: 420px) {
+      .wrap { padding-left: 8px; padding-right: 8px; }
+      .hdr-title { font-size: 14px; }
+      .login-card { width: 100%; padding: 24px 14px 20px; }
+      .sup-layout, .sup-btn-grid, .meta-grid-2 { grid-template-columns: 1fr; }
+    }
   </style>
 </head>
 <body>
@@ -436,6 +477,9 @@
       </p>
     </div>
   </div>
+  <div id="sup-modal" class="modal-mask hidden" role="dialog" aria-modal="true" aria-labelledby="sup-modal-title">
+    <div class="modal-card sup-modal-card" id="sup-modal-card"></div>
+  </div>
   <div id="toast-box" class="toast-box" aria-live="polite"></div>
 
   <script>
@@ -447,6 +491,7 @@
     const DEFAULT_INIT_PW = '88888888';
     const WEIGHTS = { resident: 0.50, self: 0, peer: 0, mgmt: 0.50 };
     const EVAL_OPEN_AT = '2026-12-24T16:00:00.000Z';
+    const MGMT_EVAL_OPEN_AT = '2026-12-13T16:00:00.000Z';
     const STALE_EVAL_OPEN_PREFIXES = ['2026-12-10T04:30:00', '2026-12-27T16:00:00'];
     const REMINDER_MS = 7 * 24 * 60 * 60 * 1000;
     const MAINTAINER_EMP = '2004820';
@@ -461,6 +506,18 @@
     function submissionsOpen(now) {
       const open = Date.parse((DB && DB.evalOpenAt) || EVAL_OPEN_AT);
       return Number.isFinite(open) && (now || Date.now()) >= open;
+    }
+    function mgmtSubmissionsOpen(now) {
+      const nowMs = now || Date.now();
+      if (nowMs >= Date.parse(MGMT_EVAL_OPEN_AT)) return true;
+      const residentAt = Date.parse((DB && DB.evalOpenAt) || EVAL_OPEN_AT);
+      if (Number.isFinite(residentAt) && residentAt < Date.parse(EVAL_OPEN_AT) && nowMs >= residentAt) return true;
+      return false;
+    }
+    function assertMgmtOpen() {
+      if (mgmtSubmissionsOpen()) return true;
+      toast('教管评价尚未开放。开始时间为北京时间 2026-12-14 00:00', 'warn');
+      return false;
     }
     function studentActor(stu) {
       return {
@@ -600,6 +657,63 @@
       { key: 'meeting', ownerId: 6, tsKey: 'ts_meeting', label: '会议与配合(5)' },
       { key: 'supervision', ownerId: 4, tsKey: 'ts_super', label: '督导与教学能力(15)' },
     ];
+    const SUPERVISION_FORMS = {
+      rounds: {
+        key: 'rounds', btnLabel: '教学查房',
+        title: '温州市中心医院教学查房考核评分表（督导专家/同行评议使用）',
+        shortTitle: '教学查房考核评分表',
+        items: [
+          { no: 1, text: '指导医师准备充分：资质符合要求；教学查房所需教学资料准备充分，将患者信息提前提供给住院医师', max: 6 },
+          { no: 2, text: '教学目标明确，表达规范，教学查房时间分配合理，明确重点和难点', max: 6 },
+          { no: 3, text: '选择的病例适合，与患者提前交流，并取得患者及家属知情同意', max: 4 },
+          { no: 4, text: '教学查房的环境及设施符合要求，查体所需物品齐备', max: 4 },
+          { no: 5, text: '示教室中指导医师与住院医师相互介绍，指导医师交代教学查房的目标、流程和时间安排、要求与注意事项', max: 5 },
+          { no: 6, text: '主管住院医师脱稿汇报病例，内容全面、条理清晰、重点突出；指导医师床旁核实病史', max: 5 },
+          { no: 7, text: '提出明确的体格检查要求，指导医师认真观察住院医师实施过程并示范', max: 5 },
+          { no: 8, text: '返回示教室，总结反馈床旁诊疗过程，指导病历文书规范书写，并引导住院医师总结病例特点', max: 5 },
+          { no: 9, text: '熟练地引导住院医师进行诊断与鉴别诊断的分析与讨论，做出诊断并列出诊断依据', max: 5 },
+          { no: 10, text: '结合鉴别诊断过程，指导住院医师分析解读辅助检查结果，讨论诊断思路', max: 10 },
+          { no: 11, text: '充分讨论并引导住院医师制订具体的诊疗方案，体现循证医学及“以患者为中心”理念', max: 5 },
+          { no: 12, text: '理论联系实际病例，分析解释难点问题，介绍医学新进展', max: 5 },
+          { no: 13, text: '指导医师总结与点评，回顾教学目标的达成，提出课后学习问题，提供学习资料及参考文献', max: 5 },
+          { no: 14, text: '概念准确，逻辑性强，重点突出，难点讲透，时间安排合理，教学应变能力强', max: 4 },
+          { no: 15, text: '能理论联系实际病例，分层次地引导住院医师开展查房与讨论，适时归纳与总结', max: 4 },
+          { no: 16, text: '始终围绕教学查房病例开展教学与指导，培养住院医师信息收集与诊断决策的临床技能（如果做成知识性小讲课，本项不得分）', max: 4 },
+          { no: 17, text: '合理应用白板和（或）多媒体教具，符合教学要求；教学中语言生动、专业、规范，合理教授专业英语词汇', max: 4 },
+          { no: 18, text: '教学目标明确，实施过程符合规范，能充分体现对住院医师临床能力的培养，符合培训细则要求', max: 4 },
+          { no: 19, text: '贯彻立德树人的教学理念，体现思政融合教育，突出“以患者为中心”，注重传授医患沟通方法，体现人文关爱', max: 3 },
+          { no: 20, text: '床旁查房基本流程、内涵与效果达到教学查房要求，病例讨论过程互动充分', max: 4 },
+          { no: 21, text: '指导医师教学理念清晰、教学热情饱满；查房示范到位、关注患者；着装整洁、仪态职业、用语规范、引导有方', max: 3 },
+        ],
+      },
+      caseDisc: {
+        key: 'caseDisc', btnLabel: '病例讨论',
+        title: '温州市中心医院教学病例讨论评分表（督导专家/同行评议使用）',
+        shortTitle: '教学病例讨论评分表',
+        items: [
+          { no: 1, text: '讨论准备，指导医师准备，教学（讨论）目标明确，选题内容紧扣各专业培训细则，难度符合教学对象；教案设计合理详细', max: 5 },
+          { no: 2, text: '指导医师准备，讨论相关资料准备完善，提前发放讨论资料，布置教学病例讨论任务分工', max: 5 },
+          { no: 3, text: '指导医师准备，其他准备工作，包括场地、教具、教辅人员等', max: 5 },
+          { no: 4, text: '住院医师准备，准备充分，针对指导医师提出的问题完成必要的自学', max: 5 },
+          { no: 5, text: '讨论过程，讨论开场，讨论开场顺畅，使用时间合理，达到预期目标', max: 5 },
+          { no: 6, text: '病例回顾，病例摘要汇报准确，信息呈现充足，适用', max: 5 },
+          { no: 7, text: '病例回顾，指导住院医师对相关辅助检查判读，有独立见解', max: 5 },
+          { no: 8, text: '讨论过程，引导住院医师从问题入手，围绕预定讨论的中心环节和临床问题，紧密结合病例展开讨论', max: 5 },
+          { no: 9, text: '讨论过程，教学病例讨论应充分展开横向教学，通过基础与临床知识融合，达到对临床问题认识提高', max: 5 },
+          { no: 10, text: '讨论过程，指导医师按照正确的临床思维过程和诊疗程序对疾病做出合理的处置；注重住院医师做出临床决策的过程，如诊断或治疗方案制定的依据', max: 10 },
+          { no: 11, text: '讨论过程，结合病例讲解相关疑难问题；适当介绍相关医学新进展；合理教授专业英语词汇', max: 5 },
+          { no: 12, text: '归纳总结，归纳小结；点评住院医师表现；布置课后作业，引导查阅相关文献、书籍或参考资料等', max: 5 },
+          { no: 13, text: '教学方法，互动技巧，讨论以住院医师为主体，充分体现教学互动；鼓励并引导所有住院医师积极参与讨论', max: 5 },
+          { no: 14, text: '指导方法，指导医师在讨论过程中应及时给予具体指导（通过提问、反问、假设、推理、答疑、解惑等多种方式实现），对重点、难点指导和把握适当', max: 5 },
+          { no: 15, text: '教学工具应用，合理应用多媒体、黑板/白板等工具', max: 5 },
+          { no: 16, text: '用语规范，指导医师用语专业、规范', max: 5 },
+          { no: 17, text: '综合评价，教学效果，住院医师临床思维培训效果良好（四个特性：发散性、批判性、综合性、逻辑性）', max: 5 },
+          { no: 18, text: '课程思政，课程中融入思政内涵，将价值塑造、知识传授和能力培养三者融为一体', max: 5 },
+          { no: 19, text: '专业素养，指导医师仪态端庄，情绪饱满，语言亲切；流程顺畅，时间分配合理', max: 5 },
+        ],
+      },
+    };
+    let supModal = null;
 
     const ICO = {
       chart: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>',
@@ -1118,6 +1232,178 @@
       return found ? found.key : 'ethics';
     }
 
+    function isMonthKey(value) {
+      return /^\d{4}-(0[1-9]|1[0-2])$/.test(String(value || ''));
+    }
+    function isUnscoredSuperRaw(raw) {
+      const sRaw = String(raw ?? '').trim();
+      return !sRaw || sRaw === '未评分' || sRaw === '未抽检';
+    }
+    function convertSuperRawTo15(raw) {
+      const sv = Number(String(raw ?? '').trim());
+      if (!Number.isFinite(sv)) return 9;
+      if (sv > 15) return Math.min(15, Math.max(0, Math.round((sv * 15) / 100)));
+      return Math.min(15, Math.max(0, Math.round(sv)));
+    }
+    function unscoredFloor15(minRated15) {
+      if (minRated15 === undefined || (typeof minRated15 === 'number' && !Number.isFinite(minRated15))) minRated15 = null;
+      return (minRated15 === null) ? 9 : Math.max(0, Math.min(9, minRated15 - 1));
+    }
+    function round1(n) { return Math.round(Number(n) * 10) / 10; }
+    function formTotalOf(form) {
+      if (!form || typeof form !== 'object') return null;
+      const n = Number(form.total);
+      if (!Number.isFinite(n)) return null;
+      return Math.max(0, Math.min(100, n));
+    }
+    function monthsInQuarter(quarterKey) {
+      const matched = String(quarterKey || '').match(/^(\d{4})-Q([1-4])$/);
+      if (!matched) return [];
+      const year = matched[1];
+      const quarter = Number(matched[2]);
+      const start = (quarter - 1) * 3 + 1;
+      return [0, 1, 2].map(i => `${year}-${String(start + i).padStart(2, '0')}`);
+    }
+    function supervisionState() {
+      return { tableC: (DB && DB.tableC) || {}, tableCPeriods: (DB && DB.tableCPeriods) || {} };
+    }
+    function recordsForTeacher(fid) {
+      const state = supervisionState();
+      const recs = [];
+      const push = (rec) => { if (rec && typeof rec === 'object') recs.push(rec); };
+      push(state.tableC[fid] != null ? state.tableC[fid] : state.tableC[String(fid)]);
+      Object.values(state.tableCPeriods || {}).forEach(bag => {
+        if (!bag || typeof bag !== 'object') return;
+        push(bag[fid] != null ? bag[fid] : bag[String(fid)]);
+      });
+      return recs;
+    }
+    function effectiveSuperRaw(tc, monthKey, useForms) {
+      if (!tc) return '';
+      if (useForms && monthKey) {
+        const forms = tc.super_forms && tc.super_forms[monthKey];
+        const rounds = formTotalOf(forms && forms.rounds);
+        const caseDisc = formTotalOf(forms && forms.caseDisc);
+        if (rounds != null && caseDisc != null) return String(round1((rounds + caseDisc) / 2));
+        if (!isUnscoredSuperRaw(tc.super_raw)) return tc.super_raw;
+        if (rounds != null) return String(rounds);
+        if (caseDisc != null) return String(caseDisc);
+        const attachment = tc.super_attachment && tc.super_attachment[monthKey];
+        if (attachment && attachment.parsedScore != null && Number.isFinite(Number(attachment.parsedScore))) return String(attachment.parsedScore);
+      }
+      return tc.super_raw;
+    }
+    function snapshotFromRecord(rec, monthKey) {
+      if (!rec || typeof rec !== 'object') return null;
+      const stampedMonth = String(rec.eval_month || '') === monthKey && rec.period_kind !== 'quarter' && rec.period_kind !== 'year';
+      if (stampedMonth) {
+        const raw = effectiveSuperRaw(rec, monthKey, true);
+        const rated = !isUnscoredSuperRaw(raw);
+        return { raw, rated, c5: rated ? convertSuperRawTo15(raw) : null, present: true };
+      }
+      const stored = rec.super_monthly && rec.super_monthly[monthKey];
+      if (stored && typeof stored === 'object') {
+        const raw = stored.raw != null ? stored.raw : stored.super_raw;
+        const rated = !isUnscoredSuperRaw(raw);
+        return { raw, rated, c5: rated ? convertSuperRawTo15(raw) : null, present: true };
+      }
+      return null;
+    }
+    function teacherMonthSnapshot(fid, selfTc, monthKey) {
+      let found = null;
+      recordsForTeacher(fid).forEach(rec => {
+        if (selfTc && rec === selfTc) return;
+        const snap = snapshotFromRecord(rec, monthKey);
+        if (snap) found = snap;
+      });
+      if (selfTc) {
+        const snap = snapshotFromRecord(selfTc, monthKey);
+        if (snap) found = snap;
+      }
+      return found;
+    }
+    function teacherIdsForSupervision(extraFid) {
+      const ids = new Set();
+      const state = supervisionState();
+      Object.keys(state.tableC || {}).forEach(id => ids.add(String(id)));
+      Object.values(state.tableCPeriods || {}).forEach(bag => {
+        if (bag && typeof bag === 'object') Object.keys(bag).forEach(id => ids.add(String(id)));
+      });
+      if (extraFid != null) ids.add(String(extraFid));
+      return [...ids];
+    }
+    function monthSupervisionStats(monthKey, selfFid, selfTc) {
+      let minRated15 = null;
+      let ratedCount = 0;
+      teacherIdsForSupervision(selfFid).forEach(id => {
+        const snap = teacherMonthSnapshot(id, String(id) === String(selfFid) ? selfTc : null, monthKey);
+        if (snap && snap.rated && Number.isFinite(snap.c5)) {
+          ratedCount += 1;
+          if (minRated15 === null || snap.c5 < minRated15) minRated15 = snap.c5;
+        }
+      });
+      return { monthKey, ratedCount, minRated15, floor: unscoredFloor15(minRated15) };
+    }
+    function listKnownMonthKeys(selfTc) {
+      const keys = new Set();
+      const absorb = (rec) => {
+        if (!rec || typeof rec !== 'object') return;
+        Object.keys(rec.super_monthly || {}).forEach(key => { if (isMonthKey(key)) keys.add(key); });
+        if (isMonthKey(rec.eval_month) && rec.period_kind !== 'quarter' && rec.period_kind !== 'year') keys.add(String(rec.eval_month));
+      };
+      const state = supervisionState();
+      Object.values(state.tableC || {}).forEach(absorb);
+      Object.values(state.tableCPeriods || {}).forEach(bag => {
+        if (bag && typeof bag === 'object') Object.values(bag).forEach(absorb);
+      });
+      absorb(selfTc);
+      return [...keys].sort();
+    }
+    function periodAverageItems(fid, tc, kind, periodKey) {
+      let keys = listKnownMonthKeys(tc);
+      if (kind === 'quarter') {
+        const allow = new Set(monthsInQuarter(periodKey));
+        keys = keys.filter(key => allow.has(key));
+      } else if (kind === 'year') {
+        const year = String(periodKey || '').slice(0, 4);
+        keys = keys.filter(key => key.startsWith(`${year}-`));
+      }
+      const items = [];
+      keys.forEach(monthKey => {
+        const stats = monthSupervisionStats(monthKey, fid, tc);
+        const mine = teacherMonthSnapshot(fid, tc, monthKey);
+        if (!mine && stats.ratedCount === 0) return;
+        if (mine && mine.rated) {
+          items.push({ month: monthKey, rated: true, c5: mine.c5, raw: mine.raw, sourceLabel: `实测督导 (${mine.raw}分)` });
+        } else {
+          items.push({
+            month: monthKey, rated: false, c5: stats.floor, raw: null,
+            sourceLabel: stats.minRated15 != null && stats.floor < 9 ? `未督导 (低于本月最低${stats.minRated15}分)` : '未督导 (取及格分)',
+          });
+        }
+      });
+      return items;
+    }
+    function supervisionScore(fid, tc) {
+      const kind = tc && (tc.period_kind === 'quarter' || tc.period_kind === 'year') ? tc.period_kind : 'month';
+      const periodKey = (tc && tc.eval_month) || '';
+      if (kind === 'quarter' || kind === 'year') {
+        const items = periodAverageItems(fid, tc, kind, periodKey);
+        if (items.length) {
+          const avg15 = round1(items.reduce((sum, it) => sum + Number(it.c5), 0) / items.length);
+          return { c5: avg15, supDetail: { mode: 'period_avg', items, avg15, minRated15: null, floor: null } };
+        }
+      }
+      const monthKey = isMonthKey(periodKey) ? periodKey : '';
+      const raw = effectiveSuperRaw(tc, monthKey, true);
+      if (!isUnscoredSuperRaw(raw)) {
+        return { c5: convertSuperRawTo15(raw), supDetail: { mode: 'rated', items: [], avg15: null, minRated15: null, floor: null } };
+      }
+      const stats = monthKey ? monthSupervisionStats(monthKey, fid, tc) : { minRated15: null, ratedCount: 0, floor: 9 };
+      const c5 = unscoredFloor15(stats.minRated15);
+      return { c5, supDetail: { mode: monthKey ? 'unrated_floor' : 'legacy', items: [], avg15: null, minRated15: stats.minRated15, floor: c5, ratedCount: stats.ratedCount } };
+    }
+
     function computeTableC(fid, tc) {
       const f = DB.roster.find(r => r.id === +fid);
       const isTg = Boolean(f && f.is_teaching_group);
@@ -1141,18 +1427,8 @@
       const att = tc.meeting_attend ?? (isTg ? '是' : '否');
       const c4 = (isTg && att === '是') ? +Math.max(0, 5 - (Number(tc.meeting_deduct)||0)).toFixed(1) : 0;
 
-      const sRaw = String(tc.super_raw ?? '').trim();
-      let c5 = 9;
-      if (!sRaw || sRaw === '未评分' || sRaw === '未抽检') {
-        c5 = 9;
-      } else {
-        const sv = Number(sRaw);
-        if (Number.isFinite(sv)) {
-          c5 = sv > 15
-            ? Math.min(15, Math.max(0, Math.round((sv * 15) / 100)))
-            : Math.min(15, Math.max(0, Math.round(sv)));
-        }
-      }
+      const resolvedSup = supervisionScore(fid, tc);
+      const c5 = resolvedSup.c5;
       const c6 = +clamp(Number(tc.research_score)||0, 0, 10).toFixed(1);
       const total = +Math.min(100, c1 + c2 + c3 + c4 + c5 + c6).toFixed(1);
 
@@ -1169,7 +1445,7 @@
       else if (total >= 70) verdict = '合格';
       else verdict = '需改进';
 
-      return { c1, c2, c3, c4, c5, c6, total, combinedNote, missingEvidence, verdict, recusalReq };
+      return { c1, c2, c3, c4, c5, c6, total, combinedNote, missingEvidence, verdict, recusalReq, supDetail: resolvedSup.supDetail };
     }
 
     function facultyTableCRecords(fid) {
@@ -2869,9 +3145,399 @@
         <div class="card">
           <h2 class="card-title">请选择教管评价入口</h2>
           <p class="card-sub">月评、季评、年评都使用现有表B（教管 50%），不是学员表A。三个周期都要评价全部在岗老师，评完一位不算完成。本人不能评价自己。已签核通过的月评、季评、年评按份平均，计入教管 50%。</p>
+          ${mgmtSubmissionsOpen() ? '' : '<p class="card-sub">教管评价尚未开放。开始时间为北京时间 2026-12-14 00:00。到期后可提交月评、季评、年评表B。规培医生表A仍自北京时间 2026-12-25 00:00 起提交。</p>'}
         </div>
         ${cards}
       </div>`;
+    }
+
+    function editorScoringRecord(tc, periodKind) {
+      const period = beijingPeriod(periodKind);
+      if (periodKind === 'quarter' || periodKind === 'year') {
+        return { ...(tc || {}), period_kind: periodKind, eval_month: period.key };
+      }
+      const monthKey = period.key;
+      const hasMonth = (tc && tc.super_monthly && tc.super_monthly[monthKey]) || String((tc && tc.eval_month) || '') === monthKey;
+      if (!hasMonth) return tc || {};
+      return { ...(tc || {}), period_kind: 'month', eval_month: monthKey };
+    }
+    function monthBundle(tc, monthKey) {
+      const forms = (tc && tc.super_forms && tc.super_forms[monthKey]) || { rounds: null, caseDisc: null };
+      const attachment = (tc && tc.super_attachment && tc.super_attachment[monthKey]) || null;
+      return { forms, attachment };
+    }
+    function derivedMonthRaw(tc, monthKey) {
+      const forms = monthBundle(tc, monthKey).forms;
+      const rounds = formTotalOf(forms.rounds);
+      const caseDisc = formTotalOf(forms.caseDisc);
+      if (rounds != null && caseDisc != null) return String(round1((rounds + caseDisc) / 2));
+      if (!isUnscoredSuperRaw(tc && tc.super_raw) && String((tc && tc.eval_month) || '') === monthKey) return String(tc.super_raw);
+      if (rounds != null) return String(rounds);
+      if (caseDisc != null) return String(caseDisc);
+      const attachment = monthBundle(tc, monthKey).attachment;
+      if (attachment && attachment.parsedScore != null) return String(attachment.parsedScore);
+      if (!tc || !tc.eval_month) return String((tc && tc.super_raw) || '未评分');
+      return '未评分';
+    }
+    function supervisionModuleHtml(tc, canEdit, periodKind) {
+      const disabled = canEdit ? '' : 'disabled';
+      if (periodKind === 'quarter' || periodKind === 'year') {
+        const viewTc = editorScoringRecord(tc, periodKind);
+        const score = computeTableC(tcSelectedFid, viewTc);
+        const avg = score.supDetail && score.supDetail.mode === 'period_avg' ? score.supDetail : null;
+        const noun = periodKind === 'quarter' ? '本季' : '本年';
+        const rows = avg ? avg.items.map(it => `
+          <div class="avg-item">
+            <div>
+              <div style="font-weight:700;color:var(--navy);">${esc(it.month)}</div>
+              <div style="font-size:12px;color:var(--muted);">${esc(it.sourceLabel)}</div>
+            </div>
+            <span class="pill ${it.rated ? 'pill-success' : 'pill-warning'}">${Number(it.c5).toFixed(1)} / 15</span>
+          </div>`).join('') : `<p class="card-sub">当前周期尚无月评督导记录，暂按 ${score.c5} 分。请先在月评录入各月督导评分表或上传附件，${noun}将自动取平均分。</p>`;
+        return `
+          <div class="full-col">
+            <div class="conv-box">
+              <div><div style="font-size:12px;color:var(--muted);">${noun}督导计分</div><div class="conv-val">月评折算分平均</div></div>
+              <div style="text-align:right;"><div style="font-size:12px;color:var(--muted);">保留 1 位小数</div><div class="conv-res">${Number(score.c5).toFixed(1)} <span style="font-size:14px;">/ 15</span></div></div>
+            </div>
+            <div style="font-weight:700;color:var(--navy);margin-bottom:6px;">各月明细${avg ? `（${avg.items.length} 个月，均值 ${Number(avg.avg15).toFixed(1)}）` : ''}</div>
+            <div class="avg-list">${rows}</div>
+            <p class="card-sub">季评、年评督导不另录百分制，自动汇总该季或该年各月折算分（含未督导动态分）。</p>
+          </div>`;
+      }
+      const monthKey = beijingPeriod('month').key;
+      const bundle = monthBundle(tc, monthKey);
+      const both = formTotalOf(bundle.forms.rounds) != null && formTotalOf(bundle.forms.caseDisc) != null;
+      const rawShown = derivedMonthRaw(tc, monthKey);
+      const viewTc = { ...(tc || {}), period_kind: 'month', eval_month: monthKey, super_raw: rawShown };
+      const score = computeTableC(tcSelectedFid, viewTc);
+      const stats = score.supDetail || {};
+      const floorHint = stats.minRated15 == null
+        ? '本月尚无已督导记录，未被督导暂按及格分 9 分计。'
+        : (stats.floor < 9
+          ? `本月已督导最低折算 ${stats.minRated15} 分，未被督导自动取 ${stats.floor} 分。`
+          : `本月已督导最低折算 ${stats.minRated15} 分，未被督导取及格分 9 分。`);
+      const rounds = bundle.forms.rounds;
+      const caseDisc = bundle.forms.caseDisc;
+      const att = bundle.attachment;
+      return `
+        <div class="full-col sup-layout">
+          <div>
+            <div class="upload-zone">
+              <div style="font-weight:800;color:var(--navy);">上传督导评分表（自动读取百分制并折算）</div>
+              <p class="card-sub">支持 .csv / .txt / .json / .md 文本，以及去掉日期前缀后从 .pdf / .xlsx / 图片文件名识别分数。折算为 ROUND(百分制 × 15 / 100)。</p>
+              <div class="btn-row" style="justify-content:center;">
+                <label class="btn btn-primary btn-sm" style="cursor:pointer;">选择评分表
+                  <input id="tc-super-file" type="file" accept=".csv,.txt,.json,.md,.pdf,.xlsx,.xls,.png,.jpg,.jpeg,.webp" style="display:none;" ${disabled} onchange="tcHandleSupervisionUpload(event)">
+                </label>
+                <button type="button" class="btn btn-sm" onclick="downloadSupervisionTemplate('rounds')" ${disabled}>下载教学查房模板</button>
+                <button type="button" class="btn btn-sm" onclick="downloadSupervisionTemplate('caseDisc')" ${disabled}>下载病例讨论模板</button>
+              </div>
+            </div>
+            ${att ? `<p class="card-sub">已上传 ${esc(att.name || '附件')}${att.parsedScore != null ? `，读取 ${att.parsedScore} 分` : '，尚未识别总分'}。<button type="button" class="link-btn" onclick="tcRemoveSupervisionAttachment()">移除</button></p>` : ''}
+            <div class="sup-btn-grid">
+              <button type="button" class="sup-form-btn ${rounds ? 'filled' : ''}" onclick="openSupervisionFormModal('rounds')" ${disabled}>
+                <div class="sup-form-btn-title"><span>教学查房</span><span class="pill ${rounds ? 'pill-success' : 'pill-primary'}">${rounds ? `${rounds.total}分` : '点击录入'}</span></div>
+                <div class="sup-form-btn-sub">教学查房考核评分表 · 21 项 · 满分 100</div>
+              </button>
+              <button type="button" class="sup-form-btn ${caseDisc ? 'filled' : ''}" onclick="openSupervisionFormModal('caseDisc')" ${disabled}>
+                <div class="sup-form-btn-title"><span>病例讨论</span><span class="pill ${caseDisc ? 'pill-success' : 'pill-primary'}">${caseDisc ? `${caseDisc.total}分` : '点击录入'}</span></div>
+                <div class="sup-form-btn-sub">教学病例讨论评分表 · 19 项 · 满分 100</div>
+              </button>
+            </div>
+            ${both ? `<p class="card-sub">本月已同时录入教学查房（${rounds.total}分）与病例讨论（${caseDisc.total}分），自动取均分 ${rawShown} 分后再折算。</p>` : ''}
+          </div>
+          <div>
+            <div class="conv-box">
+              <div><div style="font-size:12px;color:var(--muted);">${isUnscoredSuperRaw(rawShown) ? '本月未被督导' : '百分制原分'}</div><div class="conv-val">${isUnscoredSuperRaw(rawShown) ? '未督导' : `${esc(rawShown)}分`}</div></div>
+              <div style="text-align:right;"><div style="font-size:12px;color:var(--muted);">折算至 15 分</div><div class="conv-res">${score.c5} <span style="font-size:14px;">/ 15</span></div></div>
+            </div>
+            <p class="card-sub">${floorHint}</p>
+            <div class="field"><label>或直接录入百分制总分（0–100，或 0–15，或未评分）</label><input id="tc-super-raw" name="super_raw" type="text" value="${esc(isUnscoredSuperRaw(rawShown) ? '' : rawShown)}" placeholder="例如 93" ${both || !canEdit ? 'disabled' : ''}/></div>
+            <div class="field"><label>现场督导记录备注</label><input name="super_note" value="${esc((tc && tc.super_note) || '')}" placeholder="现场教学督导时间与核心反馈" ${disabled}/></div>
+          </div>
+        </div>`;
+    }
+    function parseSupervisionAttachmentText(text, fileName, faculty) {
+      const source = String(text || '');
+      if (/^\s*\{/.test(source)) {
+        try {
+          const obj = JSON.parse(source);
+          for (const key of ['total', 'score', 'rawScore', '总分', '得分']) {
+            if (obj[key] !== undefined && Number.isFinite(Number(obj[key]))) {
+              const value = Number(obj[key]);
+              if (value >= 0 && value <= 100) return Math.round(value * 10) / 10;
+            }
+          }
+          if (Array.isArray(obj.items)) {
+            const sum = obj.items.reduce((acc, item) => acc + Number(item || 0), 0);
+            if (sum >= 0 && sum <= 100) return Math.round(sum * 10) / 10;
+          }
+        } catch (_) {}
+      }
+      const lines = source.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+      if (faculty) {
+        for (const line of lines) {
+          if ((faculty.emp_code && line.includes(faculty.emp_code)) || (faculty.name && line.includes(faculty.name))) {
+            const nums = line.match(/\b(\d{1,3}(?:\.\d+)?)\b/g);
+            if (nums) {
+              for (let i = nums.length - 1; i >= 0; i--) {
+                const value = Number(nums[i]);
+                if (value >= 0 && value <= 100 && String(nums[i]) !== String(faculty.id)) return value;
+              }
+            }
+          }
+        }
+      }
+      const labeled = source.match(/(?:总分|合计|总得分|督导得分|综合得分|得分|Total|Score)\s*[:：,\t=]\s*(\d{1,3}(?:\.\d+)?)/i);
+      if (labeled) {
+        const value = Number(labeled[1]);
+        if (value >= 0 && value <= 100) return value;
+      }
+      const cleanName = String(fileName || '').replace(/20\d{2}[-_.]\d{1,2}(?:[-_.]\d{1,2})?/g, '');
+      const explicit = cleanName.match(/(\d{1,3}(?:\.\d+)?)\s*分/);
+      if (explicit) {
+        const value = Number(explicit[1]);
+        if (value >= 0 && value <= 100) return value;
+      }
+      const loose = cleanName.match(/(?:^|[\s_\-（(])(\d{2,3}(?:\.\d+)?)(?:[\s_\-）).]|$)/);
+      if (loose) {
+        const value = Number(loose[1]);
+        if (value >= 0 && value <= 100) return value;
+      }
+      return null;
+    }
+    function commitSupervision(modData, doneText) {
+      if (!assertMgmtOpen()) return;
+      const periodKind = currentAdminKind();
+      const tgt = DB.roster.find(f => f.id === tcSelectedFid);
+      adminCloudMutate('table_c_module', adminPeriodPayload({ fid: tcSelectedFid, module: 'supervision', data: modData }), () => {
+        const nowIso = new Date().toISOString();
+        const monthKey = periodKind === 'month' ? beijingPeriod('month').key : '';
+        const cur = { ...(readAdminTableC(tcSelectedFid, periodKind) || {}) };
+        if (!cur.super_forms || typeof cur.super_forms !== 'object') cur.super_forms = {};
+        if (!cur.super_attachment || typeof cur.super_attachment !== 'object') cur.super_attachment = {};
+        if (!cur.super_monthly || typeof cur.super_monthly !== 'object') cur.super_monthly = {};
+        if (modData.super_forms && monthKey) cur.super_forms[monthKey] = modData.super_forms[monthKey];
+        if (modData.super_attachment && monthKey) {
+          if (modData.super_attachment[monthKey] == null) delete cur.super_attachment[monthKey];
+          else cur.super_attachment[monthKey] = modData.super_attachment[monthKey];
+        }
+        cur.super_raw = modData.super_raw != null ? String(modData.super_raw) : (cur.super_raw || '未评分');
+        if (modData.super_note != null) cur.super_note = String(modData.super_note || '');
+        if (monthKey) {
+          const rated = !isUnscoredSuperRaw(cur.super_raw);
+          const forms = cur.super_forms[monthKey];
+          const both = formTotalOf(forms && forms.rounds) != null && formTotalOf(forms && forms.caseDisc) != null;
+          cur.super_monthly[monthKey] = {
+            raw: cur.super_raw,
+            rated,
+            c5: rated ? convertSuperRawTo15(cur.super_raw) : null,
+            source: both ? 'forms_avg' : (forms && (forms.rounds || forms.caseDisc) ? 'form' : (cur.super_attachment[monthKey] ? 'attachment' : (rated ? 'manual' : 'unscored'))),
+          };
+        }
+        cur.ts_super = nowIso;
+        cur.updatedAt = nowIso;
+        cur.emp_code = tgt ? tgt.emp_code : '';
+        cur.is_user_entry = true;
+        cur.status = tgt && tgt.is_teaching_group ? 'pending_cross_review' : 'pending';
+        cur.rev_base_code = '';
+        cur.rev_base_at = '';
+        cur.rev_edu_code = '';
+        cur.rev_edu_at = '';
+        writeAdminTableC(tcSelectedFid, periodKind, cur);
+        saveDB();
+        toast(doneText || '督导评分已保存，待复核');
+        renderAll();
+      });
+    }
+    function openSupervisionFormModal(formKey) {
+      if (currentAdminKind() !== 'month') return;
+      const meta = SUPERVISION_FORMS[formKey];
+      if (!meta) return;
+      const monthKey = beijingPeriod('month').key;
+      const tc = readAdminTableC(tcSelectedFid, 'month') || {};
+      const existing = tc.super_forms && tc.super_forms[monthKey] && tc.super_forms[monthKey][formKey];
+      const fac = DB.roster.find(f => f.id === tcSelectedFid);
+      supModal = {
+        formKey,
+        date: (existing && existing.date) || new Date().toISOString().slice(0, 10),
+        topic: (existing && existing.topic) || '',
+        speaker: (existing && existing.speaker) || (fac ? `${fac.name}（${fac.emp_code}）` : ''),
+        supervisor: (existing && existing.supervisor) || (currentActor ? currentActor.name : ''),
+        scores: existing && Array.isArray(existing.scores) && existing.scores.length === meta.items.length ? existing.scores.slice() : meta.items.map(() => ''),
+        remarks: existing && Array.isArray(existing.remarks) && existing.remarks.length === meta.items.length ? existing.remarks.slice() : meta.items.map(() => ''),
+        summary: (existing && existing.summary) || '',
+      };
+      renderSupervisionFormModal();
+    }
+    function supModalTotal() {
+      if (!supModal) return 0;
+      return round1(supModal.scores.reduce((sum, value) => sum + (value === '' || value == null || Number.isNaN(Number(value)) ? 0 : Number(value)), 0));
+    }
+    function renderSupervisionFormModal() {
+      const modal = document.getElementById('sup-modal');
+      const card = document.getElementById('sup-modal-card');
+      if (!modal || !card || !supModal) return;
+      const meta = SUPERVISION_FORMS[supModal.formKey];
+      const total = supModalTotal();
+      const converted = convertSuperRawTo15(total);
+      card.innerHTML = `
+        <div class="sup-modal-head">
+          <div>
+            <h3 id="sup-modal-title" class="card-title">${esc(meta.title)}</h3>
+            <p class="card-sub" id="sup-modal-head-score">${total} / 100 分 → ${converted} / 15 分</p>
+          </div>
+          <button type="button" class="btn btn-sm" onclick="closeSupervisionFormModal()">关闭</button>
+        </div>
+        <div class="sup-modal-body">
+          <div class="meta-grid-2">
+            <div class="field"><label>教学活动时间</label><input id="sup-date" type="date" value="${esc(supModal.date)}"></div>
+            <div class="field"><label>课件内容</label><input id="sup-topic" type="text" value="${esc(supModal.topic)}" placeholder="填写本次教学查房或病例讨论主题"></div>
+            <div class="field"><label>主讲老师</label><input id="sup-speaker" type="text" value="${esc(supModal.speaker)}"></div>
+            <div class="field"><label>督导老师</label><input id="sup-supervisor" type="text" value="${esc(supModal.supervisor)}"></div>
+          </div>
+          <div class="row-between" style="margin-bottom:8px;">
+            <strong>考核项目（${meta.items.length} 项，满分 100）</strong>
+            <div class="btn-row">
+              <button type="button" class="btn btn-sm" onclick="supModalFillAllMax()">一键填满分</button>
+              <button type="button" class="btn btn-sm" onclick="supModalClearAll()">清空</button>
+            </div>
+          </div>
+          ${meta.items.map((item, idx) => `
+            <div class="form-item-card">
+              <div class="form-item-top">
+                <div><div>${item.no}. ${esc(item.text)}</div><div class="card-sub">标准分值 ${item.max} 分</div></div>
+                <input data-sup-score="${idx}" type="number" min="0" max="${item.max}" step="0.5" value="${supModal.scores[idx] === '' || supModal.scores[idx] == null ? '' : supModal.scores[idx]}" style="width:88px;" placeholder="0-${item.max}">
+              </div>
+              <input data-sup-remark="${idx}" type="text" value="${esc(supModal.remarks[idx] || '')}" placeholder="备注（选填）" style="margin-top:6px;width:100%;min-height:36px;">
+            </div>`).join('')}
+          <div class="field"><label>已有优势与须改进的不足</label><textarea id="sup-summary">${esc(supModal.summary)}</textarea></div>
+        </div>
+        <div class="sup-modal-foot">
+          <strong id="sup-modal-foot-score">合计 ${total} / 100 分 → 折算 ${converted} / 15 分</strong>
+          <div class="btn-row">
+            <button type="button" class="btn btn-sm" onclick="closeSupervisionFormModal()">取消</button>
+            <button type="button" class="btn btn-sm btn-primary" onclick="saveSupervisionFormModal()">保存并折算得分</button>
+          </div>
+        </div>`;
+      modal.classList.remove('hidden');
+      card.querySelectorAll('[data-sup-score]').forEach(input => {
+        input.oninput = () => {
+          const idx = Number(input.dataset.supScore);
+          const max = meta.items[idx].max;
+          if (input.value === '') supModal.scores[idx] = '';
+          else supModal.scores[idx] = Math.max(0, Math.min(max, Number(input.value) || 0));
+          const next = supModalTotal();
+          const conv = convertSuperRawTo15(next);
+          const head = document.getElementById('sup-modal-head-score');
+          const foot = document.getElementById('sup-modal-foot-score');
+          if (head) head.textContent = `${next} / 100 分 → ${conv} / 15 分`;
+          if (foot) foot.textContent = `合计 ${next} / 100 分 → 折算 ${conv} / 15 分`;
+        };
+      });
+      card.querySelectorAll('[data-sup-remark]').forEach(input => {
+        input.oninput = () => { supModal.remarks[Number(input.dataset.supRemark)] = input.value; };
+      });
+      const bind = (id, key) => { const el = document.getElementById(id); if (el) el.oninput = () => { supModal[key] = el.value; }; };
+      bind('sup-date', 'date');
+      bind('sup-topic', 'topic');
+      bind('sup-speaker', 'speaker');
+      bind('sup-supervisor', 'supervisor');
+      bind('sup-summary', 'summary');
+    }
+    function closeSupervisionFormModal() {
+      supModal = null;
+      document.getElementById('sup-modal')?.classList.add('hidden');
+    }
+    function supModalFillAllMax() {
+      if (!supModal) return;
+      supModal.scores = SUPERVISION_FORMS[supModal.formKey].items.map(item => item.max);
+      renderSupervisionFormModal();
+    }
+    function supModalClearAll() {
+      if (!supModal) return;
+      supModal.scores = SUPERVISION_FORMS[supModal.formKey].items.map(() => '');
+      renderSupervisionFormModal();
+    }
+    function saveSupervisionFormModal() {
+      if (!supModal) return;
+      const meta = SUPERVISION_FORMS[supModal.formKey];
+      const filled = supModal.scores.filter(value => value !== '' && value != null && !Number.isNaN(Number(value))).length;
+      if (!filled) return toast('请至少录入一项得分后再保存', 'warn');
+      const texts = [supModal.topic, supModal.speaker, supModal.supervisor, supModal.summary, ...supModal.remarks];
+      if (texts.some(value => hasPii(String(value || '')))) return toast('触发隐私红线拦截：严禁录入患者信息或手机号', 'err');
+      const monthKey = beijingPeriod('month').key;
+      const tc = readAdminTableC(tcSelectedFid, 'month') || {};
+      const forms = { ...((tc.super_forms && tc.super_forms[monthKey]) || {}) };
+      const total = supModalTotal();
+      forms[supModal.formKey] = {
+        date: supModal.date, topic: supModal.topic.trim(), speaker: supModal.speaker.trim(), supervisor: supModal.supervisor.trim(),
+        scores: supModal.scores.slice(), remarks: supModal.remarks.slice(), summary: supModal.summary.trim(), total, updatedAt: new Date().toISOString(),
+      };
+      const rounds = formTotalOf(forms.rounds);
+      const caseDisc = formTotalOf(forms.caseDisc);
+      let raw = String(total);
+      if (rounds != null && caseDisc != null) raw = String(round1((rounds + caseDisc) / 2));
+      else if (rounds != null) raw = String(rounds);
+      else if (caseDisc != null) raw = String(caseDisc);
+      const note = [tc.super_note, forms[supModal.formKey].summary].filter(Boolean).join('；');
+      closeSupervisionFormModal();
+      commitSupervision({
+        super_raw: raw,
+        super_note: note,
+        super_forms: { [monthKey]: forms },
+      }, `已保存${meta.btnLabel} ${total} 分，折算 ${convertSuperRawTo15(raw)} / 15`);
+    }
+    function tcHandleSupervisionUpload(ev) {
+      const file = ev.target.files && ev.target.files[0];
+      if (!file) return;
+      const fac = DB.roster.find(f => f.id === tcSelectedFid);
+      const finish = (text) => {
+        const parsed = parseSupervisionAttachmentText(text, file.name, fac);
+        const monthKey = beijingPeriod('month').key;
+        const tc = readAdminTableC(tcSelectedFid, 'month') || {};
+        const forms = (tc.super_forms && tc.super_forms[monthKey]) || {};
+        const rounds = formTotalOf(forms.rounds);
+        const caseDisc = formTotalOf(forms.caseDisc);
+        let raw = parsed == null ? (tc.super_raw || '未评分') : String(parsed);
+        if (rounds != null && caseDisc != null) raw = String(round1((rounds + caseDisc) / 2));
+        commitSupervision({
+          super_raw: raw,
+          super_note: tc.super_note || (parsed == null ? '' : `已上传${file.name}，读取 ${parsed} 分`),
+          super_attachment: { [monthKey]: { name: file.name, size: file.size || 0, parsedScore: parsed, uploadedAt: new Date().toISOString() } },
+          super_forms: tc.super_forms && tc.super_forms[monthKey] ? { [monthKey]: tc.super_forms[monthKey] } : undefined,
+        }, parsed == null ? '附件已保存，未识别到百分制总分' : `已读取 ${parsed} 分，折算 ${convertSuperRawTo15(parsed)} / 15`);
+      };
+      if (/\.(csv|txt|json|md)$/i.test(file.name || '')) {
+        const reader = new FileReader();
+        reader.onload = () => finish(String(reader.result || ''));
+        reader.readAsText(file, 'utf-8');
+      } else finish('');
+    }
+    function tcRemoveSupervisionAttachment() {
+      const monthKey = beijingPeriod('month').key;
+      const tc = readAdminTableC(tcSelectedFid, 'month') || {};
+      commitSupervision({
+        super_raw: derivedMonthRaw({ ...tc, super_attachment: { ...(tc.super_attachment || {}), [monthKey]: null } }, monthKey),
+        super_note: tc.super_note || '',
+        super_attachment: { [monthKey]: null },
+      }, '已移除督导评分表附件');
+    }
+    function downloadSupervisionTemplate(formKey) {
+      const meta = SUPERVISION_FORMS[formKey] || SUPERVISION_FORMS.rounds;
+      const fac = DB.roster.find(f => f.id === tcSelectedFid) || { emp_code: 'faculty', name: '' };
+      const monthKey = beijingPeriod('month').key;
+      const rows = [
+        [meta.title],
+        ['教学活动时间', `${monthKey}-01`, '主讲老师', `${fac.name}(${fac.emp_code})`],
+        ['序号', '考核项目', '标准分值', '实际得分', '备注'],
+        ...meta.items.map(item => [item.no, item.text, item.max, '', '']),
+        ['合计', '', 100, '', ''],
+      ];
+      const csv = `\uFEFF${rows.map(row => row.map(cell => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(',')).join('\n')}`;
+      saveFile(`${fac.emp_code}_${monthKey}_${meta.shortTitle}.csv`, csv, 'text/csv;charset=utf-8');
+      toast(`已下载${meta.shortTitle}模板`);
     }
 
     function renderTableCView(root) {
@@ -2948,13 +3614,11 @@
           <div class="field full-col"><label>会议考勤备注</label><input name="meeting_note" value="${esc(existingTc.meeting_note || '')}" placeholder="${tgt?.is_teaching_group?'教学例会签到记录':'非教管成员不计参会赋分(满分95)'}" ${canEditCurMod?'':'disabled'}/></div>
         `;
       } else {
-        modFormFields = `
-          <div class="field"><label>督导实得分 (0–15 / 百分制如93 / 填"未评分")</label><input id="tc-super-raw" name="super_raw" type="text" value="${esc(existingTc.super_raw ?? '未评分')}" placeholder='0-15、百分制或"未评分"' ${canEditCurMod?'':'disabled'}/></div>
-          <div class="field full-col"><label>现场督导记录备注</label><input name="super_note" value="${esc(existingTc.super_note || '')}" placeholder="现场教学督导时间与核心反馈" ${canEditCurMod?'':'disabled'}/></div>
-        `;
+        modFormFields = supervisionModuleHtml(existingTc, canEditCurMod, periodKind);
       }
 
-      const initComp = computeTableC(tcSelectedFid, existingTc);
+      const viewTc = editorScoringRecord(existingTc, periodKind);
+      const initComp = computeTableC(tcSelectedFid, viewTc);
       const periodBanner = `
         <div id="admin-period-progress" class="card">
           <div class="card-hdr">
@@ -2965,6 +3629,7 @@
             <button type="button" id="back-admin-entries" class="btn btn-soft" onclick="backToAdminEntries()">返回月评、季评、年评</button>
           </div>
           ${cov.missing.length ? `<p class="card-sub">尚未评价：${cov.missing.map(f => esc(fmtFaculty(f))).join('、')}</p>` : `<p class="card-sub">全部 ${cov.total} 位在岗老师均已评价。</p>`}
+          ${mgmtSubmissionsOpen() ? '' : '<p class="card-sub">教管评价尚未开放。开始时间为北京时间 2026-12-14 00:00。到期后可提交月评、季评、年评表B。规培医生表A仍自北京时间 2026-12-25 00:00 起提交。</p>'}
         </div>`;
 
       root.innerHTML = `
@@ -3093,7 +3758,7 @@
                       <td class="num">${c.c2.toFixed(1)}${tc?.sched_status==='客观未排课'?' <span class="pill pill-muted" style="font-size:10px;">兜底</span>':''}</td>
                       <td class="num">${c.c3.toFixed(1)}</td>
                       <td class="num">${c.c4.toFixed(1)}</td>
-                      <td class="num">${c.c5}${(tc && (!tc.super_raw || tc.super_raw==='未评分' || tc.super_raw==='未抽检'))?' <span class="pill pill-muted" style="font-size:10px;">兜底</span>':''}</td>
+                      <td class="num">${(c.supDetail && c.supDetail.mode === 'period_avg') ? Number(c.c5).toFixed(1) : c.c5}${(c.supDetail && c.supDetail.mode === 'period_avg') ? '' : ((tc && (!tc.super_raw || tc.super_raw==='未评分' || tc.super_raw==='未抽检'))?' <span class="pill pill-muted" style="font-size:10px;">兜底</span>':'')}</td>
                       <td class="num">${c.c6.toFixed(1)}</td>
                       <td class="num"><strong>${c.total.toFixed(1)}</strong></td>
                       <td><span class="pill ${vCls}">${esc(c.verdict)}</span></td>
@@ -3115,7 +3780,7 @@
       if (modForm) {
         const updateLivePreview = () => {
           const fd = new FormData(modForm);
-          const draft = { ...existingTc };
+          const draft = editorScoringRecord({ ...existingTc }, periodKind);
           for (const [k, v] of fd.entries()) {
             if (['ethics_deduct','research_score','exam_deduct','norm_deduct','meeting_deduct','n_skill','n_round','n_case','n_lecture','n_super'].includes(k)) {
               draft[k] = Number(v || 0);
@@ -3132,6 +3797,7 @@
 
         modForm.onsubmit = (e) => {
           e.preventDefault();
+          if (!assertMgmtOpen()) return;
           if (!canEditCurMod) return toast('权限隔离：仅该模块责任人或基地主任/科教科可修改', 'err');
           const fd = new FormData(e.target);
           for (const v of fd.values()) {
@@ -3160,8 +3826,28 @@
             modData.meeting_deduct = clamp(Number(fd.get('meeting_deduct') || 0), 0, 5);
             modData.meeting_note = String(fd.get('meeting_note') || '').trim();
           } else if (tcActiveModule === 'supervision') {
-            modData.super_raw = String(fd.get('super_raw') || '未评分').trim() || '未评分';
+            const monthKey = periodKind === 'month' ? beijingPeriod('month').key : '';
+            const forms = monthKey && existingTc.super_forms ? existingTc.super_forms[monthKey] : null;
+            const rounds = formTotalOf(forms && forms.rounds);
+            const caseDisc = formTotalOf(forms && forms.caseDisc);
+            let raw = String(fd.get('super_raw') || '').trim();
+            if (rounds != null && caseDisc != null) raw = String(round1((rounds + caseDisc) / 2));
+            else if (!raw) raw = monthKey ? derivedMonthRaw(existingTc, monthKey) : '未评分';
+            modData.super_raw = raw || '未评分';
             modData.super_note = String(fd.get('super_note') || '').trim();
+            if (forms) modData.super_forms = { ...(existingTc.super_forms || {}), [monthKey]: forms };
+            if (monthKey) {
+              const rated = !isUnscoredSuperRaw(modData.super_raw);
+              modData.super_monthly = {
+                ...(existingTc.super_monthly || {}),
+                [monthKey]: {
+                  raw: modData.super_raw,
+                  rated,
+                  c5: rated ? convertSuperRawTo15(modData.super_raw) : null,
+                  source: (rounds != null && caseDisc != null) ? 'forms_avg' : (forms ? 'form' : (rated ? 'manual' : 'unscored')),
+                },
+              };
+            }
           }
 
           adminCloudMutate('table_c_module', adminPeriodPayload({ fid: tcSelectedFid, module: tcActiveModule, data: modData }), () => {
@@ -3171,6 +3857,8 @@
             cur.updatedAt = nowIso;
             cur.emp_code = tgt.emp_code;
             cur.is_user_entry = true;
+            cur.period_kind = periodKind;
+            cur.eval_month = beijingPeriod(periodKind).key;
 
             // 模块任何改动均重置既有的复核签核，待交叉/终审确认后方能生效
             const comp = computeTableC(tcSelectedFid, cur);

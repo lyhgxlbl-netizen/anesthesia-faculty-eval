@@ -136,6 +136,8 @@ function verifyPasswordLocal(plain, stored) {
 }
 
 const EVAL_OPEN_AT = '2026-12-24T16:00:00.000Z';
+// 教管表B：北京时间 2026-12-14 00:00。规培表A仍用 EVAL_OPEN_AT（北京时间 2026-12-25 00:00）。
+const MGMT_EVAL_OPEN_AT = '2026-12-13T16:00:00.000Z';
 const STALE_EVAL_OPEN_PREFIXES = ['2026-12-10T04:30:00', '2026-12-27T16:00:00'];
 const REMINDER_MS = 7 * 24 * 60 * 60 * 1000;
 const MAINTAINER_EMP = '2004820';
@@ -145,6 +147,29 @@ function canonicalOpenAt() {
   const override = String(process.env.AEVAL_EVAL_OPEN_AT || '').trim();
   if (override && Number.isFinite(Date.parse(override))) return new Date(Date.parse(override)).toISOString();
   return EVAL_OPEN_AT;
+}
+
+function canonicalMgmtOpenAt() {
+  const override = String(process.env.AEVAL_MGMT_OPEN_AT || '').trim();
+  if (override && Number.isFinite(Date.parse(override))) return new Date(Date.parse(override)).toISOString();
+  return MGMT_EVAL_OPEN_AT;
+}
+
+// 规培开放时间被测试或部署提前时，教管表B跟着提前；正式时间相等时不提前，仍分开到 12 月 14 日。
+function mgmtSubmissionAllowed(nowMs, residentOpenAtMs) {
+  const now = Number(nowMs);
+  if (now >= Date.parse(canonicalMgmtOpenAt())) return true;
+  const canonicalResident = Date.parse(EVAL_OPEN_AT);
+  const residentAt = Number(residentOpenAtMs);
+  if (Number.isFinite(residentAt) && residentAt < canonicalResident && now >= residentAt) return true;
+  return false;
+}
+
+function assertMgmtSubmissionOpen(draft) {
+  const residentAt = Date.parse((draft && draft.evalOpenAt) || canonicalOpenAt());
+  if (!mgmtSubmissionAllowed(Date.now(), residentAt)) {
+    throw HttpError(403, '教管评价尚未开放。开始时间为北京时间 2026-12-14 00:00');
+  }
 }
 
 function ensureResidentAccounts(draft) {
@@ -512,9 +537,380 @@ function reconcileTableCSignatures(tgt, tc) {
   return tc;
 }
 
-function computeTableC(tgt, tc) {
+function isMonthKey(value) {
+  return /^\d{4}-(0[1-9]|1[0-2])$/.test(String(value || ''));
+}
+
+function isUnscoredSuperRaw(raw) {
+  const sRaw = String(raw ?? '').trim();
+  return !sRaw || sRaw === '未评分' || sRaw === '未抽检';
+}
+
+function convertSuperRawTo15(raw) {
+  const sv = Number(String(raw ?? '').trim());
+  if (!Number.isFinite(sv)) return 9;
+  if (sv > 15) return Math.min(15, Math.max(0, Math.round((sv * 15) / 100)));
+  return Math.min(15, Math.max(0, Math.round(sv)));
+}
+
+function unscoredFloor15(minRated15) {
+  if (minRated15 === undefined || (typeof minRated15 === 'number' && !Number.isFinite(minRated15))) minRated15 = null;
+  return (minRated15 === null) ? 9 : Math.max(0, Math.min(9, minRated15 - 1));
+}
+
+function round1(n) {
+  return Math.round(Number(n) * 10) / 10;
+}
+
+function formTotalOf(form) {
+  if (!form || typeof form !== 'object') return null;
+  const n = Number(form.total);
+  if (!Number.isFinite(n)) return null;
+  return Math.max(0, Math.min(100, n));
+}
+
+function monthsInQuarter(quarterKey) {
+  const matched = String(quarterKey || '').match(/^(\d{4})-Q([1-4])$/);
+  if (!matched) return [];
+  const year = matched[1];
+  const quarter = Number(matched[2]);
+  const start = (quarter - 1) * 3 + 1;
+  return [0, 1, 2].map((i) => `${year}-${String(start + i).padStart(2, '0')}`);
+}
+
+function monthKeysForPeriod(keys, kind, periodKey) {
+  const list = [...keys].filter(isMonthKey).sort();
+  if (kind === 'quarter') {
+    const allow = new Set(monthsInQuarter(periodKey));
+    return list.filter((key) => allow.has(key));
+  }
+  if (kind === 'year') {
+    const year = String(periodKey || '').slice(0, 4);
+    return list.filter((key) => key.startsWith(`${year}-`));
+  }
+  return list;
+}
+
+function effectiveSuperRaw(tc, monthKey, useForms) {
+  if (!tc) return '';
+  if (useForms && monthKey) {
+    const forms = tc.super_forms && tc.super_forms[monthKey];
+    const rounds = formTotalOf(forms && forms.rounds);
+    const caseDisc = formTotalOf(forms && forms.caseDisc);
+    if (rounds != null && caseDisc != null) return String(round1((rounds + caseDisc) / 2));
+    if (!isUnscoredSuperRaw(tc.super_raw)) return tc.super_raw;
+    if (rounds != null) return String(rounds);
+    if (caseDisc != null) return String(caseDisc);
+    const attachment = tc.super_attachment && tc.super_attachment[monthKey];
+    if (attachment && attachment.parsedScore != null && Number.isFinite(Number(attachment.parsedScore))) {
+      return String(attachment.parsedScore);
+    }
+  }
+  return tc.super_raw;
+}
+
+function snapshotFromRecord(rec, monthKey, useForms) {
+  if (!rec || typeof rec !== 'object') return null;
+  const stampedMonth = String(rec.eval_month || '') === monthKey
+    && rec.period_kind !== 'quarter'
+    && rec.period_kind !== 'year';
+  if (stampedMonth) {
+    const raw = effectiveSuperRaw(rec, monthKey, useForms);
+    const rated = !isUnscoredSuperRaw(raw);
+    return { raw, rated, c5: rated ? convertSuperRawTo15(raw) : null, present: true };
+  }
+  const stored = rec.super_monthly && rec.super_monthly[monthKey];
+  if (stored && typeof stored === 'object') {
+    const raw = stored.raw != null ? stored.raw : stored.super_raw;
+    const rated = !isUnscoredSuperRaw(raw);
+    return { raw, rated, c5: rated ? convertSuperRawTo15(raw) : null, present: true };
+  }
+  return null;
+}
+
+function recordsForTeacher(state, fid) {
+  const recs = [];
+  const push = (rec) => { if (rec && typeof rec === 'object') recs.push(rec); };
+  const tableC = state && state.tableC;
+  if (tableC && typeof tableC === 'object') push(tableC[fid] != null ? tableC[fid] : tableC[String(fid)]);
+  const periods = state && state.tableCPeriods;
+  if (periods && typeof periods === 'object') {
+    Object.values(periods).forEach((bag) => {
+      if (!bag || typeof bag !== 'object') return;
+      push(bag[fid] != null ? bag[fid] : bag[String(fid)]);
+    });
+  }
+  return recs;
+}
+
+function teacherIdsInState(state, extraFid) {
+  const ids = new Set();
+  const addKeys = (bag) => {
+    if (!bag || typeof bag !== 'object') return;
+    Object.keys(bag).forEach((id) => ids.add(String(id)));
+  };
+  addKeys(state && state.tableC);
+  if (state && state.tableCPeriods && typeof state.tableCPeriods === 'object') {
+    Object.values(state.tableCPeriods).forEach(addKeys);
+  }
+  if (extraFid != null) ids.add(String(extraFid));
+  return [...ids];
+}
+
+function teacherMonthSnapshot(state, fid, selfTc, monthKey, useForms) {
+  let found = null;
+  recordsForTeacher(state, fid).forEach((rec) => {
+    if (selfTc && rec === selfTc) return;
+    const snap = snapshotFromRecord(rec, monthKey, useForms);
+    if (snap) found = snap;
+  });
+  if (selfTc) {
+    const snap = snapshotFromRecord(selfTc, monthKey, useForms);
+    if (snap) found = snap;
+  }
+  return found;
+}
+
+function listKnownMonthKeys(state, selfTc) {
+  const keys = new Set();
+  const absorb = (rec) => {
+    if (!rec || typeof rec !== 'object') return;
+    Object.keys(rec.super_monthly || {}).forEach((key) => { if (isMonthKey(key)) keys.add(key); });
+    if (isMonthKey(rec.eval_month) && rec.period_kind !== 'quarter' && rec.period_kind !== 'year') keys.add(String(rec.eval_month));
+  };
+  if (state && state.tableC) Object.values(state.tableC).forEach(absorb);
+  if (state && state.tableCPeriods) {
+    Object.values(state.tableCPeriods).forEach((bag) => {
+      if (bag && typeof bag === 'object') Object.values(bag).forEach(absorb);
+    });
+  }
+  absorb(selfTc);
+  return [...keys].sort();
+}
+
+function monthSupervisionStats(state, monthKey, selfFid, selfTc) {
+  let minRated15 = null;
+  let ratedCount = 0;
+  teacherIdsInState(state, selfFid).forEach((fid) => {
+    const snap = teacherMonthSnapshot(state, fid, String(fid) === String(selfFid) ? selfTc : null, monthKey, true);
+    if (snap && snap.rated && Number.isFinite(snap.c5)) {
+      ratedCount += 1;
+      if (minRated15 === null || snap.c5 < minRated15) minRated15 = snap.c5;
+    }
+  });
+  return { minRated15, ratedCount, floor: unscoredFloor15(minRated15) };
+}
+
+function periodAverageItemsFromState(state, fid, selfTc, kind, periodKey) {
+  const keys = monthKeysForPeriod(listKnownMonthKeys(state, selfTc), kind, periodKey);
+  const items = [];
+  keys.forEach((monthKey) => {
+    const stats = monthSupervisionStats(state, monthKey, fid, selfTc);
+    const mine = teacherMonthSnapshot(state, fid, selfTc, monthKey, true);
+    if (!mine && stats.ratedCount === 0) return;
+    if (mine && mine.rated) {
+      items.push({
+        month: monthKey,
+        rated: true,
+        c5: mine.c5,
+        raw: mine.raw,
+        sourceLabel: `实测督导 (${mine.raw}分)`,
+      });
+    } else {
+      items.push({
+        month: monthKey,
+        rated: false,
+        c5: stats.floor,
+        raw: null,
+        sourceLabel: stats.minRated15 != null && stats.floor < 9
+          ? `未督导 (低于本月最低${stats.minRated15}分)`
+          : '未督导 (取及格分)',
+      });
+    }
+  });
+  return items;
+}
+
+function normalizeMonthlyScoreItems(list, kind, periodKey) {
+  const items = (Array.isArray(list) ? list : []).map((it) => ({
+    month: String((it && (it.month || it.monthKey)) || ''),
+    c5: Number(it && (it.c5 != null ? it.c5 : it.score15)),
+    rated: !(it && it.rated === false),
+    raw: it && (it.raw != null ? it.raw : it.rawScore),
+    sourceLabel: (it && it.sourceLabel) || '',
+  })).filter((it) => isMonthKey(it.month) && Number.isFinite(it.c5));
+  const allowed = new Set(monthKeysForPeriod(items.map((it) => it.month), kind, periodKey));
+  return items.filter((it) => allowed.has(it.month));
+}
+
+function legacySupervisionC5(tc) {
+  const sRaw = String(tc && tc.super_raw != null ? tc.super_raw : '').trim();
+  if (!sRaw || sRaw === '未评分' || sRaw === '未抽检') return 9;
+  const sv = Number(sRaw);
+  if (!Number.isFinite(sv)) return 9;
+  if (sv > 15) return Math.min(15, Math.max(0, Math.round((sv * 15) / 100)));
+  return Math.min(15, Math.max(0, Math.round(sv)));
+}
+
+function resolveSupervisionC5(tgt, tc, ctx) {
+  if (!ctx) {
+    return {
+      c5: legacySupervisionC5(tc),
+      supDetail: { mode: 'legacy', items: [], avg15: null, minRated15: null, floor: null },
+    };
+  }
+  const requested = ctx.periodKind || (tc && tc.period_kind) || 'month';
+  const kind = requested === 'quarter' || requested === 'year' ? requested : 'month';
+  const periodKey = ctx.periodKey || (tc && tc.eval_month) || '';
+  const fid = ctx.fid != null ? ctx.fid : (tgt && tgt.id);
+  if (kind === 'quarter' || kind === 'year') {
+    const items = ctx.monthlyScores
+      ? normalizeMonthlyScoreItems(ctx.monthlyScores, kind, periodKey)
+      : (ctx.state ? periodAverageItemsFromState(ctx.state, fid, tc, kind, periodKey) : []);
+    if (items.length) {
+      const avg15 = round1(items.reduce((sum, it) => sum + Number(it.c5), 0) / items.length);
+      return { c5: avg15, supDetail: { mode: 'period_avg', items, avg15, minRated15: null, floor: null } };
+    }
+    return {
+      c5: legacySupervisionC5(tc),
+      supDetail: { mode: 'period_fallback', items: [], avg15: null, minRated15: null, floor: null },
+    };
+  }
+  const monthKey = isMonthKey(periodKey) ? periodKey : '';
+  const raw = effectiveSuperRaw(tc, monthKey, true);
+  if (!isUnscoredSuperRaw(raw)) {
+    return {
+      c5: convertSuperRawTo15(raw),
+      supDetail: { mode: 'rated', items: [], avg15: null, minRated15: null, floor: null },
+    };
+  }
+  let minRated15 = null;
+  if (Object.prototype.hasOwnProperty.call(ctx, 'minRated15')) {
+    minRated15 = ctx.minRated15 == null ? null : Number(ctx.minRated15);
+    if (!Number.isFinite(minRated15)) minRated15 = null;
+  } else if (ctx.state && monthKey) {
+    minRated15 = monthSupervisionStats(ctx.state, monthKey, fid, tc).minRated15;
+  }
+  const c5 = unscoredFloor15(minRated15);
+  return { c5, supDetail: { mode: 'unrated_floor', items: [], avg15: null, minRated15, floor: c5 } };
+}
+
+function sanitizeFormEntry(form, itemCount) {
+  if (!form || typeof form !== 'object' || Array.isArray(form)) return null;
+  const limit = itemCount || 40;
+  const scores = Array.isArray(form.scores)
+    ? form.scores.slice(0, limit).map((v) => {
+      if (v === '' || v == null) return '';
+      const n = Number(v);
+      return Number.isFinite(n) ? Math.max(0, n) : '';
+    })
+    : [];
+  let total = formTotalOf(form);
+  if (total == null && scores.some((v) => v !== '')) {
+    total = round1(scores.reduce((sum, v) => sum + (Number(v) || 0), 0));
+  }
+  if (total == null && !scores.length) return null;
+  return {
+    date: String(form.date || '').slice(0, 40),
+    topic: String(form.topic || '').slice(0, 200),
+    speaker: String(form.speaker || '').slice(0, 80),
+    supervisor: String(form.supervisor || '').slice(0, 80),
+    scores,
+    remarks: Array.isArray(form.remarks) ? form.remarks.slice(0, limit).map((s) => String(s || '').slice(0, 200)) : [],
+    summary: String(form.summary || '').slice(0, 1000),
+    total: total == null ? 0 : total,
+    updatedAt: String(form.updatedAt || '').slice(0, 40),
+  };
+}
+
+function sanitizeFormsMonth(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const rounds = sanitizeFormEntry(raw.rounds, 21);
+  const caseDisc = sanitizeFormEntry(raw.caseDisc, 19);
+  if (!rounds && !caseDisc) return null;
+  return { rounds, caseDisc };
+}
+
+function sanitizeAttachmentEntry(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const parsedRaw = raw.parsedScore;
+  const parsed = parsedRaw == null || parsedRaw === '' ? null : Number(parsedRaw);
+  return {
+    name: String(raw.name || raw.fileName || '').slice(0, 180),
+    size: Math.max(0, Number(raw.size) || 0),
+    parsedScore: Number.isFinite(parsed) ? Math.max(0, Math.min(100, parsed)) : null,
+    uploadedAt: String(raw.uploadedAt || '').slice(0, 40),
+  };
+}
+
+function asMonthMap(value) {
+  const out = {};
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return out;
+  Object.entries(value).forEach(([key, val]) => {
+    if (isMonthKey(key)) out[key] = val;
+  });
+  return out;
+}
+
+function ensureSuperMaps(cur) {
+  if (!cur.super_forms || typeof cur.super_forms !== 'object' || Array.isArray(cur.super_forms)) cur.super_forms = {};
+  if (!cur.super_attachment || typeof cur.super_attachment !== 'object' || Array.isArray(cur.super_attachment)) cur.super_attachment = {};
+  if (!cur.super_monthly || typeof cur.super_monthly !== 'object' || Array.isArray(cur.super_monthly)) cur.super_monthly = {};
+}
+
+function applySupervisionPayload(cur, data, monthKey) {
+  ensureSuperMaps(cur);
+  const formsIn = asMonthMap(data && data.super_forms);
+  if (!Object.keys(formsIn).length && monthKey && data && data.super_forms && (data.super_forms.rounds || data.super_forms.caseDisc)) {
+    formsIn[monthKey] = data.super_forms;
+  }
+  Object.entries(formsIn).forEach(([key, val]) => {
+    if (val == null) { delete cur.super_forms[key]; return; }
+    const clean = sanitizeFormsMonth(val);
+    if (clean) cur.super_forms[key] = clean;
+    else delete cur.super_forms[key];
+  });
+  const attachmentIn = asMonthMap(data && data.super_attachment);
+  if (!Object.keys(attachmentIn).length && monthKey && data && data.super_attachment
+    && (data.super_attachment.name || data.super_attachment.fileName || data.super_attachment.parsedScore != null)) {
+    attachmentIn[monthKey] = data.super_attachment;
+  }
+  Object.entries(attachmentIn).forEach(([key, val]) => {
+    if (val == null) { delete cur.super_attachment[key]; return; }
+    const clean = sanitizeAttachmentEntry(val);
+    if (clean) cur.super_attachment[key] = clean;
+  });
+  Object.entries(asMonthMap(data && data.super_monthly)).forEach(([key, val]) => {
+    if (!cur.super_monthly[key] && val && typeof val === 'object') cur.super_monthly[key] = val;
+  });
+
+  let raw = data && data.super_raw != null ? String(data.super_raw).trim() : String(cur.super_raw || '未评分');
+  if (!raw) raw = '未评分';
+  if (monthKey) {
+    const forms = cur.super_forms[monthKey];
+    const rounds = formTotalOf(forms && forms.rounds);
+    const caseDisc = formTotalOf(forms && forms.caseDisc);
+    if (rounds != null && caseDisc != null) raw = String(round1((rounds + caseDisc) / 2));
+    else if (isUnscoredSuperRaw(raw) && rounds != null) raw = String(rounds);
+    else if (isUnscoredSuperRaw(raw) && caseDisc != null) raw = String(caseDisc);
+    else if (isUnscoredSuperRaw(raw) && cur.super_attachment[monthKey] && cur.super_attachment[monthKey].parsedScore != null) {
+      raw = String(cur.super_attachment[monthKey].parsedScore);
+    }
+    const rated = !isUnscoredSuperRaw(raw);
+    let source = 'unscored';
+    if (rounds != null && caseDisc != null) source = 'forms_avg';
+    else if (rounds != null || caseDisc != null) source = 'form';
+    else if (cur.super_attachment[monthKey] && cur.super_attachment[monthKey].parsedScore != null) source = 'attachment';
+    else if (rated) source = 'manual';
+    cur.super_monthly[monthKey] = { raw, rated, c5: rated ? convertSuperRawTo15(raw) : null, source };
+  }
+  cur.super_raw = raw || '未评分';
+  if (data && data.super_note != null) cur.super_note = String(data.super_note || '').trim();
+}
+
+function computeTableC(tgt, tc, ctx) {
   const isTg = Boolean(tgt && tgt.is_teaching_group);
-  if (!tc) return { c1: 0, c2: 0, c3: 0, c4: 0, c5: 0, c6: 0, total: 0, combinedNote: '', missingEvidence: false };
+  if (!tc) return { c1: 0, c2: 0, c3: 0, c4: 0, c5: 0, c6: 0, total: 0, combinedNote: '', missingEvidence: false, supDetail: null };
   const c1 = +Math.max(0, 10 - (Number(tc.ethics_deduct) || 0)).toFixed(1);
   let c2 = 0;
   if (tc.sched_status === '客观未排课') {
@@ -527,18 +923,8 @@ function computeTableC(tgt, tc) {
   const att = tc.meeting_attend ?? (isTg ? '是' : '否');
   const c4 = (isTg && att === '是') ? +Math.max(0, 5 - (Number(tc.meeting_deduct) || 0)).toFixed(1) : 0;
 
-  const sRaw = String(tc.super_raw ?? '').trim();
-  let c5 = 9;
-  if (!sRaw || sRaw === '未评分' || sRaw === '未抽检') {
-    c5 = 9;
-  } else {
-    const sv = Number(sRaw);
-    if (Number.isFinite(sv)) {
-      c5 = sv > 15
-        ? Math.min(15, Math.max(0, Math.round((sv * 15) / 100)))
-        : Math.min(15, Math.max(0, Math.round(sv)));
-    }
-  }
+  const resolved = resolveSupervisionC5(tgt, tc, ctx);
+  const c5 = resolved.c5;
   const c6 = +clamp(Number(tc.research_score) || 0, 0, 10).toFixed(1);
   const total = +Math.min(100, c1 + c2 + c3 + c4 + c5 + c6).toFixed(1);
   const combinedNote = [tc.ethics_note, tc.act_note, tc.norm_note, tc.meeting_note, tc.super_note]
@@ -546,7 +932,7 @@ function computeTableC(tgt, tc) {
     .filter(Boolean)
     .join('；') || String(tc.note || '').trim();
   const missingEvidence = (total >= 85 || total < 70) && !combinedNote;
-  return { c1, c2, c3, c4, c5, c6, total, combinedNote, missingEvidence };
+  return { c1, c2, c3, c4, c5, c6, total, combinedNote, missingEvidence, supDetail: resolved.supDetail };
 }
 
 function mergeJsonData(snap, d) {
@@ -639,7 +1025,7 @@ function mergeJsonData(snap, d) {
     { tsKey: 'ts_act', fields: ['sched_status', 'n_skill', 'n_round', 'n_case', 'n_lecture', 'n_super', 'research_detail', 'research_score', 'act_note'] },
     { tsKey: 'ts_norm', fields: ['exam_deduct', 'norm_deduct', 'norm_note'] },
     { tsKey: 'ts_meeting', fields: ['meeting_attend', 'meeting_deduct', 'meeting_note'] },
-    { tsKey: 'ts_super', fields: ['super_raw', 'super_note'] },
+    { tsKey: 'ts_super', fields: ['super_raw', 'super_note', 'super_forms', 'super_attachment', 'super_monthly'] },
   ];
 
   if (d.tableC && typeof d.tableC === 'object') {
@@ -668,7 +1054,11 @@ function mergeJsonData(snap, d) {
           const curTs = parseTs(curRawTs);
           const anyDiff = mg.fields.some((fn) => incClean[fn] !== undefined && incClean[fn] !== merged[fn]);
           if (incTs > curTs && anyDiff) {
-            mg.fields.forEach((fn) => { if (incClean[fn] !== undefined) merged[fn] = incClean[fn]; });
+            mg.fields.forEach((fn) => {
+              if (incClean[fn] === undefined) return;
+              const val = incClean[fn];
+              merged[fn] = (val && typeof val === 'object') ? JSON.parse(JSON.stringify(val)) : val;
+            });
             if (incHasPerMod && incRawTs) merged[mg.tsKey] = incRawTs;
             newestChangedModTs = Math.max(newestChangedModTs, incTs);
             changed = true;
@@ -786,6 +1176,31 @@ function safeActorSummary(actor) {
     trainee_months: actor.trainee_months || 0,
     status: actor.status || 'active',
   };
+}
+
+function projectSuperBundle(rawTc, isSelf) {
+  const clone = (value) => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+    try { return JSON.parse(JSON.stringify(value)); } catch (_) { return {}; }
+  };
+  const forms = clone(rawTc && rawTc.super_forms);
+  const attachment = clone(rawTc && rawTc.super_attachment);
+  const monthly = clone(rawTc && rawTc.super_monthly);
+  if (!isSelf) {
+    Object.values(forms).forEach((month) => {
+      if (!month || typeof month !== 'object') return;
+      ['rounds', 'caseDisc'].forEach((key) => {
+        const form = month[key];
+        if (!form || typeof form !== 'object') return;
+        form.summary = String(form.summary || '').trim() ? '已提交依据' : '';
+        form.topic = String(form.topic || '').trim() ? '已提交依据' : '';
+        if (Array.isArray(form.remarks)) {
+          form.remarks = form.remarks.map((text) => (String(text || '').trim() ? '已提交依据' : ''));
+        }
+      });
+    });
+  }
+  return { super_forms: forms, super_attachment: attachment, super_monthly: monthly };
 }
 
 function projectStateForActor(state, actor) {
@@ -913,6 +1328,7 @@ function projectStateForActor(state, actor) {
       meeting_note: maskNote(rawTc.meeting_note),
       super_raw: rawTc.super_raw ?? '未评分',
       super_note: maskNote(rawTc.super_note),
+      ...projectSuperBundle(rawTc, false),
       veto: Boolean(rawTc.veto),
       status: rawTc.status,
       period_kind: rawTc.period_kind,
@@ -1489,8 +1905,19 @@ function createHandler(store) {
         const modMeta = TABLE_C_MODULES.find((m) => m.key === modKey);
         if (!modMeta) throw HttpError(400, '未知的表B分工模块');
         const data = (payload.data && typeof payload.data === 'object') ? payload.data : payload;
-        for (const v of Object.values(data)) {
-          if (hasPii(String(v ?? ''))) throw HttpError(400, '触发隐私红线拦截：严禁录入患者信息或手机号');
+        const piiTexts = [];
+        const collectPiiText = (value) => {
+          if (value == null) return;
+          if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+            piiTexts.push(String(value));
+            return;
+          }
+          if (Array.isArray(value)) { value.forEach(collectPiiText); return; }
+          if (typeof value === 'object') Object.values(value).forEach(collectPiiText);
+        };
+        collectPiiText(data);
+        for (const v of piiTexts) {
+          if (hasPii(v)) throw HttpError(400, '触发隐私红线拦截：严禁录入患者信息或手机号');
         }
 
         let updatedActor;
@@ -1500,6 +1927,8 @@ function createHandler(store) {
           const actor = requireAuth(draft, token);
           updatedActor = actor;
           if (!isFullAdmin(actor)) throw HttpError(403, '权限隔离：仅授权教管可录入表B');
+          ensureResidentAccounts(draft);
+          assertMgmtSubmissionOpen(draft);
           const tgt = (draft.roster || []).find((f) => f.id === fid);
           if (!tgt) throw HttpError(404, '未找到对应师资');
           if (actor.id === tgt.id) throw HttpError(403, '利益回避硬拦截：严禁修改本人表B评分');
@@ -1541,8 +1970,8 @@ function createHandler(store) {
             cur.meeting_deduct = clamp(Number(data.meeting_deduct || 0), 0, 5);
             cur.meeting_note = String(data.meeting_note || '').trim();
           } else if (modKey === 'supervision') {
-            cur.super_raw = String(data.super_raw || '未评分').trim() || '未评分';
-            cur.super_note = String(data.super_note || '').trim();
+            const monthKey = (periodTarget.kind === 'month' && isMonthKey(periodTarget.key)) ? periodTarget.key : '';
+            applySupervisionPayload(cur, data, monthKey);
           }
 
           cur[modMeta.tsKey] = nowIso;
@@ -1559,7 +1988,12 @@ function createHandler(store) {
           stampTableCPeriod(cur, periodTarget);
 
           periodTarget.bag[fid] = cur;
-          savedTotal = computeTableC(tgt, cur).total;
+          savedTotal = computeTableC(tgt, cur, {
+            state: draft,
+            fid: tgt.id,
+            periodKind: periodTarget.kind,
+            periodKey: periodTarget.key || cur.eval_month || '',
+          }).total;
           tgtLabel = `${tgt.emp_code} ${tgt.name}`;
           return { result: { total: savedTotal } };
         });
@@ -1900,8 +2334,13 @@ module.exports = {
   DEFAULT_INIT_PW,
   EDU_ACTOR,
   TABLE_C_MODULES,
+  EVAL_OPEN_AT,
+  MGMT_EVAL_OPEN_AT,
   LI_YU_EMP,
   XU_SHIHAO_EMP,
+  canonicalOpenAt,
+  canonicalMgmtOpenAt,
+  mgmtSubmissionAllowed,
   designatedBaseSideCode,
   baseSignatureIsValid,
   isDesignatedBaseSideReviewer,

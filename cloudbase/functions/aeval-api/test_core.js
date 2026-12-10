@@ -16,6 +16,12 @@ const {
   canFinalReviewEvaluatee,
   tableAPeriodKind,
   EDU_ACTOR,
+  mergeJsonData,
+  EVAL_OPEN_AT,
+  MGMT_EVAL_OPEN_AT,
+  canonicalOpenAt,
+  canonicalMgmtOpenAt,
+  mgmtSubmissionAllowed,
 } = require('./core');
 const { createServer, main } = require('./index');
 
@@ -772,6 +778,14 @@ async function runTests() {
   assert.match(pagesHtml, /带教老师：可查看全科年度汇总、排名、等级与加权总分，以及本人个人评价与PDCA。/);
   assert.match(pagesHtml, /规培医生、带教师资与教管共用此登录/);
   assert.match(pagesHtml, /2026-12-24T16:00:00\.000Z/);
+  assert.match(pagesHtml, /2026-12-13T16:00:00\.000Z/);
+  assert.match(pagesHtml, /function mgmtSubmissionsOpen/);
+  assert.match(pagesHtml, /教管评价尚未开放。开始时间为北京时间 2026-12-14 00:00/);
+  assert.match(pagesHtml, /minRated15 === null\) \? 9 : Math\.max\(0, Math\.min\(9, minRated15 - 1\)\)/);
+  assert.match(pagesHtml, /教学查房/);
+  assert.match(pagesHtml, /病例讨论/);
+  assert.doesNotMatch(pagesHtml, /与安心/);
+  assert.doesNotMatch(pagesHtml, /缺督导/);
   assert.doesNotMatch(pagesHtml, /不能评价、录入或复核/);
   assert.doesNotMatch(pagesHtml, /工号登录/);
   assert.match(pagesHtml, /function designatedBaseSideCode\(tgt\)/);
@@ -1216,6 +1230,257 @@ async function runTests() {
   assert.strictEqual(projected.tableC['1'].ethics_note, '已提交依据');
   assert.strictEqual(projected.tableC['6'].ethics_note, '');
   assert.strictEqual(projected.tableC['5'].ethics_note, '本人依据原文');
+
+  // v3.2 supervision scoring. Two-argument computeTableC stays on the old path.
+  const plainTeacher = { id: 5, is_teaching_group: false };
+  assert.strictEqual(computeTableC(plainTeacher, { super_raw: '未评分', ethics_deduct: 0, sched_status: '正常排课', research_score: 0 }).c5, 9);
+  assert.strictEqual(computeTableC(plainTeacher, {
+    super_raw: '80',
+    super_forms: { '2026-12': { rounds: { total: 60 }, caseDisc: { total: 40 } } },
+    ethics_deduct: 0, sched_status: '正常排课', research_score: 0,
+  }).c5, 12);
+  const floorOf = (minRated15) => computeTableC(plainTeacher, {
+    super_raw: '未评分', ethics_deduct: 0, sched_status: '正常排课', research_score: 0,
+    period_kind: 'month', eval_month: '2026-12',
+  }, { periodKind: 'month', periodKey: '2026-12', minRated15 }).c5;
+  assert.strictEqual(floorOf(null), 9);
+  assert.strictEqual(floorOf(10), 9);
+  assert.strictEqual(floorOf(9), 8);
+  assert.strictEqual(floorOf(8), 7);
+  assert.strictEqual(floorOf(0), 0);
+  const bothForms = computeTableC(plainTeacher, {
+    super_raw: '1',
+    ethics_deduct: 0, sched_status: '正常排课', research_score: 0,
+    period_kind: 'month', eval_month: '2026-12',
+    super_forms: { '2026-12': { rounds: { total: 90 }, caseDisc: { total: 80 } } },
+  }, { periodKind: 'month', periodKey: '2026-12', minRated15: null });
+  assert.strictEqual(bothForms.c5, 13);
+  const quarterAvg = computeTableC(plainTeacher, {
+    super_raw: '未评分', ethics_deduct: 0, sched_status: '正常排课', research_score: 0,
+    period_kind: 'quarter', eval_month: '2026-Q4',
+  }, {
+    periodKind: 'quarter',
+    periodKey: '2026-Q4',
+    monthlyScores: [
+      { month: '2026-09', c5: 1, rated: true },
+      { month: '2026-10', c5: 14, rated: true },
+      { month: '2026-11', c5: 8, rated: false },
+      { month: '2026-12', c5: 11, rated: true },
+    ],
+  });
+  assert.strictEqual(quarterAvg.c5, 11);
+  assert.strictEqual(quarterAvg.supDetail.mode, 'period_avg');
+  assert.strictEqual(quarterAvg.supDetail.items.length, 3);
+  const yearAvg = computeTableC(plainTeacher, {
+    super_raw: '未评分', ethics_deduct: 0, sched_status: '正常排课', research_score: 0,
+    period_kind: 'year', eval_month: '2026-Y',
+  }, {
+    periodKind: 'year',
+    periodKey: '2026-Y',
+    monthlyScores: [
+      { month: '2026-10', c5: 14, rated: true },
+      { month: '2026-11', c5: 13, rated: true },
+    ],
+  });
+  assert.strictEqual(yearAvg.c5, 13.5);
+
+  const supStore = createLocalStore(null);
+  const supHandle = createHandler(supStore);
+  const supAdmin = jsonBody(await supHandle({
+    method: 'POST', path: '/auth/login', bodyObj: { emp_code: '2010384', password: '88888888' },
+  }));
+  const supHeaders = { 'X-Eval-Token': supAdmin.token };
+  const supSaved = await supHandle({
+    method: 'POST', path: '/table-c/module', headers: supHeaders,
+    bodyObj: {
+      fid: 5, module: 'supervision', period_kind: 'month', month: '2026-11',
+      data: {
+        super_raw: '未评分',
+        super_note: '十一月双表',
+        super_forms: {
+          '2026-11': {
+            rounds: { total: 96, scores: [6, 6], summary: '查房优势', topic: '气道', date: '2026-11-10', speaker: '黄晓敏', supervisor: '林立' },
+            caseDisc: { total: 90, scores: [5, 10], summary: '讨论不足' },
+          },
+        },
+        super_attachment: { '2026-11': { name: '2026-11_督导_93分.csv', parsedScore: 93, size: 20 } },
+      },
+    },
+  });
+  assert.strictEqual(supSaved.statusCode, 200, jsonBody(supSaved).error || '');
+  const savedTc = jsonBody(supSaved).state.tableC['5'];
+  assert.strictEqual(savedTc.super_raw, '93');
+  assert.strictEqual(savedTc.super_forms['2026-11'].rounds.total, 96);
+  assert.strictEqual(savedTc.super_forms['2026-11'].caseDisc.total, 90);
+  assert.strictEqual(savedTc.super_attachment['2026-11'].parsedScore, 93);
+  assert.strictEqual(savedTc.super_monthly['2026-11'].source, 'forms_avg');
+  assert.strictEqual(savedTc.super_monthly['2026-11'].c5, 14);
+  const supDec = await supHandle({
+    method: 'POST', path: '/table-c/module', headers: supHeaders,
+    bodyObj: {
+      fid: 5, module: 'supervision', period_kind: 'month', month: '2026-12',
+      data: { super_raw: '80', super_note: '十二月附件' },
+    },
+  });
+  assert.strictEqual(supDec.statusCode, 200, jsonBody(supDec).error || '');
+  const bothMonths = jsonBody(supDec).state.tableC['5'];
+  assert.strictEqual(bothMonths.super_monthly['2026-11'].c5, 14);
+  assert.strictEqual(bothMonths.super_monthly['2026-12'].c5, 12);
+  assert.strictEqual(bothMonths.super_forms['2026-11'].rounds.total, 96);
+  const lowPeer = await supHandle({
+    method: 'POST', path: '/table-c/module', headers: supHeaders,
+    bodyObj: {
+      fid: 9, module: 'supervision', period_kind: 'month', month: '2026-12',
+      data: { super_raw: '53', super_note: '低分督导' },
+    },
+  });
+  assert.strictEqual(lowPeer.statusCode, 200, jsonBody(lowPeer).error || '');
+  const unscoredPeer = await supHandle({
+    method: 'POST', path: '/table-c/module', headers: supHeaders,
+    bodyObj: {
+      fid: 10, module: 'supervision', period_kind: 'month', month: '2026-12',
+      data: { super_raw: '未评分', super_note: '' },
+    },
+  });
+  assert.strictEqual(unscoredPeer.statusCode, 200, jsonBody(unscoredPeer).error || '');
+  const unscoredState = jsonBody(unscoredPeer).state;
+  const floorCtx = {
+    state: {
+      tableC: {
+        5: unscoredState.tableC['5'],
+        9: unscoredState.tableC['9'],
+        10: unscoredState.tableC['10'],
+      },
+    },
+    fid: 10,
+    periodKind: 'month',
+    periodKey: '2026-12',
+  };
+  assert.strictEqual(computeTableC({ id: 10, is_teaching_group: false }, unscoredState.tableC['10'], floorCtx).c5, 7);
+  const quarterRecord = {
+    ...unscoredState.tableC['5'],
+    period_kind: 'quarter',
+    eval_month: '2026-Q4',
+    super_raw: '未评分',
+  };
+  const quarterFromState = computeTableC({ id: 5, is_teaching_group: false }, quarterRecord, {
+    state: { tableC: unscoredState.tableC },
+    fid: 5,
+    periodKind: 'quarter',
+    periodKey: '2026-Q4',
+  });
+  assert.strictEqual(quarterFromState.supDetail.mode, 'period_avg');
+  assert.ok(quarterFromState.supDetail.items.some((it) => it.month === '2026-11' && it.c5 === 14));
+  assert.ok(quarterFromState.supDetail.items.some((it) => it.month === '2026-12' && it.c5 === 12));
+
+  const merged = createInitialState();
+  merged.tableC[5] = {
+    super_raw: '未评分', super_note: '', status: 'pending',
+    ts_super: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+  };
+  mergeJsonData(merged, {
+    roster: merged.roster,
+    tableC: {
+      5: {
+        emp_code: '2007112',
+        super_raw: '90',
+        super_note: '导入督导',
+        super_forms: { '2026-10': { rounds: { total: 90, scores: [6] }, caseDisc: null } },
+        super_attachment: { '2026-10': { name: 'a.csv', parsedScore: 90, size: 4 } },
+        super_monthly: { '2026-10': { raw: '90', rated: true, c5: 14, source: 'form' } },
+        ts_super: '2026-12-02T00:00:00.000Z',
+        updatedAt: '2026-12-02T00:00:00.000Z',
+      },
+    },
+  });
+  assert.strictEqual(merged.tableC[5].super_forms['2026-10'].rounds.total, 90);
+  assert.strictEqual(merged.tableC[5].super_attachment['2026-10'].parsedScore, 90);
+  assert.strictEqual(merged.tableC[5].super_monthly['2026-10'].c5, 14);
+
+  const ordinary = merged.roster.find((f) => f.id === 11);
+  const maskedSuper = projectStateForActor(merged, ordinary).tableC['5'];
+  assert.strictEqual(maskedSuper.super_monthly['2026-10'].c5, 14);
+  assert.strictEqual(maskedSuper.super_forms['2026-10'].rounds.total, 90);
+  assert.strictEqual(maskedSuper.super_note, '已提交依据');
+
+  // Split open gates. Resident stays 2026-12-25 Beijing. 教管表B opens 2026-12-14 Beijing.
+  const savedEvalEnv = process.env.AEVAL_EVAL_OPEN_AT;
+  const savedMgmtEnv = process.env.AEVAL_MGMT_OPEN_AT;
+  try {
+    delete process.env.AEVAL_EVAL_OPEN_AT;
+    delete process.env.AEVAL_MGMT_OPEN_AT;
+    const dec14 = Date.parse(MGMT_EVAL_OPEN_AT);
+    const dec25 = Date.parse(EVAL_OPEN_AT);
+    assert.strictEqual(EVAL_OPEN_AT, '2026-12-24T16:00:00.000Z');
+    assert.strictEqual(MGMT_EVAL_OPEN_AT, '2026-12-13T16:00:00.000Z');
+    assert.strictEqual(canonicalOpenAt(), EVAL_OPEN_AT);
+    assert.strictEqual(canonicalMgmtOpenAt(), MGMT_EVAL_OPEN_AT);
+    assert.strictEqual(mgmtSubmissionAllowed(dec14 - 1, dec25), false);
+    assert.strictEqual(mgmtSubmissionAllowed(dec14, dec25), true);
+    assert.strictEqual(dec14 < dec25, true);
+    const gateStore = createLocalStore(null);
+    const gateHandle = createHandler(gateStore);
+    const maintainerLogin = jsonBody(await gateHandle({
+      method: 'POST', path: '/auth/login', bodyObj: { emp_code: '2004820', password: '88888888' },
+    }));
+    const importedGate = await gateHandle({
+      method: 'POST', path: '/resident/roster-import', headers: { 'X-Eval-Token': maintainerLogin.token },
+      bodyObj: { students: [{ emp_code: 't99001', name: '测试学员' }] },
+    });
+    assert.strictEqual(importedGate.statusCode, 200, jsonBody(importedGate).error || '');
+    const residentLogin = jsonBody(await gateHandle({
+      method: 'POST', path: '/auth/login', bodyObj: { emp_code: 't99001', password: '88888888' },
+    }));
+    assert.ok(residentLogin.token);
+    const residentEarly = await gateHandle({
+      method: 'POST', path: '/resident/table-a', headers: { 'X-Eval-Token': residentLogin.token },
+      bodyObj: { fid: 5, month: '2026-12', period_kind: 'month', a1: 20, a2: 20, a3: 20, a4: 20 },
+    });
+    assert.strictEqual(residentEarly.statusCode, 403);
+    assert.match(jsonBody(residentEarly).error, /2026-12-25 00:00/);
+    const directorLogin = jsonBody(await gateHandle({
+      method: 'POST', path: '/auth/login', bodyObj: { emp_code: '2000725', password: '88888888' },
+    }));
+    const mgmtEarly = await gateHandle({
+      method: 'POST', path: '/table-c/module', headers: { 'X-Eval-Token': directorLogin.token },
+      bodyObj: { fid: 5, module: 'ethics', period_kind: 'month', month: '2026-12', data: { ethics_deduct: 0, ethics_note: '未到教管开放日' } },
+    });
+    assert.strictEqual(mgmtEarly.statusCode, 403);
+    assert.match(jsonBody(mgmtEarly).error, /2026-12-14 00:00/);
+    const teacherLogin = jsonBody(await gateHandle({
+      method: 'POST', path: '/auth/login', bodyObj: { emp_code: '2007112', password: '88888888' },
+    }));
+    const teacherView = await gateHandle({
+      method: 'GET', path: '/sync/state', headers: { 'X-Eval-Token': teacherLogin.token },
+    });
+    assert.strictEqual(teacherView.statusCode, 200);
+    assert.strictEqual(teacherView.body.includes('尚未开放'), false);
+    const teacherSubmit = await gateHandle({
+      method: 'POST', path: '/table-c/module', headers: { 'X-Eval-Token': teacherLogin.token },
+      bodyObj: { fid: 3, module: 'ethics', ethics_deduct: 0 },
+    });
+    assert.strictEqual(teacherSubmit.statusCode, 403);
+    assert.match(jsonBody(teacherSubmit).error, /权限隔离/);
+    assert.doesNotMatch(jsonBody(teacherSubmit).error, /2026-12-14/);
+
+    process.env.AEVAL_MGMT_OPEN_AT = '2020-01-01T00:00:00.000Z';
+    const mgmtOpen = await gateHandle({
+      method: 'POST', path: '/table-c/module', headers: { 'X-Eval-Token': directorLogin.token },
+      bodyObj: { fid: 5, module: 'ethics', period_kind: 'month', month: '2026-12', data: { ethics_deduct: 0, ethics_note: '教管已开放' } },
+    });
+    assert.strictEqual(mgmtOpen.statusCode, 200, jsonBody(mgmtOpen).error || '');
+    const residentStillClosed = await gateHandle({
+      method: 'POST', path: '/resident/table-a', headers: { 'X-Eval-Token': residentLogin.token },
+      bodyObj: { fid: 5, month: '2026-12', period_kind: 'month', a1: 20, a2: 20, a3: 20, a4: 20 },
+    });
+    assert.strictEqual(residentStillClosed.statusCode, 403);
+    assert.match(jsonBody(residentStillClosed).error, /2026-12-25 00:00/);
+  } finally {
+    if (savedEvalEnv === undefined) delete process.env.AEVAL_EVAL_OPEN_AT;
+    else process.env.AEVAL_EVAL_OPEN_AT = savedEvalEnv;
+    if (savedMgmtEnv === undefined) delete process.env.AEVAL_MGMT_OPEN_AT;
+    else process.env.AEVAL_MGMT_OPEN_AT = savedMgmtEnv;
+  }
 
   console.log('ALL CLOUDBASE AEVAL-API CORE TESTS PASSED');
 }
