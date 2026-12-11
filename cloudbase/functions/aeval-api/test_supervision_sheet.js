@@ -595,7 +595,10 @@ async function run() {
   assert.match(pagesHtml, /id="sup-entry-\$\{formKey\}"[^>]*\$\{disabled\}/);
   assert.match(pagesHtml, /id="tc-super-file"[^>]*accept="[^"]*\.pdf[^"]*image\/\*/);
   assert.match(pagesHtml, /id="sup-modal-file"[^>]*accept="[^"]*\.pdf[^"]*image\/\*/);
-  assert.doesNotMatch(pagesHtml, /id="admin-period-progress"[\s\S]{0,900}尚未评价：/);
+  assert.doesNotMatch(pagesHtml, /id="admin-period-progress"[\s\S]{0,1200}尚未评价：/);
+  assert.match(pagesHtml, /const isMonthPeriod = periodKind === 'month';/);
+  assert.match(pagesHtml, /已评 <strong>\$\{cov\.done\}<\/strong> 位，未评 <strong>\$\{cov\.missing\.length\}<\/strong> 位/);
+  assert.doesNotMatch(pagesHtml, /id="admin-period-progress"[\s\S]{0,1200}待评/);
   assert.match(pagesHtml, /2026-12-24T16:00:00\.000Z/);
   assert.match(pagesHtml, /2026-12-13T16:00:00\.000Z/);
   assert.match(pagesHtml, /2026-12-14 00:00/);

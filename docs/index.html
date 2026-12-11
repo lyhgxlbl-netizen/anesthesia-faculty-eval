@@ -3349,23 +3349,29 @@
         const pct = cov.total ? Math.round((cov.done / cov.total) * 100) : 0;
         const recusalTag = cov.selfExcluded ? ' · 已排除本人回避' : '';
         const status = cov.complete
-          ? `已评完全部 ${cov.total} 位${recusalTag}`
-          : `已评 ${cov.done} / ${cov.total} 位${recusalTag}`;
+          ? `已评 ${cov.done} 位 · 未评 0 位（全部完成）${recusalTag}`
+          : `已评 ${cov.done} 位 · 未评 ${cov.missing.length} 位${recusalTag}`;
+        const badgeHtml = kind === 'month'
+          ? (isOpen ? '<span class="pill pill-success">月度录入</span>' : '<span class="pill pill-lock">12月14日 00:00 开放</span>')
+          : (isOpen ? entryProgressRing(pct) : '<span class="pill pill-lock">12月14日 00:00 开放</span>');
+        const footerHtml = kind === 'month'
+          ? `<div style="font-size:12px;font-weight:600;color:var(--navy);">${cov.done ? `本月已录入 ${cov.done} 位老师` : '按当月实际开展记录录入'}</div>`
+          : `<div>
+            <div class="row-between" style="font-size:12px;font-weight:600;color:${cov.complete?'var(--success)':'var(--navy)'};">
+              <span>${status}</span>
+              <span class="num">${pct}%</span>
+            </div>
+            <div class="entry-prog-track"><div class="entry-prog-fill" style="width:${pct}%;"></div></div>
+          </div>`;
         return `<button type="button" id="${id}" class="entry-card" onclick="chooseAdminEntry('${kind}')">
           <div class="entry-head">
             <div>
               <div class="entry-kicker">${period.title} · ${esc(period.hint)}</div>
               <div class="entry-sub-date">${blurb}</div>
             </div>
-            ${isOpen ? entryProgressRing(pct) : '<span class="pill pill-lock">12月14日 00:00 开放</span>'}
+            ${badgeHtml}
           </div>
-          <div>
-            <div class="row-between" style="font-size:12px;font-weight:600;color:${cov.complete?'var(--success)':'var(--navy)'};">
-              <span>${status}</span>
-              <span class="num">${pct}%</span>
-            </div>
-            <div class="entry-prog-track"><div class="entry-prog-fill" style="width:${pct}%;"></div></div>
-          </div>
+          ${footerHtml}
         </button>`;
       }).join('');
       return `<div id="admin-entries">
@@ -3373,7 +3379,7 @@
           <div class="card-hdr" style="margin-bottom:8px;padding-bottom:10px;">
             <div>
               <h2 class="card-title">请选择教管评价入口</h2>
-              <p class="card-sub">月评、季评、年评均使用表B（教管 50%），需完成全部应评在岗老师（本人自动回避）。签核通过后按份平均计入教管 50%。</p>
+              <p class="card-sub">月评、季评、年评均使用表B（教管 50%），月评按当月实际督导与考核记录录入，季评与年评需完成全部应评在岗老师（本人自动回避）。签核通过后按份平均计入教管 50%。</p>
             </div>
             ${isOpen ? '<span class="pill pill-success">教管表B已开放</span>' : '<span class="pill pill-lock">教管 12月14日 00:00 开放</span>'}
           </div>
@@ -4215,16 +4221,20 @@
       const viewTc = editorScoringRecord(existingTc, periodKind);
       const initComp = computeTableC(tcSelectedFid, viewTc);
       const recusalSuffix = cov.selfExcluded ? '（已自动排除本人回避）' : '';
+      const isMonthPeriod = periodKind === 'month';
+      const hasBannerBody = (!isMonthPeriod && !cov.missing.length) || !mgmtOpen;
       const periodBanner = `
         <div id="admin-period-progress" class="card">
-          <div class="card-hdr"${!cov.missing.length || !mgmtOpen ? '' : ' style="margin-bottom:0;padding-bottom:0;border-bottom:none;"'}>
+          <div class="card-hdr"${hasBannerBody ? '' : ' style="margin-bottom:0;padding-bottom:0;border-bottom:none;"'}>
             <div>
               <h2 class="card-title">${period.title} · 表B <span class="pill ${mgmtOpen ? 'pill-success' : 'pill-lock'}" style="margin-left:6px;">${mgmtOpen ? '已开放提交' : '12月14日 00:00 开放'}</span></h2>
-              <p class="card-sub">${esc(period.hint)} · 应评 <strong>${cov.total}</strong> 位在岗老师${recusalSuffix}，已评 <strong>${cov.done}</strong> 位，待评 <strong>${cov.missing.length}</strong> 位。</p>
+              ${isMonthPeriod
+                ? `<p class="card-sub">${esc(period.hint)} · 月度按实际开展的教学督导与考核记录录入。</p>`
+                : `<p class="card-sub">${esc(period.hint)} · 应评 <strong>${cov.total}</strong> 位在岗老师${recusalSuffix}，已评 <strong>${cov.done}</strong> 位，未评 <strong>${cov.missing.length}</strong> 位。</p>`}
             </div>
             <button type="button" id="back-admin-entries" class="btn btn-soft" onclick="backToAdminEntries()">返回月评、季评、年评</button>
           </div>
-          ${cov.missing.length ? '' : `<p class="card-sub" style="color:var(--success);font-weight:600;margin-bottom:${mgmtOpen?'0':'8px'};">全部 ${cov.total} 位应评在岗老师均已完成评价。</p>`}
+          ${(!isMonthPeriod && !cov.missing.length) ? `<p class="card-sub" style="color:var(--success);font-weight:600;margin-bottom:${mgmtOpen?'0':'8px'};">全部 ${cov.total} 位应评在岗老师均已完成评价。</p>` : ''}
           ${mgmtOpen ? '' : '<div class="banner-warn">当前为开放前预览态：北京时间 <strong>2026-12-14 00:00</strong> 起开放教管表B提交（规培医生表A自 <strong>2026-12-25 00:00</strong> 开放）。</div>'}
         </div>`;
 
