@@ -5,7 +5,7 @@
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
-    "test": "node test_core.js"
+    "test": "node test_core.js && node test_supervision_sheet.js"
   },
   "dependencies": {
     "@cloudbase/node-sdk": "^2.9.0"
