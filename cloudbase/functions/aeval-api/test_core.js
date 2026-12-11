@@ -779,7 +779,9 @@ async function runTests() {
   assert.match(pagesHtml, /按份平均/);
   assert.doesNotMatch(pagesHtml, /不计入年度加权/);
   assert.doesNotMatch(pagesHtml, /年度加权只统计月评/);
-  assert.match(pagesHtml, /带教老师：可查看全科年度汇总、排名、等级与加权总分，以及本人个人评价与PDCA。/);
+  assert.match(pagesHtml, /可查看全科年度汇总、排名、等级与加权总分，以及本人个人评价与PDCA(改进建议)?。/);
+  assert.match(pagesHtml, /const DEFAULT_CLOUD_API_URL = 'https:\/\/aeval-sandbox-d8gr5dtlt7c5caffa-1554507969\.ap-shanghai\.app\.tcloudbase\.com\/aeval-api';/);
+  assert.match(pagesHtml, /function defaultCloudUrlForLocation\(loc\)/);
   assert.match(pagesHtml, /规培医生、带教师资与教管共用此登录/);
   assert.match(pagesHtml, /2026-12-24T16:00:00\.000Z/);
   assert.match(pagesHtml, /2026-12-13T16:00:00\.000Z/);

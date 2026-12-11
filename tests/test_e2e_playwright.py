@@ -330,7 +330,7 @@ def run_e2e() -> None:
                   db.tableA.push({
                     id: 99001, fid: 11, emp_code: '2004867', rater_code: 'AN-TEST1',
                     month: '2026-Q4', period_kind: 'quarter',
-                    a1: 1, a2: 1, a3: 1, a4: 1, total: 4, valid: true, comments: '季评不应进年度加权'
+                    a1: 1, a2: 1, a3: 1, a4: 1, total: 4, valid: true, comments: '季评计入年度按份平均'
                   });
                   const midEv = A.evaluateAll();
                   db.tableA = db.tableA.filter(x => x.id !== 99001);
@@ -343,8 +343,8 @@ def run_e2e() -> None:
                     validMid: midEv.validResTotal,
                   };
                 }""")
-                assert period_guard["before"] == period_guard["mid"], period_guard
-                assert period_guard["validBefore"] == period_guard["validMid"], period_guard
+                assert period_guard["before"] == 85 and period_guard["mid"] == 44.5, period_guard
+                assert period_guard["validBefore"] == 1 and period_guard["validMid"] == 2, period_guard
                 wpage.click("#back-resident-entries")
                 wpage.wait_for_selector("#resident-entries")
                 assert "已提交" in wpage.locator("#entry-month").inner_text()
@@ -395,12 +395,12 @@ def run_e2e() -> None:
                 wpage.select_option("#tc-target-fid", wu_lq_val)
                 wpage.fill('input[name="ethics_note"]', "现场教学积极")
                 wpage.click('#f-tc-mod button[type="submit"]')
-                wpage.locator(".toast.pill-success", has_text="2004867 吴柳青").wait_for()
+                wpage.locator(".toast.pill-success", has_text="已保存「2004867 吴柳青」").wait_for()
                 wj_s_val = wpage.locator("#tc-target-fid option", has_text="王静").get_attribute("value")
                 wpage.select_option("#tc-target-fid", wj_s_val)
                 wpage.fill('input[name="ethics_note"]', "交叉复核依据")
                 wpage.click('#f-tc-mod button[type="submit"]')
-                wpage.locator(".toast.pill-success", has_text="2004868 王静").wait_for()
+                wpage.locator(".toast.pill-success", has_text="已保存「2004868 王静」").wait_for()
                 wpage.locator("button", has_text="交叉复核与红线").click()
                 wpage.locator('.item-box:has-text("吴柳青") button:has-text("签核通过")').click()
                 wpage.locator(".toast.pill-success", has_text="常规终审「通过」").wait_for()

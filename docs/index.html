@@ -667,7 +667,7 @@
   <script>
     const STORAGE_KEY = 'anesthesia_faculty_eval_wechat_2026_v8';
     const LEGACY_STORAGE_KEY_V7 = 'anesthesia_faculty_eval_wechat_2026_v7';
-    const DEFAULT_CLOUD_API_URL = '';
+    const DEFAULT_CLOUD_API_URL = 'https://aeval-sandbox-d8gr5dtlt7c5caffa-1554507969.ap-shanghai.app.tcloudbase.com/aeval-api';
     const CLOUD_CFG_KEY = 'anesthesia_cloud_cfg_v1';
     const CLOUD_TOKEN_KEY = 'anesthesia_cloud_token_v1';
     const DEFAULT_INIT_PW = '88888888';
@@ -1036,13 +1036,21 @@
       if (/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/i.test(s)) return s;
       return '';
     }
+    function defaultCloudUrlForLocation(loc) {
+      const target = loc || (typeof window !== 'undefined' ? window.location : null);
+      const proto = String((target && target.protocol) || '').toLowerCase();
+      const host = String((target && target.hostname) || '').toLowerCase();
+      if (proto !== 'https:') return '';
+      if (host === 'localhost' || host === '127.0.0.1') return '';
+      return sanitizeCloudUrl(DEFAULT_CLOUD_API_URL);
+    }
     function bootstrapCloudConfigFromQuery() {
       try {
         const qp = new URLSearchParams(window.location.search).get('api');
         if (qp === null) return;
         const t = qp.trim().toLowerCase();
         if (t === 'off' || t === 'local' || t === 'none') {
-          localStorage.removeItem(CLOUD_CFG_KEY);
+          localStorage.setItem(CLOUD_CFG_KEY, JSON.stringify({ url: '', offline: true }));
           sessionStorage.removeItem(CLOUD_TOKEN_KEY);
           return;
         }
@@ -1055,17 +1063,18 @@
         const raw = localStorage.getItem(CLOUD_CFG_KEY);
         if (raw) {
           const parsed = JSON.parse(raw);
+          if (parsed && parsed.offline === true) return '';
           const clean = sanitizeCloudUrl(parsed && parsed.url);
           if (clean) return clean;
         }
       } catch (_) {}
-      return sanitizeCloudUrl(DEFAULT_CLOUD_API_URL);
+      return defaultCloudUrlForLocation();
     }
     function setCloudUrl(raw) {
       const clean = sanitizeCloudUrl(raw);
       try {
         if (clean) localStorage.setItem(CLOUD_CFG_KEY, JSON.stringify({ url: clean }));
-        else localStorage.removeItem(CLOUD_CFG_KEY);
+        else localStorage.setItem(CLOUD_CFG_KEY, JSON.stringify({ url: '', offline: true }));
       } catch (_) {}
       return clean;
     }
@@ -4866,7 +4875,7 @@
       evaluateAll, mergeJsonData, buildExportPayload, buildCsvContent, formatCsvCell,
       computeTableC, hashPasswordLocal, verifyPasswordLocal,
       getDB: () => DB, setDB: (v) => { DB = v; }, defaultDB, demoDB,
-      getCloudUrl, setCloudUrl, isCloudEnabled, pullCloudState,
+      getCloudUrl, setCloudUrl, isCloudEnabled, pullCloudState, defaultCloudUrlForLocation,
     };
 
     bootstrapCloudConfigFromQuery();

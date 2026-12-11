@@ -108,7 +108,8 @@ class CloudBaseSyncE2ETests(unittest.TestCase):
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True)
             try:
-                # 0. Offline zero-external-request check when no ?api= configured
+                # 0. Offline zero-external-request check when no ?api= configured on 127.0.0.1,
+                #    while HTTPS deployments auto-resolve DEFAULT_CLOUD_API_URL and file:// stays offline
                 ctx_off = browser.new_context(viewport={'width': 1280, 'height': 800})
                 page_off = ctx_off.new_page()
                 ext_reqs = []
@@ -116,6 +117,15 @@ class CloudBaseSyncE2ETests(unittest.TestCase):
                 page_off.goto(web_base, wait_until='networkidle')
                 self.assertEqual(ext_reqs, [], f'Offline mode made unexpected external requests: {ext_reqs}')
                 self.assertIn('本机离线模式', page_off.locator('#btn-cloud-cfg').inner_text())
+                loc_defaults = page_off.evaluate("""() => ({
+                  httpsProd: window.__AEVAL__.defaultCloudUrlForLocation({ protocol: 'https:', hostname: 'lyhgxlbl-netizen.github.io' }),
+                  fileLocal: window.__AEVAL__.defaultCloudUrlForLocation({ protocol: 'file:', hostname: '' }),
+                })""")
+                self.assertEqual(
+                    loc_defaults['httpsProd'],
+                    'https://aeval-sandbox-d8gr5dtlt7c5caffa-1554507969.ap-shanghai.app.tcloudbase.com/aeval-api',
+                )
+                self.assertEqual(loc_defaults['fileLocal'], '')
                 ctx_off.close()
 
                 # 1. Device 1: maintainer imports a fake student, then that student submits Table A
@@ -144,6 +154,8 @@ class CloudBaseSyncE2ETests(unittest.TestCase):
                 page_res.locator('#inp-emp').fill('t99001')
                 page_res.locator('#inp-pwd').fill('88888888')
                 page_res.locator('#btn-login-submit').click()
+                page_res.wait_for_selector('#resident-entries')
+                page_res.locator('#entry-month').click()
                 page_res.wait_for_selector('#resident-progress')
                 self.assertIn('AN-', page_res.locator('#resident-progress').inner_text())
                 page_res.locator('#ta-fid').select_option('5')  # 2007112 黄晓敏
@@ -155,9 +167,9 @@ class CloudBaseSyncE2ETests(unittest.TestCase):
                 page_res.locator('#ta-comm').fill('床旁带教耐心细致')
                 with page_res.expect_response(lambda r: _is_action(r, 'resident_table_a') and r.status == 200):
                     page_res.locator('#f-ta-submit button[type="submit"]').click()
-                page_res.wait_for_selector('text=已提交并实时同步至云端', timeout=5000)
+                page_res.wait_for_selector('text=匿名提交成功', timeout=5000)
 
-                # 2. Device 2 (Teacher 2007112 Phone): Login -> <3 Table A comments MUST be masked in network payload -> Submit Table B Self
+                # 2. Device 2 (Teacher 2007112 Phone): Login -> <3 Table A comments MUST be masked in network payload
                 ctx_tea = browser.new_context(viewport={'width': 390, 'height': 844})
                 page_tea = ctx_tea.new_page()
                 page_tea.goto(cloud_url, wait_until='networkidle')
@@ -173,8 +185,10 @@ class CloudBaseSyncE2ETests(unittest.TestCase):
                 self.assertEqual(login_json['state']['tableA'][0]['rater_code'], 'ANON')
                 page_tea.wait_for_selector('#user-badge')
                 self.assertIn('黄晓敏', page_tea.locator('#user-badge').inner_text())
-                self.assertEqual(page_tea.locator('#nav-tabs .tab-btn').count(), 1)
+                self.assertEqual(page_tea.locator('#nav-tabs .tab-btn').count(), 2)
                 nav_txt = page_tea.locator('#nav-tabs').inner_text()
+                self.assertIn('年度汇总', nav_txt)
+                self.assertIn('个人评价', nav_txt)
                 self.assertNotIn('自评', nav_txt)
                 self.assertNotIn('同行', nav_txt)
                 self.assertEqual(page_tea.locator('#sb-submit-btn').count(), 0)
@@ -209,6 +223,8 @@ class CloudBaseSyncE2ETests(unittest.TestCase):
                 page_dir.locator('#inp-pwd').fill('88888888')
                 with page_dir.expect_response(lambda r: _is_action(r, 'auth_login') and r.status == 200):
                     page_dir.locator('#btn-login-submit').click()
+                page_dir.wait_for_selector('#admin-entries')
+                page_dir.locator('#nav-tabs .tab-btn:has-text("年度汇总")').click()
                 page_dir.wait_for_selector('text=2007112 黄晓敏')
                 row_text = page_dir.locator('tr:has-text("2007112 黄晓敏")').inner_text()
                 self.assertIn('100.0', row_text)
@@ -218,6 +234,8 @@ class CloudBaseSyncE2ETests(unittest.TestCase):
 
                 # 李宇 saves the module. 王静's base-side signature must be 徐时好, so switch users before signing.
                 page_dir.locator('.tab-btn:has-text("表B")').click()
+                page_dir.wait_for_selector('#admin-entry-month')
+                page_dir.locator('#admin-entry-month').click()
                 page_dir.locator('#tc-target-fid').select_option('3')
                 page_dir.locator('input[name="ethics_note"]').fill('师德规范达标')
                 with page_dir.expect_response(lambda r: _is_action(r, 'table_c_module') and r.status == 200):
@@ -229,6 +247,8 @@ class CloudBaseSyncE2ETests(unittest.TestCase):
                 with page_dir.expect_response(lambda r: _is_action(r, 'auth_login') and r.status == 200):
                     page_dir.locator('#btn-login-submit').click()
                 page_dir.locator('.tab-btn:has-text("表B")').click()
+                page_dir.wait_for_selector('#admin-entry-month')
+                page_dir.locator('#admin-entry-month').click()
                 page_dir.wait_for_selector('button:has-text("交叉复核与红线")')
                 page_dir.locator('button:has-text("交叉复核与红线")').click()
                 with page_dir.expect_response(lambda r: _is_action(r, 'table_c_review') and r.status == 200):
@@ -252,6 +272,8 @@ class CloudBaseSyncE2ETests(unittest.TestCase):
                 with page_edu.expect_response(lambda r: _is_action(r, 'auth_login') and r.status == 200):
                     page_edu.locator('#btn-login-submit').click()
                 page_edu.locator('.tab-btn:has-text("表B")').click()
+                page_edu.wait_for_selector('#admin-entry-month')
+                page_edu.locator('#admin-entry-month').click()
                 page_edu.locator('button:has-text("交叉复核与红线")').click()
                 with page_edu.expect_response(lambda r: _is_action(r, 'table_c_review') and r.status == 200) as rev2_info:
                     page_edu.locator('.item-box:has-text("2004868 王静") button:has-text("签核通过")').click()
@@ -260,6 +282,8 @@ class CloudBaseSyncE2ETests(unittest.TestCase):
                 # 5. Director refreshes page -> session restores cleanly & sees 王静 approved!
                 page_dir.reload(wait_until='networkidle')
                 page_dir.locator('.tab-btn:has-text("表B")').click()
+                page_dir.wait_for_selector('#admin-entry-month')
+                page_dir.locator('#admin-entry-month').click()
                 page_dir.locator('button:has-text("分工录入与汇总")').click()
                 self.assertIn('已生效', page_dir.locator('tr:has-text("2004868 王静")').inner_text())
 
