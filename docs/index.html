@@ -161,7 +161,12 @@
     }
     .btn:hover { border-color: var(--primary); color: var(--primary); }
     .btn:active { transform: scale(0.985); }
-    .btn:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
+    .btn:disabled {
+      opacity: 1; cursor: not-allowed; transform: none;
+      background: #E8EDF3; border-color: #D5DDE6; color: #64748B; box-shadow: none;
+    }
+    .btn-warn-soft { background: #FFFBEB; border-color: #FDE68A; color: #92400E; }
+    .btn-warn-soft:hover { background: #FEF3C7; border-color: #F59E0B; color: #92400E; }
     .btn-primary { background: var(--primary); border-color: var(--primary); color: #FFFFFF; box-shadow: 0 2px 8px rgba(8, 145, 178, 0.22); }
     .btn-primary:hover { background: var(--primary-hover); border-color: var(--primary-hover); color: #FFFFFF; }
     .btn-success { background: var(--success); border-color: var(--success); color: #FFFFFF; }
@@ -313,6 +318,7 @@
     .toast {
       pointer-events: auto; padding: 12px 15px; border-radius: 14px; font-size: 13px; font-weight: 600;
       box-shadow: 0 10px 28px rgba(15, 41, 66, 0.18);
+      white-space: normal; overflow-wrap: anywhere; word-break: break-word; line-height: 1.5;
     }
     .hidden { display: none !important; }
     @media (max-width: 640px) {
@@ -375,9 +381,74 @@
       font-size: 15px;
       letter-spacing: 0.14em;
     }
+    body.is-login { min-height: 100dvh; }
+    body.is-login .wrap {
+      min-height: calc(100dvh - 72px);
+      display: flex; flex-direction: column;
+      padding-top: 8px; padding-bottom: 16px;
+    }
+    body.is-login .login-stage {
+      flex: 1; min-height: calc(100dvh - 120px);
+      align-items: center; justify-content: center;
+      padding: 8px 0 12px;
+    }
+    .login-stack { width: min(100%, 420px); margin: 0 auto; }
+    .open-capsule {
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+      margin: 14px auto 0; padding: 8px 14px; max-width: 100%;
+      border-radius: 999px; background: #FFFFFF; border: 1px solid var(--border);
+      color: var(--navy); font-size: 12.5px; font-weight: 700; text-align: center; line-height: 1.45;
+      box-shadow: var(--shadow-sm);
+    }
+    .open-capsule svg { flex-shrink: 0; color: var(--primary); }
+    .period-grid { display: grid; grid-template-columns: 1fr; gap: 12px; margin-bottom: 14px; }
+    @media (min-width: 860px) {
+      .period-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+    .period-card {
+      display: flex; flex-direction: column; gap: 10px; width: 100%; min-width: 0;
+      text-align: left; cursor: pointer; color: inherit; font: inherit;
+      background: var(--card); border: 1.5px solid rgba(8, 145, 178, 0.28); border-radius: var(--r-card);
+      padding: 16px; margin: 0; box-shadow: var(--shadow-sm);
+    }
+    .period-card:hover { border-color: var(--primary); }
+    .period-card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+    .period-card-copy { min-width: 0; }
+    .period-card .entry-kicker { font-size: 16px; line-height: 1.35; }
+    .period-card-foot { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+    .period-footnote { margin: 0; color: var(--primary-hover); font-weight: 700; }
+    .progress-ring { width: 52px; height: 52px; flex-shrink: 0; }
+    .dual-bar { display: flex; flex-direction: column; gap: 4px; min-width: 132px; }
+    .dual-row { display: grid; grid-template-columns: 62px 1fr; gap: 6px; align-items: center; font-size: 11px; font-weight: 700; color: var(--navy); }
+    .pdca-cols { align-items: stretch; }
+    .pdca-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+    .pdca-col .item-box { margin-bottom: 0; }
+    .pdca-radar { flex: 1; display: flex; align-items: center; justify-content: center; }
+    .pdca-point { display: grid; grid-template-columns: 28px 1fr; gap: 8px; align-items: start; }
+    .pdca-mark {
+      width: 28px; height: 28px; border-radius: 8px; background: rgba(8, 145, 178, 0.12);
+      color: var(--primary-hover); font-weight: 800; display: inline-flex; align-items: center; justify-content: center;
+    }
+    .danger-zone {
+      margin-top: 14px; padding: 14px; border: 1.5px dashed #DC2626; border-radius: 16px; background: #FEF2F2;
+    }
+    .danger-zone-title { margin: 0 0 4px; color: #B91C1C; font-size: 15px; font-weight: 800; }
+    .field select, select.ui-select {
+      appearance: none; -webkit-appearance: none;
+      background-color: var(--surface-2);
+      background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'><path d='M1 1.5L6 6.5L11 1.5' fill='none' stroke='%23475569' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/></svg>");
+      background-repeat: no-repeat; background-position: right 12px center; background-size: 12px 8px;
+      padding-right: 36px;
+    }
+    .field select:focus, select.ui-select:focus {
+      background-color: #FFFFFF;
+      background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'><path d='M1 1.5L6 6.5L11 1.5' fill='none' stroke='%230891B2' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/></svg>");
+      background-repeat: no-repeat; background-position: right 12px center; background-size: 12px 8px;
+    }
     @media (max-width: 640px) {
-      .login-stage { min-height: auto; padding: 28px 2px 40px; align-items: flex-start; }
-      .login-card { padding: 32px 22px 26px; }
+      body.is-login .wrap { min-height: calc(100dvh - 64px); padding-top: 4px; }
+      body.is-login .login-stage { min-height: calc(100dvh - 88px); align-items: center; padding: 8px 0 12px; }
+      .login-card { padding: 28px 18px 22px; }
     }
 
     .sup-layout { display: grid; grid-template-columns: 1fr; gap: 12px; }
@@ -575,6 +646,56 @@
         return { kind: 'year', key: `${y}-Y`, hint: `${y}`, title: '年评' };
       }
       return { kind: 'month', key: `${y}-${String(m).padStart(2, '0')}`, hint: `${y}年${m}月`, title: '月评' };
+    }
+    function beijingOpenLabel(iso) {
+      const d = new Date(Date.parse(iso) + 8 * 60 * 60 * 1000);
+      const hh = String(d.getUTCHours()).padStart(2, '0');
+      const mm = String(d.getUTCMinutes()).padStart(2, '0');
+      return `${d.getUTCMonth() + 1}月${d.getUTCDate()}日 ${hh}:${mm}`;
+    }
+    function periodHeadline(period) {
+      if (!period) return '';
+      if (period.kind === 'year') return `年评 · ${String(period.hint || '').replace(/年$/, '')}年`;
+      if (period.kind === 'quarter') return `季评 · ${period.hint}`;
+      return `月评 · ${period.hint}`;
+    }
+    function progressRingSvg(pct) {
+      const p = Math.max(0, Math.min(100, Number(pct) || 0));
+      const r = 16;
+      const circ = 2 * Math.PI * r;
+      const dash = (p / 100) * circ;
+      const label = `${Math.round(p)}%`;
+      return `<svg class="progress-ring" viewBox="0 0 44 44" role="img" aria-label="完成度 ${label}"><circle cx="22" cy="22" r="${r}" fill="none" stroke="#E2E8F0" stroke-width="4"/><circle cx="22" cy="22" r="${r}" fill="none" stroke="#0891B2" stroke-width="4" stroke-linecap="round" stroke-dasharray="${dash.toFixed(2)} ${(circ - dash).toFixed(2)}" transform="rotate(-90 22 22)"/><text x="22" y="23.5" text-anchor="middle" fill="#0F2942" font-size="10" font-weight="700">${label}</text></svg>`;
+    }
+    function openLockBadge(isOpen, whenLabel) {
+      if (isOpen) return '<span class="pill pill-success">已开放</span>';
+      return `<span class="pill pill-muted">${esc(whenLabel)} 开放</span>`;
+    }
+    function renderPeriodCard(opts) {
+      const pct = Math.max(0, Math.min(100, Number(opts.pct) || 0));
+      return `<button type="button" id="${opts.id}" class="period-card" onclick="${opts.onclick}">
+        <div class="period-card-top">
+          <div class="period-card-copy">
+            <div class="entry-kicker">${esc(opts.headline)}</div>
+            <p class="card-sub">${opts.blurb}</p>
+          </div>
+          ${progressRingSvg(pct)}
+        </div>
+        <div class="bar-track" aria-hidden="true"><div class="bar-fill" style="width:${pct.toFixed(1)}%;background:var(--primary);"></div></div>
+        <div class="period-card-foot">
+          <p class="card-sub">${opts.status}</p>
+          ${opts.footnote ? `<p class="card-sub period-footnote">${opts.footnote}</p>` : ''}
+          ${openLockBadge(opts.isOpen, opts.whenLabel)}
+        </div>
+      </button>`;
+    }
+    function dualWeightBar(effA, mgmtScore) {
+      const seg = (val, color, name) => {
+        const width = val == null || !Number.isFinite(Number(val)) ? 0 : Math.max(0, Math.min(100, Number(val)));
+        const text = val == null || !Number.isFinite(Number(val)) ? '—' : Number(val).toFixed(1);
+        return `<div class="dual-row"><span>${name} ${text}</span><div class="bar-track"><div class="bar-fill" style="width:${width.toFixed(1)}%;background:${color};"></div></div></div>`;
+      };
+      return `<div class="dual-bar" aria-label="表A与表B各占50%">${seg(effA, '#0891B2', '表A')}${seg(mgmtScore, '#0F766E', '表B')}</div>`;
     }
     function facultyLabelById(fid) {
       const f = (DB.roster || []).find(r => Number(r.id) === Number(fid));
@@ -1845,27 +1966,35 @@
 
     function renderLoginGate() {
       refreshCloudBadges();
+      document.body.classList.add('is-login');
       document.getElementById('user-bar').classList.add('hidden');
       document.getElementById('role-banner').classList.add('hidden');
       document.getElementById('nav-tabs').classList.add('hidden');
 
       const root = document.getElementById('view-root');
+      const openCapsule = `教管 ${beijingOpenLabel(MGMT_EVAL_OPEN_AT)} · 规培 ${beijingOpenLabel(EVAL_OPEN_AT)}`;
       root.innerHTML = `
         <div class="login-stage">
-          <div class="card login-card">
-            <p class="login-lead">规培医生、带教师资与教管共用此登录</p>
-            <form id="f-login" class="login-form">
-              <div class="field">
-                <label for="inp-emp">工号</label>
-                <input id="inp-emp" name="emp_code" type="text" placeholder="请输入工号" autocomplete="username" required/>
-              </div>
-              <div class="field">
-                <label for="inp-pwd">登录密码</label>
-                <input id="inp-pwd" name="password" type="password" placeholder="请输入密码" autocomplete="current-password" required/>
-              </div>
-              <p class="login-hint">初始密码 88888888</p>
-              <button id="btn-login-submit" type="submit" class="btn btn-primary">登录系统</button>
-            </form>
+          <div class="login-stack">
+            <div class="card login-card">
+              <p class="login-lead">规培医生、带教师资与教管共用此登录</p>
+              <form id="f-login" class="login-form">
+                <div class="field">
+                  <label for="inp-emp">工号</label>
+                  <input id="inp-emp" name="emp_code" type="text" placeholder="请输入工号" autocomplete="username" required/>
+                </div>
+                <div class="field">
+                  <label for="inp-pwd">登录密码</label>
+                  <input id="inp-pwd" name="password" type="password" placeholder="请输入密码" autocomplete="current-password" required/>
+                </div>
+                <p class="login-hint">初始密码 88888888</p>
+                <button id="btn-login-submit" type="submit" class="btn btn-primary">登录系统</button>
+              </form>
+            </div>
+            <div id="login-open-capsule" class="open-capsule">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+              <span>${esc(openCapsule)}</span>
+            </div>
           </div>
         </div>
       `;
@@ -1933,6 +2062,7 @@
         renderLoginGate();
         return;
       }
+      document.body.classList.remove('is-login');
       const a = currentActor;
       const userBar = document.getElementById('user-bar');
       const roleBanner = document.getElementById('role-banner');
@@ -1944,7 +2074,7 @@
         document.getElementById('user-badge').textContent = `${a.emp_code} ${a.name} · 规培医生`;
         document.getElementById('btn-pw').classList.remove('hidden');
         document.getElementById('btn-logout').textContent = '退出登录';
-        roleBanner.innerHTML = `${ICO.grad}<span><strong>${esc(a.name)}（${esc(a.emp_code)}）</strong>：请先选择月评、季评或年评。匿名编码 <strong>${esc(a.anon_code)}</strong>，不可修改。</span>`;
+        roleBanner.innerHTML = `${ICO.grad}<span>当前视图：<strong>${esc(a.name)} · ${esc(a.emp_code)} · 规培医生</strong>。请先选择月评、季评或年评。匿名编码 <strong>${esc(a.anon_code)}</strong>，不可修改。</span>`;
         const tabs = getTabs();
         if (!tabs.some(t => t.id === activeTab)) activeTab = tabs[0].id;
         navTabs.classList.remove('hidden');
@@ -1964,9 +2094,9 @@
       navTabs.innerHTML = tabs.map(t => `<button class="tab-btn" role="tab" aria-selected="${t.id===activeTab}" onclick="switchTab('${t.id}')">${t.ico}<span>${t.label}</span></button>`).join('');
 
       const desc = isFullAdmin(a)
-        ? '全权限账号：可查看全科年度汇总、维护名册、管理表A与表B分工考核与导入导出（本人表B仍受利益回避硬约束）。'
-        : '带教老师：可查看全科年度汇总、排名、等级与加权总分，以及本人个人评价与PDCA。';
-      roleBanner.innerHTML = `${ICO.shield}<span><strong>${esc(fmtFaculty(a))}（${esc(a.role_label)}）</strong>：${desc}</span>`;
+        ? '可查看全科汇总、维护名册、管理表A与表B分工考核与导入导出。本人表B仍受利益回避硬约束。'
+        : '可查看全科汇总、排名、等级与加权总分，以及本人个人评价与PDCA。';
+      roleBanner.innerHTML = `${ICO.shield}<span>当前视图：<strong>${esc(a.name)} · ${esc(a.emp_code)} · ${esc(a.role_label)}</strong>。${desc}</span>`;
 
       const root = document.getElementById('view-root');
       const ev = evaluateAll();
@@ -2039,7 +2169,7 @@
         <div class="kpi-grid">
           <div class="kpi"><div class="kpi-lbl">在岗参评师资</div><div class="kpi-val">${ev.all.length} 位</div><div class="kpi-meta">含 ${esc(recentTwo)}</div></div>
           <div class="kpi"><div class="kpi-lbl">年度加权总均分</div><div class="kpi-val" style="color:var(--primary);">${ev.ranked.length ? ev.avgTotal : '待评价'}</div><div class="kpi-meta">${ev.ranked.length ? '50%学员+50%教管' : '暂无已齐备核心维度的师资'}</div></div>
-          <div class="kpi"><div class="kpi-lbl">优秀名额(ROUNDUP 20%)</div><div class="kpi-val" style="color:var(--success);">${ev.excCount} / ${ev.excCap}</div><div class="kpi-meta">总分≥90且学员≥85且n≥3</div></div>
+          <div class="kpi"><div class="kpi-lbl">优秀名额(ROUNDUP 20%)</div><div class="kpi-val" style="color:var(--success);">${ev.ranked.length ? `${ev.excCount} / ${ev.excCap}` : '—'}</div><div class="kpi-meta">${ev.ranked.length ? '总分≥90且学员≥85且n≥3' : '0 份参评记录，名额待齐备后计算'}</div></div>
           <div class="kpi"><div class="kpi-lbl">学员中位数 / 数据不足</div><div class="kpi-val" style="color:var(--teal);">${ev.deptMedian ?? '-'} <span style="font-size:13px;color:var(--warning);">/ ${ev.dataInsuffCount}人</span></div><div class="kpi-meta">有效表A共 ${ev.validResTotal} 份</div></div>
         </div>
 
@@ -2047,9 +2177,11 @@
           <div class="card-hdr">
             <div>
               <h2 class="card-title">${ICO.chart} 2026 年度师资评价汇总表（${ev.all.length}位）</h2>
-              <p class="card-sub">${summaryReader
-                ? '这里是全科排名、等级和加权总分。点自己的姓名可打开本人个人评价与PDCA；其他人的个人诊断不开放。'
-                : '点击「工号 姓名」看个人诊断；本机填报实时保存，多终端可用「同步与导出」安全 JSON 合并（不含密码）。'}</p>
+              <p class="card-sub">${isCloudEnabled()
+                ? '当前为云端同步，排名、等级与加权总分随云端数据更新。'
+                : '当前为本机离线，填报只保存在这台浏览器。'}${summaryReader
+                ? '点自己的姓名可打开本人个人评价与PDCA；其他人的个人诊断不开放。'
+                : '点击「工号 姓名」看个人诊断。多终端可用「同步与导出」安全 JSON 合并（不含密码）。'}</p>
             </div>
             <div class="btn-row">
               <button onclick="downloadCsv('full')" class="btn btn-sm">导出年度汇总CSV</button>
@@ -2060,7 +2192,7 @@
           </div>
           <div class="filter-bar" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px;">
             <input id="dash-search" type="search" placeholder="搜索工号或姓名…" aria-label="搜索工号或姓名" style="flex:1 1 180px;max-width:260px;min-height:42px;padding:7px 12px;border:1px solid var(--border);border-radius:11px;background:var(--surface-2);font-size:14px;"/>
-            <select id="dash-grade-filter" aria-label="按等级筛选" style="min-height:42px;padding:7px 12px;border:1px solid var(--border);border-radius:11px;font-size:13.5px;background:var(--surface-2);">
+            <select id="dash-grade-filter" class="ui-select" aria-label="按等级筛选" style="min-height:42px;border:1px solid var(--border);border-radius:11px;font-size:13.5px;">
               <option value="all">全部等级 (${ev.all.length})</option>
               <option value="优秀">优秀 (${ev.all.filter(r=>r.grade==='优秀').length})</option>
               <option value="良好">良好 (${ev.all.filter(r=>r.grade==='良好').length})</option>
@@ -2076,6 +2208,7 @@
                 <tr>
                   <th>排名</th><th class="col-faculty">工号 姓名 / 职称</th><th class="num">有效份数</th>
                   <th class="num">学员(50%)</th><th class="num">教管(50%)</th>
+                  <th>双轨 50%/50%</th>
                   <th class="num">加权总分</th><th class="num">绩效系数</th><th>等级 / 处理建议</th><th>提示</th>
                 </tr>
               </thead>
@@ -2090,6 +2223,7 @@
                     <td class="num">${r.vaCount}${r.dataInsuff ? ' <span class="pill pill-warning">不足</span>' : ''}</td>
                     <td class="num">${f1(r.effA)}</td>
                     <td class="num">${r.mgmtScore !== null ? r.mgmtScore.toFixed(1) : (r.tcStatus==='missing' ? '<span class="pill pill-muted">待录入</span>' : '<span class="pill pill-warning">'+(r.tcStatus==='rejected'?'已退回':'待复核')+'</span>')}</td>
+                    <td>${dualWeightBar(r.effA, r.mgmtScore)}</td>
                     <td class="num"><strong>${f1(r.total)}</strong></td>
                     <td class="num">${r.gpaReviewProtected ? '<span class="pill pill-warning">'+esc(r.gpaDisplay)+'</span>' : esc(r.gpaDisplay)}</td>
                     <td style="white-space:nowrap;">${gradeBadge(r.grade)} <span style="font-size:12px;color:var(--muted);margin-left:4px;">${esc(r.action)}</span></td>
@@ -2107,23 +2241,20 @@
             ${totalBarSvg(ev.all)}
           </div>
           <div class="card">
-            <div class="card-hdr"><div><h3 class="card-title">结果分析 · 评价等级分布</h3><p class="card-sub">优秀上限 ROUNDUP(N×20%) = ${ev.excCap} 名</p></div></div>
+            <div class="card-hdr"><div><h3 class="card-title">评价等级分布</h3><p class="card-sub">${ev.ranked.length ? `优秀上限 ROUNDUP(N×20%) = ${ev.excCap} 名` : '0 份参评记录，优秀名额待数据齐备后按 ROUNDUP(N×20%) 计算'}</p></div></div>
             ${gradePieSvg(ev.gCounts)}
+            <div style="margin-top:12px;">
+              ${Object.entries(ev.gCounts).map(([g,cnt]) => `
+                <div class="item-box row-between">
+                  <span>${gradeBadge(g)}</span>
+                  <span class="num"><strong>${cnt} 人</strong> (${ev.all.length ? (cnt/ev.all.length*100).toFixed(1) : '0.0'}%)</span>
+                </div>
+              `).join('')}
+            </div>
           </div>
         </div>
 
-        <div class="grid-2">
-          <div class="card">
-            <div class="card-hdr"><h3 class="card-title">评价等级分布</h3></div>
-            ${Object.entries(ev.gCounts).map(([g,cnt]) => `
-              <div class="item-box row-between">
-                <span>${gradeBadge(g)}</span>
-                <span class="num"><strong>${cnt} 人</strong> (${ev.all.length ? (cnt/ev.all.length*100).toFixed(1) : '0.0'}%)</span>
-              </div>
-            `).join('')}
-          </div>
-
-          <div class="card">
+        <div class="card">
             <div class="card-hdr"><h3 class="card-title">${omittedItemAvgs ? '核心维度均分（当前账号可见项）' : '10 项核心维度均分（表A四维 + 表B六大模块）'}</h3></div>
             <div style="display:flex;flex-direction:column;gap:9px;margin-bottom:14px;">
               ${shownDims.map(d => {
@@ -2142,10 +2273,9 @@
             </div>
             <div style="padding-top:10px;border-top:1px solid var(--border-soft);font-size:12px;color:var(--muted);line-height:1.75;">
               <strong style="color:var(--navy);">参数设置基准：</strong>
-              学员 50% · 教管 50%（6大模块 10+30+30+5+15+10，取消独立加分项）｜ 优秀 ≥90（且学员≥85、n≥3、上限 ${ev.excCap} 名）｜ 良好 ≥80 ｜ 合格 ≥70 ｜ 末3位≥85分复议暂缓(1.0)
+              学员 50% · 教管 50%（6大模块 10+30+30+5+15+10，取消独立加分项）｜ 优秀 ≥90（且学员≥85、n≥3、上限 ${ev.ranked.length ? ev.excCap + ' 名' : '待数据齐备后计算'}）｜ 良好 ≥80 ｜ 合格 ≥70 ｜ 末3位≥85分复议暂缓(1.0)
             </div>
           </div>
-        </div>
       `;
       const sInp = document.getElementById('dash-search');
       const gSel = document.getElementById('dash-grade-filter');
@@ -2230,6 +2360,8 @@
     }
     function residentEntryHtml() {
       const anon = currentActor.anon_code;
+      const open = submissionsOpen();
+      const whenLabel = beijingOpenLabel(EVAL_OPEN_AT);
       const specs = [
         ['month', 'entry-month', '选择当月带教老师，只评价这一位。'],
         ['quarter', 'entry-quarter', '必须评价全部在岗老师，评完一位不算完成。'],
@@ -2239,27 +2371,30 @@
         const period = beijingPeriod(kind);
         const cov = residentPeriodCoverage(anon, period.kind, period.key);
         let status;
+        let pct;
         if (kind === 'month') {
           status = cov.records.length
             ? `已提交：${cov.records.map(x => esc(facultyLabelById(x.fid))).join('、')}`
             : '未提交。只评价当月这一位带教老师。';
+          pct = cov.records.length ? 100 : 0;
         } else if (cov.complete) {
           status = `已评完全部 ${cov.total} 位在岗老师。`;
+          pct = 100;
         } else {
           status = `已评 ${cov.done} / ${cov.total} 位。须评完全部老师才算完成。`;
+          pct = cov.total ? (cov.done / cov.total) * 100 : 0;
         }
-        return `<button type="button" id="${id}" class="entry-card" onclick="chooseResidentEntry('${kind}')">
-          <div class="entry-kicker">${period.title}</div>
-          <p class="card-sub">${esc(period.hint)} · ${blurb}</p>
-          <p class="card-sub">${status}</p>
-        </button>`;
+        return renderPeriodCard({
+          id, onclick: `chooseResidentEntry('${kind}')`, headline: periodHeadline(period),
+          blurb: esc(blurb), status, pct, isOpen: open, whenLabel,
+        });
       }).join('');
       return `<div id="resident-entries">
         <div class="card">
           <h2 class="card-title">请选择评价入口</h2>
           <p class="card-sub">月评、季评、年评使用同一张表A。月评对象是当月这一位带教老师。季评和年评必须评价全部在岗老师。有效月评、季评、年评按份平均，计入学员评价 50%。</p>
         </div>
-        ${cards}
+        <div class="period-grid">${cards}</div>
       </div>`;
     }
     function residentPeriodStatusHtml(kind) {
@@ -2492,7 +2627,7 @@
                 ${TABLE_A_QUICK_TAGS.map(t => `<button type="button" class="q-tag ${taWizard.selectedTags.includes(t) ? 'active' : ''}" data-qtag="${esc(t)}">${esc(t)}</button>`).join('')}
               </div>
               <div class="field">
-                <label>住培医师意见与建议（匿名聚合后反馈，严禁含患者姓名/住院号）</label>
+                <label>匿名建议（满 3 份有效月评后合并展示，严禁含患者姓名或住院号）</label>
                 <textarea id="ta-comm" name="comm" placeholder="可直接点选上方短评标签，或补充具体亮点与改进建议">${esc(taWizard.comments)}</textarea>
               </div>
               <div class="row-between" style="margin-top:14px;">
@@ -2525,7 +2660,7 @@
         ${studentMode ? stepBody : (isAdmin ? '' : '<div class="card"><p class="card-sub">请使用规培医生账号登录后再评价。以往免登录提交的记录仍保留。</p></div>')}
         ${isAdmin ? `
         <div class="card">
-          <div class="card-hdr"><div><h3 class="card-title">已回收表A明细（共 ${DB.tableA.length} 份 · 仅全权限教管可见）</h3><p class="card-sub">年度加权把同一位老师的有效月评、季评、年评按份平均，计入学员评价 50%。</p></div></div>
+          <div class="card-hdr"><div><h3 class="card-title">已回收表A明细（共 ${DB.tableA.length} 份 · 仅全权限教管可见）</h3><p class="card-sub">年度加权把同一位老师的有效月评、季评、年评按份平均，计入学员评价 50%。</p></div><span class="pill ${submissionsOpen() ? 'pill-success' : 'pill-muted'}">表A ${esc(beijingOpenLabel(EVAL_OPEN_AT))}${submissionsOpen() ? ' 已开放' : ' 开放'}</span></div>
           <div class="table-wrap">
             <table>
               <thead><tr><th>匿名编号</th><th class="col-faculty">被评师资</th><th>周期</th><th class="num">态度</th><th class="num">内容</th><th class="num">方法</th><th class="num">效果</th><th class="num">总分</th><th>状态</th></tr></thead>
@@ -3038,12 +3173,15 @@
     }
     function adminPeriodCoverage(kind) {
       const active = (DB.roster || []).filter(f => f.status === 'active');
-      const missing = active.filter(f => !adminTeacherEvaluated(f.id, kind));
+      const excludedSelf = !!(currentActor && active.some(f => f.id === currentActor.id));
+      const pool = excludedSelf ? active.filter(f => f.id !== currentActor.id) : active;
+      const missing = pool.filter(f => !adminTeacherEvaluated(f.id, kind));
       return {
-        done: active.length - missing.length,
-        total: active.length,
+        done: pool.length - missing.length,
+        total: pool.length,
         missing,
-        complete: active.length > 0 && missing.length === 0,
+        complete: pool.length > 0 && missing.length === 0,
+        excludedSelf,
       };
     }
     function adminPeriodPayload(extra) {
@@ -3084,6 +3222,8 @@
       renderAll();
     }
     function adminEntryHtml() {
+      const open = mgmtSubmissionsOpen();
+      const whenLabel = beijingOpenLabel(MGMT_EVAL_OPEN_AT);
       const specs = [
         ['month', 'admin-entry-month', '表B · 教管评价。须评价全部在岗老师。'],
         ['quarter', 'admin-entry-quarter', '表B · 教管评价。须评价全部在岗老师。签核通过后按份计入教管 50%。'],
@@ -3095,19 +3235,20 @@
         const status = cov.complete
           ? `已评完全部 ${cov.total} 位在岗老师。`
           : `已评 ${cov.done} / ${cov.total} 位。须评完全部老师才算完成。`;
-        return `<button type="button" id="${id}" class="entry-card" onclick="chooseAdminEntry('${kind}')">
-          <div class="entry-kicker">${period.title}</div>
-          <p class="card-sub">${esc(period.hint)} · ${blurb}</p>
-          <p class="card-sub">${status}</p>
-        </button>`;
+        const pct = cov.total ? (cov.done / cov.total) * 100 : 0;
+        return renderPeriodCard({
+          id, onclick: `chooseAdminEntry('${kind}')`, headline: periodHeadline(period),
+          blurb: esc(blurb), status, pct, isOpen: open, whenLabel,
+          footnote: cov.excludedSelf ? '已排除本人回避' : '',
+        });
       }).join('');
       return `<div id="admin-entries">
         <div class="card">
           <h2 class="card-title">请选择教管评价入口</h2>
           <p class="card-sub">月评、季评、年评都使用现有表B（教管 50%），不是学员表A。三个周期都要评价全部在岗老师，评完一位不算完成。本人不能评价自己。已签核通过的月评、季评、年评按份平均，计入教管 50%。</p>
-          ${mgmtSubmissionsOpen() ? '' : '<p class="card-sub">教管评价尚未开放。开始时间为北京时间 2026-12-14 00:00。到期后可提交月评、季评、年评表B。规培医生表A仍自北京时间 2026-12-25 00:00 起提交。</p>'}
+          ${open ? '' : '<p class="card-sub">教管评价尚未开放。开始时间为北京时间 2026-12-14 00:00。到期后可提交月评、季评、年评表B。规培医生表A仍自北京时间 2026-12-25 00:00 起提交。</p>'}
         </div>
-        ${cards}
+        <div class="period-grid">${cards}</div>
       </div>`;
     }
 
@@ -3239,7 +3380,7 @@
           <div>
             <div class="conv-box">
               <div><div style="font-size:12px;color:var(--muted);">${isUnscoredSuperRaw(rawShown) ? '本月未被督导' : '百分制原分'}</div><div class="conv-val">${isUnscoredSuperRaw(rawShown) ? '未督导' : `${esc(rawShown)}分`}</div></div>
-              <div style="text-align:right;"><div style="font-size:12px;color:var(--muted);">折算至 15 分</div><div class="conv-res">${score.c5} <span style="font-size:14px;">/ 15</span></div></div>
+              <div style="text-align:right;"><div style="font-size:12px;color:var(--muted);">折算至 15 分</div><div class="conv-res">${Number(score.c5).toFixed(1)} <span style="font-size:14px;">/ 15</span></div></div>
             </div>
             <p class="card-sub">${floorHint}</p>
             <div class="field"><label>或直接录入百分制总分（0–100，或 0–15，或未评分）</label><input id="tc-super-raw" name="super_raw" type="text" value="${esc(isUnscoredSuperRaw(rawShown) ? '' : rawShown)}" placeholder="例如 93" ${both || !canEdit ? 'disabled' : ''}/></div>
@@ -3693,12 +3834,25 @@
 
       const viewTc = editorScoringRecord(existingTc, periodKind);
       const initComp = computeTableC(tcSelectedFid, viewTc);
+      const savedForStatus = readAdminTableC(tcSelectedFid, periodKind);
+      const mgmtOpenNow = mgmtSubmissionsOpen();
+      const neutralTop = !mgmtOpenNow || !savedForStatus;
+      const previewClass = neutralTop ? 'pill-muted' : 'pill-primary';
+      const previewText = neutralTop
+        ? '尚未录入 · 待开放'
+        : `模块实时测算：总计 ${initComp.total.toFixed(1)} / 100（${initComp.verdict}）`;
+      const submitLockedReason = !mgmtOpenNow
+        ? `尚未开放，北京时间 ${beijingOpenLabel(MGMT_EVAL_OPEN_AT)} 起可提交`
+        : (!canEditCurMod ? '只读，仅模块责任人或基地主任、科教科可修改' : '');
+      const submitBtnHtml = submitLockedReason
+        ? `<button type="submit" class="btn" disabled title="${esc(submitLockedReason)}">${esc(submitLockedReason)}</button>`
+        : '<button type="submit" class="btn btn-primary">保存本模块评分（不覆盖他人分工数据）</button>';
       const periodBanner = `
         <div id="admin-period-progress" class="card">
           <div class="card-hdr">
             <div>
-              <h2 class="card-title">${period.title} · 表B</h2>
-              <p class="card-sub">${esc(period.hint)}。须评完全部 ${cov.total} 位在岗老师。已评 <strong>${cov.done}</strong> 位，还剩 <strong>${cov.missing.length}</strong> 位。评完一位不算完成。</p>
+              <h2 class="card-title">${esc(periodHeadline(period))} · 表B</h2>
+              <p class="card-sub">${esc(period.hint)}。须评完全部 ${cov.total} 位在岗老师。已评 <strong>${cov.done}</strong> 位，还剩 <strong>${cov.missing.length}</strong> 位。评完一位不算完成。${cov.excludedSelf ? '已排除本人回避。' : ''}</p>
             </div>
             <button type="button" id="back-admin-entries" class="btn btn-soft" onclick="backToAdminEntries()">返回月评、季评、年评</button>
           </div>
@@ -3740,7 +3894,7 @@
                       <span class="pill pill-muted">${esc(comp.recusalReq)}</span>
                       <span class="pill ${comp.missingEvidence?'pill-warning':'pill-primary'}">拟计 ${comp.total.toFixed(1)} 分（${esc(comp.verdict)}）</span>
                       <div style="margin-top:5px;">${signHtml}</div>
-                      <div style="font-size:12px;color:var(--muted);margin-top:4px;">全组依据(R列)：${esc(comp.combinedNote || '⚠️ 暂缺依据')}</div>
+                      <div style="font-size:12px;color:var(--muted);margin-top:4px;">全组依据：${esc(comp.combinedNote || '暂缺依据')}</div>
                     </div>
                     <div class="btn-row">
                       <button onclick="reviewTableC(${fid}, 'approved')" class="btn btn-sm btn-success">签核通过</button>
@@ -3784,7 +3938,7 @@
                 <strong>当前模块责任人：${esc(fmtFaculty(curOwner))}</strong>
                 <span class="pill ${canEditCurMod ? 'pill-success' : 'pill-muted'}" style="margin-left:6px;">${canEditCurMod ? '您有权限录入/编辑' : '只读预览（仅模块责任人或基地主任/科教科可改）'}</span>
               </div>
-              <span class="pill pill-primary" id="tc-mod-preview">模块实时测算：总计 ${initComp.total.toFixed(1)} / 100（${esc(initComp.verdict)}）</span>
+              <span class="pill ${previewClass}" id="tc-mod-preview">${esc(previewText)}</span>
             </div>
 
             <form id="f-tc-mod" class="form-grid">
@@ -3795,7 +3949,7 @@
               ${modFormFields}
               <div class="full-col row-between">
                 <span style="font-size:12px;color:var(--muted);">当前复核要求：<strong>${esc(initComp.recusalReq)}</strong></span>
-                <button type="submit" class="btn btn-primary" ${canEditCurMod?'':'disabled'}>保存本模块评分（不覆盖他人分工数据）</button>
+                ${submitBtnHtml}
               </div>
             </form>
           `}
@@ -3803,7 +3957,7 @@
 
         <div class="card">
           <div class="card-hdr">
-            <div><h3 class="card-title">表B · 客观细化考核与分工汇总总表（16位）</h3><p class="card-sub">6 大模块直合 100 分（非教管会议=0分上限95）· R列自动汇集全组 5 位成员依据</p></div>
+            <div><h3 class="card-title">表B · 客观细化考核与分工汇总总表（${active.length}位）</h3><p class="card-sub">6 大模块直合 100 分（非教管会议=0分上限95）· 自动汇集全组依据</p></div>
           </div>
           <div class="table-wrap">
             <table>
@@ -3832,7 +3986,7 @@
                       <td class="num">${c.c2.toFixed(1)}${tc?.sched_status==='客观未排课'?' <span class="pill pill-muted" style="font-size:10px;">兜底</span>':''}</td>
                       <td class="num">${c.c3.toFixed(1)}</td>
                       <td class="num">${c.c4.toFixed(1)}</td>
-                      <td class="num">${(c.supDetail && c.supDetail.mode === 'period_avg') ? Number(c.c5).toFixed(1) : c.c5}${(c.supDetail && c.supDetail.mode === 'period_avg') ? '' : ((tc && (!tc.super_raw || tc.super_raw==='未评分' || tc.super_raw==='未抽检'))?' <span class="pill pill-muted" style="font-size:10px;">兜底</span>':'')}</td>
+                      <td class="num">${Number(c.c5).toFixed(1)}${(c.supDetail && c.supDetail.mode === 'period_avg') ? '' : ((tc && (!tc.super_raw || tc.super_raw==='未评分' || tc.super_raw==='未抽检'))?' <span class="pill pill-muted" style="font-size:10px;">兜底</span>':'')}</td>
                       <td class="num">${c.c6.toFixed(1)}</td>
                       <td class="num"><strong>${c.total.toFixed(1)}</strong></td>
                       <td><span class="pill ${vCls}">${esc(c.verdict)}</span></td>
@@ -3853,6 +4007,13 @@
       const modForm = document.getElementById('f-tc-mod');
       if (modForm) {
         const updateLivePreview = () => {
+          const pv = document.getElementById('tc-mod-preview');
+          if (!pv) return;
+          if (!mgmtSubmissionsOpen() || (!savedForStatus && !modForm.dataset.touched)) {
+            pv.className = 'pill pill-muted';
+            pv.textContent = '尚未录入 · 待开放';
+            return;
+          }
           const fd = new FormData(modForm);
           const draft = editorScoringRecord({ ...existingTc }, periodKind);
           for (const [k, v] of fd.entries()) {
@@ -3863,11 +4024,11 @@
             }
           }
           const c = computeTableC(tcSelectedFid, draft);
-          const pv = document.getElementById('tc-mod-preview');
-          if (pv) pv.textContent = `实时测算：总计 ${c.total.toFixed(1)} / 100（${c.verdict}）`;
+          pv.className = 'pill pill-primary';
+          pv.textContent = `实时测算：总计 ${c.total.toFixed(1)} / 100（${c.verdict}）`;
         };
-        modForm.addEventListener('input', updateLivePreview);
-        modForm.addEventListener('change', updateLivePreview);
+        modForm.addEventListener('input', () => { modForm.dataset.touched = '1'; updateLivePreview(); });
+        modForm.addEventListener('change', () => { modForm.dataset.touched = '1'; updateLivePreview(); });
 
         modForm.onsubmit = (e) => {
           e.preventDefault();
@@ -4055,6 +4216,7 @@
       });
     }
 
+    let rosterAddOpen = false;
     function renderRosterView(root) {
       root.innerHTML = `
         <div class="card">
@@ -4063,17 +4225,27 @@
               <h2 class="card-title">${ICO.users} 动态师资名册与工号（在岗 ${DB.roster.filter(f=>f.status==='active').length} 位）</h2>
               <p class="card-sub">账号即工号，初始密码 88888888；仅 7 位授权教管成员拥有全科权限，其余 9 位为普通带教老师权限。</p>
             </div>
+            <button type="button" id="roster-add-toggle" class="btn btn-soft" aria-expanded="${rosterAddOpen ? 'true' : 'false'}">${rosterAddOpen ? '收起新增表单' : '新增师资'}</button>
           </div>
-          <form id="f-add" class="form-grid" style="margin-bottom:14px;">
+          <div class="filter-bar" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px;">
+            <input id="roster-search" type="search" placeholder="搜索工号或姓名" aria-label="搜索工号或姓名" style="flex:1 1 180px;max-width:280px;min-height:42px;padding:7px 12px;border:1px solid var(--border);border-radius:11px;background:var(--surface-2);font-size:14px;"/>
+            <select id="roster-role" class="ui-select" aria-label="按角色筛选" style="min-height:42px;border:1px solid var(--border);border-radius:11px;font-size:13.5px;">
+              <option value="all">全部角色</option>
+              <option value="admin">教管全权限</option>
+              <option value="teacher">带教老师</option>
+            </select>
+            <span id="roster-filter-count" style="font-size:12px;color:var(--muted);"></span>
+          </div>
+          <form id="f-add" class="form-grid ${rosterAddOpen ? '' : 'hidden'}" style="margin-bottom:14px;">
             <div class="field"><label>工号 *</label><input name="emp_code" required placeholder="如 2023001"/></div>
             <div class="field"><label>姓名 *</label><input name="name" required placeholder="师资姓名"/></div>
             <div class="field"><label>职称</label><select name="title"><option value="主治医师">主治医师</option><option value="副主任医师">副主任医师</option><option value="主任医师">主任医师</option></select></div>
             <div class="field"><label>在岗月数</label><input name="months" type="number" min="1" max="12" value="12"/></div>
             <div class="field" style="justify-content:flex-end;"><button type="submit" class="btn btn-primary">+ 新增师资</button></div>
           </form>
-          <div class="grid-2">
+          <div class="grid-2" id="roster-list">
             ${DB.roster.map(f => `
-              <div class="item-box row-between">
+              <div class="item-box row-between" data-search="${esc((f.emp_code + ' ' + f.name + ' ' + f.title + ' ' + f.role_label).toLowerCase())}" data-role="${f.system_role === 'teacher' ? 'teacher' : 'admin'}">
                 <div>
                   <strong class="col-faculty">${esc(fmtFaculty(f))}</strong>
                   <div style="font-size:12px;color:var(--muted);">${esc(f.title)} · ${esc(f.role_label)} · 在岗${f.active_months}月</div>
@@ -4081,7 +4253,7 @@
                 <div class="btn-row">
                   <button onclick="editFacultyCode(${f.id})" class="btn btn-sm">改工号</button>
                   <button onclick="cycleMonths(${f.id})" class="btn btn-sm">调月数</button>
-                  <button onclick="resetFacultyPw(${f.id})" class="btn btn-sm">重置密码</button>
+                  <button onclick="resetFacultyPw(${f.id})" class="btn btn-sm btn-warn-soft">重置密码</button>
                   <button onclick="toggleStatus(${f.id})" class="btn btn-sm ${f.status==='active'?'btn-success':''}">${f.status==='active'?'在岗':'停用'}</button>
                 </div>
               </div>
@@ -4089,6 +4261,33 @@
           </div>
         </div>
       `;
+      const addToggle = document.getElementById('roster-add-toggle');
+      const addForm = document.getElementById('f-add');
+      if (addToggle && addForm) {
+        addToggle.onclick = () => {
+          rosterAddOpen = !rosterAddOpen;
+          addForm.classList.toggle('hidden', !rosterAddOpen);
+          addToggle.textContent = rosterAddOpen ? '收起新增表单' : '新增师资';
+          addToggle.setAttribute('aria-expanded', rosterAddOpen ? 'true' : 'false');
+        };
+      }
+      const rosterSearch = document.getElementById('roster-search');
+      const rosterRole = document.getElementById('roster-role');
+      const rosterCount = document.getElementById('roster-filter-count');
+      const applyRosterFilter = () => {
+        const q = (rosterSearch?.value || '').trim().toLowerCase();
+        const role = rosterRole?.value || 'all';
+        let shown = 0;
+        document.querySelectorAll('#roster-list .item-box').forEach(card => {
+          const okQ = !q || (card.dataset.search || '').includes(q);
+          const okR = role === 'all' || card.dataset.role === role;
+          card.style.display = (okQ && okR) ? '' : 'none';
+          if (okQ && okR) shown++;
+        });
+        if (rosterCount) rosterCount.textContent = (q || role !== 'all') ? `已筛选 ${shown} / ${DB.roster.length} 位` : '';
+      };
+      rosterSearch?.addEventListener('input', applyRosterFilter);
+      rosterRole?.addEventListener('change', applyRosterFilter);
       document.getElementById('f-add').onsubmit = (e) => {
         e.preventDefault();
         const fd = new FormData(e.target);
@@ -4147,6 +4346,9 @@
       const monthlyCount = r.monthlyVaCount || 0;
       const resComms = monthlyCount >= 3 ? DB.tableA.filter(x => x.fid === r.id && x.valid && isMonthlyTableA(x) && x.comments).map(x => x.comments) : [];
       const tc = r.tcComp;
+      const planText = (r.effA == null && r.mgmtScore == null)
+        ? '核心维度尚未齐备。对照表A四维与表B六模块，等评分齐备后锁定低于基准的项目。'
+        : `对照当前学员评价 ${f1(r.effA)} 与教管评价 ${f1(r.mgmtScore)}，锁定低于基准的项目。`;
 
       root.innerHTML = `
         <div class="card">
@@ -4157,24 +4359,33 @@
               <div>${gradeBadge(r.grade)} <span style="font-size:12px;color:var(--muted);margin-left:4px;">${esc(r.action)}</span></div>
             </div>
           </div>
-          <div class="grid-2" style="align-items:center;">
-            <div>
+          <div class="grid-2 pdca-cols">
+            <div class="pdca-col">
               <div class="item-box"><strong>表A · 规培学员评价 (50%)</strong>：<strong class="num">${f1(r.effA)}</strong>（有效 ${r.vaCount} 份${r.dataInsuff ? ' · 数据不足按中位数替代且不得评优' : ''}）</div>
               <div class="item-box">
                 <strong>表B · 教管考核评分 (50%)</strong>：<strong class="num">${f1(r.mgmtScore)}</strong>（状态：${esc(r.tcStatus==='approved'?'已通过':r.tcStatus==='rejected'?'已退回':r.tcStatus==='missing'?'待录入':'待交叉复核')} · 否决：${r.veto ? '是' : '否'}）
-                <div style="font-size:12px;color:var(--muted);margin-top:4px;">师德 ${tc.c1}/10 · 活动 ${tc.c2}/30 · 规范考 ${tc.c3}/30 · 会议 ${tc.c4}/5 · 督导 ${tc.c5}/15 · 教研 ${tc.c6}/10</div>
+                <div style="font-size:12px;color:var(--muted);margin-top:4px;">师德 ${tc.c1}/10 · 活动 ${tc.c2}/30 · 规范考 ${tc.c3}/30 · 会议 ${tc.c4}/5 · 督导 ${Number(tc.c5).toFixed(1)}/15 · 教研 ${tc.c6}/10</div>
               </div>
+              ${r.warns.length ? `<div class="item-box pill-warning"><strong>改进提示：</strong>${esc(r.warns.join('；'))}</div>` : ''}
+              ${r.tcNote ? `<div class="item-box"><strong>全组教管督导与扣分依据：</strong>${esc(r.tcNote)}</div>` : ''}
             </div>
-            <div>${radarSvg(r)}</div>
+            <div class="pdca-col">
+              <div class="item-box pdca-radar">${radarSvg(r)}</div>
+            </div>
           </div>
-          ${r.warns.length ? `<div class="item-box pill-warning" style="margin-top:8px;"><strong>改进提示：</strong>${esc(r.warns.join('；'))}</div>` : ''}
-          ${r.tcNote ? `<div class="item-box" style="margin-top:8px;"><strong>全组教管督导与扣分依据(R列)：</strong>${esc(r.tcNote)}</div>` : ''}
-          <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border-soft);">
-            <strong style="font-size:13px;">规培学员匿名建议（有效份数≥3合并释放）</strong>
-            <ul style="margin:6px 0 0;padding-left:18px;font-size:13px;color:var(--muted);">
-              ${monthlyCount < 3 ? '<li>有效月评少于 3 份，按匿名防报复规则暂不展示单条原话。</li>' : (resComms.length ? resComms.map(c=>`<li>${esc(c)}</li>`).join('') : '<li>暂无文字建议</li>')}
-            </ul>
-          </div>
+        </div>
+        <div class="card">
+          <div class="card-hdr"><h3 class="card-title">PDCA 持续改进要点</h3></div>
+          <div class="pdca-point item-box"><span class="pdca-mark">P</span><div><strong>Plan</strong><div style="color:var(--muted);margin-top:2px;">${planText}</div></div></div>
+          <div class="pdca-point item-box"><span class="pdca-mark">D</span><div><strong>Do</strong><div style="color:var(--muted);margin-top:2px;">按月评督导落实教学查房、病例讨论和床旁反馈。</div></div></div>
+          <div class="pdca-point item-box"><span class="pdca-mark">C</span><div><strong>Check</strong><div style="color:var(--muted);margin-top:2px;">用季评和年评回看均分、等级和加权总分是否变化。</div></div></div>
+          <div class="pdca-point item-box"><span class="pdca-mark">A</span><div><strong>Act</strong><div style="color:var(--muted);margin-top:2px;">${r.warns.length ? esc(r.warns.join('；')) : '把匿名建议里的共性问题写进下一轮带教安排。'}</div></div></div>
+        </div>
+        <div class="card">
+          <div class="card-hdr"><div><h3 class="card-title">匿名建议</h3><p class="card-sub">满 3 份有效月评后合并展示，不展示单条原话来源。</p></div></div>
+          <ul style="margin:0;padding-left:18px;font-size:13px;color:var(--muted);">
+            ${monthlyCount < 3 ? '<li>有效月评少于 3 份，匿名建议暂不展示。</li>' : (resComms.length ? resComms.map(c=>`<li>${esc(c)}</li>`).join('') : '<li>暂无匿名建议。</li>')}
+          </ul>
         </div>
       `;
     }
@@ -4194,15 +4405,19 @@
           <div class="btn-row" style="margin-bottom:12px;">
             <button onclick="downloadJson()" class="btn btn-primary">导出安全 JSON 同步包（不含密码）</button>
             <label class="btn btn-success">合并导入多端填报包(JSON)<input type="file" accept=".json" multiple onchange="mergeJsonFiles(event)" class="hidden"/></label>
-            <label class="btn">整库覆盖导入 JSON<input type="file" accept=".json" onchange="importJson(event)" class="hidden"/></label>
             <button onclick="downloadCsv('full')" class="btn">导出年度汇总 CSV</button>
             <button onclick="downloadCsv('honor_roll')" class="btn">导出科内评优公示 CSV</button>
             <button onclick="downloadCsv('anonymized')" class="btn">导出完全脱敏 CSV</button>
             <button onclick="downloadMd()" class="btn">导出 AKB 脱敏 MD</button>
           </div>
-          <div class="btn-row" style="padding-top:10px;border-top:1px solid var(--border-soft);">
-            <button onclick="clearDemoData()" class="btn btn-sm btn-danger">重置为初始状态（清空全部评分 · 保留16位名册）</button>
-            <button onclick="resetDemoData()" class="btn btn-sm">载入演练示例数据（仅规则试算）</button>
+          <div class="danger-zone">
+            <h3 class="danger-zone-title">高危维护区</h3>
+            <p class="card-sub">整库覆盖、清空评分和载入演练会改动已有评分。确认后再执行，日常同步不要用这里的按钮。</p>
+            <div class="btn-row">
+              <label class="btn btn-danger">整库覆盖导入 JSON<input type="file" accept=".json" onchange="importJson(event)" class="hidden"/></label>
+              <button onclick="clearDemoData()" class="btn btn-danger">重置清空评分</button>
+              <button onclick="resetDemoData()" class="btn btn-danger">载入演练数据</button>
+            </div>
           </div>
         </div>
       `;
