@@ -428,6 +428,35 @@
     }
     .meta-grid-2 { display: grid; grid-template-columns: 1fr; gap: 8px; margin-bottom: 12px; }
     @media (min-width: 700px) { .meta-grid-2 { grid-template-columns: 1fr 1fr; } }
+    .sup-assist-box {
+      border: 1px solid rgba(8, 145, 178, 0.28); border-radius: 14px;
+      background: #F8FBFC; padding: 12px; margin-bottom: 12px;
+    }
+    .sup-preview-wrap {
+      margin-top: 8px; border-radius: 10px; overflow: hidden; border: 1px solid var(--border);
+      background: #FFFFFF; text-align: center;
+    }
+    .sup-preview-img {
+      display: block; max-width: 100%; max-height: 280px; width: auto; height: auto;
+      margin: 0 auto; object-fit: contain; cursor: zoom-in;
+    }
+    .sup-preview-img.is-zoomed { max-height: none; cursor: zoom-out; }
+    .sup-pdf-frame-wrap { display: none; }
+    @media (min-width: 560px) { .sup-pdf-frame-wrap { display: block; } }
+    .sup-preview-pdf {
+      width: 100%; height: 280px; border: 0; display: block; background: #FFFFFF;
+    }
+    .sup-ocr-box {
+      margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border);
+    }
+    .sup-ocr-box textarea {
+      width: 100%; min-height: 78px; padding: 8px 10px; font-size: 13px; line-height: 1.5;
+      border: 1px solid var(--border); border-radius: var(--r-ctrl); background: #FFFFFF;
+      color: var(--text); resize: vertical; font-family: inherit;
+    }
+    .form-item-card.is-missing {
+      border-color: #F59E0B; background: #FFFBEB;
+    }
     @media (max-width: 420px) {
       .wrap { padding-left: 8px; padding-right: 8px; }
       .hdr-title { font-size: 14px; }
@@ -3455,11 +3484,11 @@
         <div class="full-col sup-layout">
           <div>
             <div class="upload-zone">
-              <div style="font-weight:800;color:var(--navy);">上传督导评分表（读取各项分数和评价内容）</div>
-              <p class="card-sub">支持 CSV、TXT、TSV、Markdown 表格、JSON，以及 Excel（.xlsx）。上传后生成教学查房或病例讨论督导表并保存。只读到总分，或读不出评价内容时，不会生成表格。</p>
+              <div style="font-weight:800;color:var(--navy);">上传督导评分表（支持多格式识别）</div>
+              <p class="card-sub">支持 Excel（.xlsx / .xls）、.ods、CSV / TSV / Markdown / JSON、Word（.docx）、HTML 表格、PDF（文字版自动读取，扫描件原件对照录入），以及评分表图片（原图对照 + 粘贴识别文字自动填入）。</p>
               <div class="btn-row" style="justify-content:center;">
-                <label class="btn btn-primary btn-sm" style="cursor:pointer;">选择评分表
-                  <input id="tc-super-file" type="file" accept=".csv,.txt,.tsv,.json,.md,.xlsx" style="display:none;" ${disabled} onchange="tcHandleSupervisionUpload(event)">
+                <label class="btn btn-primary btn-sm" style="cursor:pointer;">选择评分表（多格式）
+                  <input id="tc-super-file" type="file" accept=".xlsx,.xls,.ods,.csv,.tsv,.txt,.md,.json,.docx,.html,.htm,.pdf,image/*,.png,.jpg,.jpeg,.webp,.bmp,.gif,.heic,.svg" style="display:none;" ${disabled} onchange="tcHandleSupervisionUpload(event)">
                 </label>
                 <button type="button" class="btn btn-sm" onclick="downloadSupervisionTemplate('rounds')" ${disabled}>下载教学查房模板</button>
                 <button type="button" class="btn btn-sm" onclick="downloadSupervisionTemplate('caseDisc')" ${disabled}>下载病例讨论模板</button>
@@ -3515,12 +3544,23 @@
       supViewMonth = String(value || '');
       renderAll();
     }
-    function readSupervisionUpload(file) {
-      const name = file && file.name || '';
-      if (/\.xlsx$/i.test(name)) {
-        return file.arrayBuffer().then(buf => parseSupervisionSpreadsheet({ fileName: name, bytes: buf }));
+    function readSupervisionUpload(file, preferredFormKey) {
+      const name = (file && file.name) || '';
+      const mime = (file && file.type) || '';
+      if (typeof file.arrayBuffer === 'function') {
+        return file.arrayBuffer().then(buf => parseSupervisionSpreadsheet({
+          fileName: name,
+          mimeType: mime,
+          bytes: buf,
+          preferredFormKey: preferredFormKey || '',
+        }));
       }
-      return file.text().then(text => parseSupervisionSpreadsheet({ fileName: name, text }));
+      return file.text().then(text => parseSupervisionSpreadsheet({
+        fileName: name,
+        mimeType: mime,
+        text,
+        preferredFormKey: preferredFormKey || '',
+      }));
     }
     function saveGeneratedSupervisionForms(parsedForms, file) {
       const texts = [];
@@ -3600,11 +3640,17 @@
         renderAll();
       });
     }
+    function revokeSupPreviewUrl() {
+      if (supModal && supModal.sourcePreview && supModal.sourcePreview.url) {
+        try { URL.revokeObjectURL(supModal.sourcePreview.url); } catch (_) {}
+      }
+    }
     function openSupervisionFormModal(formKey) {
       if (currentAdminKind() !== 'month') return;
       if (!canEditSupervisionNow()) return toast('权限隔离：仅该模块责任人或基地主任/科教科可录入', 'err');
       const meta = SUPERVISION_FORMS[formKey];
       if (!meta) return;
+      revokeSupPreviewUrl();
       const monthKey = beijingPeriod('month').key;
       const tc = readAdminTableC(tcSelectedFid, 'month') || {};
       const existing = tc.super_forms && tc.super_forms[monthKey] && tc.super_forms[monthKey][formKey];
@@ -3619,8 +3665,161 @@
         scores: existing && Array.isArray(existing.scores) && existing.scores.length === meta.items.length ? existing.scores.slice() : meta.items.map(() => ''),
         remarks: existing && Array.isArray(existing.remarks) && existing.remarks.length === meta.items.length ? existing.remarks.slice() : meta.items.map(() => ''),
         summary: (existing && existing.summary) || '',
+        ocrText: '',
+        pendingFile: null,
+        sourcePreview: null,
       };
       renderSupervisionFormModal();
+    }
+    function applyDraftToSupModal(draft, meta) {
+      if (!supModal || !draft) return;
+      if (draft.date) supModal.date = draft.date;
+      if (draft.topic) supModal.topic = draft.topic;
+      if (draft.speaker) supModal.speaker = draft.speaker;
+      if (draft.supervisor) supModal.supervisor = draft.supervisor;
+      if (draft.summary) supModal.summary = draft.summary;
+      if (Array.isArray(draft.scores) && draft.scores.length === meta.items.length) {
+        draft.scores.forEach((v, i) => {
+          if (v !== '' && v != null) supModal.scores[i] = v;
+        });
+      }
+      if (Array.isArray(draft.remarks) && draft.remarks.length === meta.items.length) {
+        draft.remarks.forEach((v, i) => {
+          if (v) supModal.remarks[i] = v;
+        });
+      }
+    }
+    function openSupervisionAssistedModal(file, parsed, lockedFormKey) {
+      const formKey = lockedFormKey || (parsed && parsed.draft && parsed.draft.formKey) || (parsed && parsed.detectedFormKey) || 'rounds';
+      const meta = SUPERVISION_FORMS[formKey] || SUPERVISION_FORMS.rounds;
+      const monthKey = beijingPeriod('month').key;
+      const tc = readAdminTableC(tcSelectedFid, 'month') || {};
+      const existing = tc.super_forms && tc.super_forms[monthKey] && tc.super_forms[monthKey][formKey];
+      const fac = DB.roster.find(f => f.id === tcSelectedFid);
+      const keepMeta = (supModal && supModal.mode === 'edit' && supModal.formKey === formKey) ? supModal : null;
+
+      revokeSupPreviewUrl();
+      const lower = String((file && file.name) || '').toLowerCase();
+      const mime = String((file && file.type) || '').toLowerCase();
+      let kind = 'file';
+      if (/\.(png|jpe?g|gif|webp|bmp|heic|heif|svg)$/.test(lower) || mime.startsWith('image/')) kind = 'image';
+      else if (/\.pdf$/.test(lower) || mime === 'application/pdf') kind = 'pdf';
+      let url = '';
+      if (file && (kind === 'image' || kind === 'pdf') && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+        try { url = URL.createObjectURL(file); } catch (_) {}
+      }
+
+      supModal = {
+        mode: 'edit',
+        formKey: meta.key,
+        date: (keepMeta && keepMeta.date) || (existing && existing.date) || new Date().toISOString().slice(0, 10),
+        topic: (keepMeta && keepMeta.topic) || (existing && existing.topic) || '',
+        speaker: (keepMeta && keepMeta.speaker) || (existing && existing.speaker) || (fac ? `${fac.name}（${fac.emp_code}）` : ''),
+        supervisor: (keepMeta && keepMeta.supervisor) || (existing && existing.supervisor) || (currentActor ? currentActor.name : ''),
+        scores: (keepMeta && keepMeta.scores && keepMeta.scores.length === meta.items.length)
+          ? keepMeta.scores.slice()
+          : (existing && Array.isArray(existing.scores) && existing.scores.length === meta.items.length ? existing.scores.slice() : meta.items.map(() => '')),
+        remarks: (keepMeta && keepMeta.remarks && keepMeta.remarks.length === meta.items.length)
+          ? keepMeta.remarks.slice()
+          : (existing && Array.isArray(existing.remarks) && existing.remarks.length === meta.items.length ? existing.remarks.slice() : meta.items.map(() => '')),
+        summary: (keepMeta && keepMeta.summary) || (existing && existing.summary) || '',
+        ocrText: '',
+        pendingFile: file || null,
+        sourcePreview: {
+          kind,
+          url,
+          name: (file && file.name) || '原件',
+          size: (file && file.size) || 0,
+          notice: (parsed && parsed.error) || '',
+          missingNos: parsed && parsed.draft ? parsed.draft.missingNos : [],
+          allowFormSwitch: !lockedFormKey,
+        },
+      };
+      if (parsed && parsed.draft && parsed.draft.formKey === meta.key) {
+        applyDraftToSupModal(parsed.draft, meta);
+      }
+      renderSupervisionFormModal();
+    }
+    async function switchSupAssistedForm(nextKey) {
+      if (!supModal || supModal.mode !== 'edit' || supModal.formKey === nextKey) return;
+      const meta = SUPERVISION_FORMS[nextKey];
+      if (!meta) return;
+      const prev = supModal;
+      supModal = {
+        ...prev,
+        formKey: nextKey,
+        scores: meta.items.map(() => ''),
+        remarks: meta.items.map(() => ''),
+      };
+      if (supModal.sourcePreview) {
+        supModal.sourcePreview = { ...supModal.sourcePreview, missingNos: meta.items.map(it => it.no) };
+      }
+      if (supModal.ocrText && supModal.ocrText.trim()) {
+        await applySupervisionOcrPaste(true);
+        return;
+      }
+      renderSupervisionFormModal();
+    }
+    function toggleSupPreviewZoom(imgEl) {
+      if (imgEl) imgEl.classList.toggle('is-zoomed');
+    }
+    async function applySupervisionOcrPaste(silentEmpty) {
+      if (!supModal || supModal.mode === 'view') return;
+      const ta = document.getElementById('sup-ocr-paste');
+      const text = ta ? ta.value : (supModal.ocrText || '');
+      supModal.ocrText = text;
+      if (!text.trim()) {
+        if (!silentEmpty) toast('请先在文本框中粘贴从图片、微信或 PDF 提取的评分表文字', 'warn');
+        return;
+      }
+      const meta = SUPERVISION_FORMS[supModal.formKey];
+      const parsed = await parseSupervisionSpreadsheet({
+        fileName: 'ocr.txt',
+        text,
+        preferredFormKey: supModal.formKey,
+      });
+      if (parsed && parsed.ok && Array.isArray(parsed.forms) && parsed.forms.length) {
+        const picked = parsed.forms.find(x => x.formKey === supModal.formKey) || parsed.forms[0];
+        if (picked.formKey !== supModal.formKey && supModal.sourcePreview && supModal.sourcePreview.allowFormSwitch) {
+          const targetMeta = SUPERVISION_FORMS[picked.formKey];
+          supModal.formKey = picked.formKey;
+          supModal.scores = targetMeta.items.map(() => '');
+          supModal.remarks = targetMeta.items.map(() => '');
+          applyDraftToSupModal(picked.entry, targetMeta);
+          supModal.sourcePreview = { ...supModal.sourcePreview, missingNos: [], notice: `已自动识别全部 ${targetMeta.items.length} 项（${targetMeta.btnLabel}），请核对无误后点击「保存并折算得分」。` };
+        } else {
+          applyDraftToSupModal(picked.entry, meta);
+          if (supModal.sourcePreview) {
+            supModal.sourcePreview = { ...supModal.sourcePreview, missingNos: [], notice: `已自动识别全部 ${meta.items.length} 项得分与评价内容，请核对后点击「保存并折算得分」。` };
+          }
+        }
+        renderSupervisionFormModal();
+        toast(`已自动识别全部 ${SUPERVISION_FORMS[supModal.formKey].items.length} 项得分，请核对后保存！`);
+        return;
+      }
+      if (parsed && parsed.draft) {
+        const targetKey = (parsed.draft.formKey !== supModal.formKey && supModal.sourcePreview && supModal.sourcePreview.allowFormSwitch)
+          ? parsed.draft.formKey
+          : supModal.formKey;
+        const targetMeta = SUPERVISION_FORMS[targetKey];
+        if (targetKey !== supModal.formKey) {
+          supModal.formKey = targetKey;
+          supModal.scores = targetMeta.items.map(() => '');
+          supModal.remarks = targetMeta.items.map(() => '');
+        }
+        applyDraftToSupModal(parsed.draft, targetMeta);
+        if (supModal.sourcePreview) {
+          supModal.sourcePreview = {
+            ...supModal.sourcePreview,
+            missingNos: parsed.draft.missingNos || [],
+            notice: parsed.error || '',
+          };
+        }
+        renderSupervisionFormModal();
+        toast(`已识别 ${parsed.draft.recognizedCount} / ${targetMeta.items.length} 项得分，请补齐标黄项后保存`, 'warn');
+        return;
+      }
+      toast((parsed && parsed.error) || '未从粘贴文本中识别出对应评分项目，请直接对照原件填写下方分值', 'warn');
     }
     function supModalTotal() {
       if (!supModal) return 0;
@@ -3637,6 +3836,41 @@
       const converted = convertSuperRawTo15(total);
       const missing = viewing ? supModal.scores.filter(value => value === '' || value == null).length : 0;
       const who = viewing ? `<p class="card-sub">被评师资 ${esc(supModal.facultyLabel || '')} · ${esc(supModal.monthKey || '')} · 只读，下载不会修改评分</p>` : '';
+      const sp = supModal.sourcePreview;
+      const missingSet = new Set((sp && Array.isArray(sp.missingNos) && sp.missingNos.length) ? sp.missingNos : []);
+      const ocrBlockHtml = `
+        <div class="sup-ocr-box">
+          <div style="font-size:12.5px;font-weight:700;color:var(--navy);margin-bottom:4px;">粘贴识别文字一键自动填表（手机相册 / 微信长按「提取文字」或 PDF 复制文本）</div>
+          <textarea id="sup-ocr-paste" placeholder="在此粘贴从图片、微信或 PDF 提取的整段文字（包含序号、得分与评语），点击下方按钮即可自动填入各题得分…">${esc(supModal.ocrText || '')}</textarea>
+          <div class="btn-row" style="margin-top:6px;">
+            <button type="button" id="sup-ocr-apply" class="btn btn-sm btn-primary" onclick="applySupervisionOcrPaste()">自动识别并填入表单</button>
+          </div>
+        </div>`;
+      let assistHtml = '';
+      if (!viewing && sp) {
+        const formSwitchHtml = sp.allowFormSwitch ? `
+          <div class="btn-row" style="margin:6px 0 8px;">
+            <button type="button" class="btn btn-sm ${supModal.formKey === 'rounds' ? 'btn-primary' : ''}" onclick="switchSupAssistedForm('rounds')">教学查房 (21项)</button>
+            <button type="button" class="btn btn-sm ${supModal.formKey === 'caseDisc' ? 'btn-primary' : ''}" onclick="switchSupAssistedForm('caseDisc')">病例讨论 (19项)</button>
+          </div>` : '';
+        let previewBody = '';
+        if (sp.kind === 'image' && sp.url) {
+          previewBody = `<div class="sup-preview-wrap"><img id="sup-preview-img" class="sup-preview-img" src="${sp.url}" alt="督导评分表原图预览" onclick="toggleSupPreviewZoom(this)"/></div><p class="card-sub" style="margin-top:4px;">提示：点击原图可放大查看细节；尚未生成督导表，请核对后点底部「保存并折算得分」。</p>`;
+        } else if (sp.kind === 'pdf' && sp.url) {
+          previewBody = `<div class="sup-preview-wrap sup-pdf-frame-wrap"><iframe class="sup-preview-pdf" src="${sp.url}" title="PDF 原件预览"></iframe></div><div class="btn-row" style="margin-top:6px;"><a class="btn btn-sm" href="${sp.url}" target="_blank" rel="noopener">在新窗口查看 PDF 原件</a></div>`;
+        }
+        assistHtml = `
+          <div id="sup-assist-box" class="sup-assist-box">
+            <div class="row-between">
+              <strong style="color:var(--navy);font-size:13.5px;">原件对照与识别辅助 · ${esc(sp.name)}</strong>
+              <span class="pill pill-warning">尚未生成 · 核对后保存</span>
+            </div>
+            ${sp.notice ? `<p class="card-sub" style="color:var(--warning);margin-top:4px;">${esc(sp.notice)}</p>` : ''}
+            ${formSwitchHtml}
+            ${previewBody}
+            ${ocrBlockHtml}
+          </div>`;
+      }
       card.innerHTML = `
         <div class="sup-modal-head">
           <div>
@@ -3648,12 +3882,14 @@
         </div>
         <div class="sup-modal-body">
           ${viewing ? '' : `<div class="upload-zone">
-            <div style="font-weight:800;color:var(--navy);">上传这张督导评分电子表格</div>
-            <p class="card-sub">读取各项分数和评价内容后，生成并保存系统里的${esc(meta.btnLabel)}表。读不出来会提示，不会当成已经生成。</p>
-            <label class="btn btn-primary btn-sm" style="cursor:pointer;">选择电子表格
-              <input id="sup-modal-file" type="file" accept=".csv,.txt,.tsv,.json,.md,.xlsx" style="display:none;" onchange="tcUploadIntoSupervisionForm(event)">
+            <div style="font-weight:800;color:var(--navy);">上传这张督导评分表（多格式识别 / 原件对照）</div>
+            <p class="card-sub">支持 .xlsx / .xls / .ods / .csv / .docx / .pdf / .html / 图片。表格与文字版自动解析填入；图片或扫描件将打开原件对照并支持粘贴提取文字一键填入。</p>
+            <label class="btn btn-primary btn-sm" style="cursor:pointer;">选择文件（表格 / PDF / 图片）
+              <input id="sup-modal-file" type="file" accept=".xlsx,.xls,.ods,.csv,.tsv,.txt,.md,.json,.docx,.html,.htm,.pdf,image/*,.png,.jpg,.jpeg,.webp,.bmp,.gif,.heic,.svg" style="display:none;" onchange="tcUploadIntoSupervisionForm(event)">
             </label>
           </div>`}
+          ${assistHtml}
+          ${(!viewing && !sp) ? `<details class="roster-fold" style="margin-bottom:12px;"><summary>也可以粘贴微信 / 相册 / PDF 提取文字一键填表</summary>${ocrBlockHtml}</details>` : ''}
           ${missing ? `<p class="card-sub">有 ${missing} 项没有分数。</p>` : ''}
           <div class="meta-grid-2">
             <div class="field"><label>教学活动时间</label><input id="sup-date" type="date" value="${esc(supModal.date)}" ${lock}></div>
@@ -3668,14 +3904,18 @@
               <button type="button" class="btn btn-sm" onclick="supModalClearAll()">清空</button>
             </div>`}
           </div>
-          ${meta.items.map((item, idx) => `
-            <div class="form-item-card">
+          ${meta.items.map((item, idx) => {
+            const val = supModal.scores[idx];
+            const isMiss = !viewing && missingSet.has(item.no) && (val === '' || val == null);
+            return `
+            <div class="form-item-card${isMiss ? ' is-missing' : ''}">
               <div class="form-item-top">
                 <div><div>${item.no}. ${esc(item.text)}</div><div class="card-sub">标准分值 ${item.max} 分</div></div>
-                <input data-sup-score="${idx}" type="number" min="0" max="${item.max}" step="0.5" value="${supModal.scores[idx] === '' || supModal.scores[idx] == null ? '' : supModal.scores[idx]}" placeholder="0-${item.max}" ${lock}>
+                <input data-sup-score="${idx}" type="number" min="0" max="${item.max}" step="0.5" value="${val === '' || val == null ? '' : val}" placeholder="0-${item.max}" ${lock}>
               </div>
               <input data-sup-remark="${idx}" type="text" value="${esc(supModal.remarks[idx] || '')}" placeholder="备注（选填）" style="margin-top:6px;width:100%;min-height:36px;" ${lock}>
-            </div>`).join('')}
+            </div>`;
+          }).join('')}
           <div class="field"><label>已有优势与须改进的不足</label><textarea id="sup-summary" ${lock}>${esc(supModal.summary)}</textarea></div>
         </div>
         <div class="sup-modal-foot">
@@ -3693,6 +3933,11 @@
           const max = meta.items[idx].max;
           if (input.value === '') supModal.scores[idx] = '';
           else supModal.scores[idx] = Math.max(0, Math.min(max, Number(input.value) || 0));
+          const cardEl = input.closest('.form-item-card');
+          if (cardEl) {
+            if (supModal.scores[idx] === '') cardEl.classList.toggle('is-missing', missingSet.has(meta.items[idx].no));
+            else cardEl.classList.remove('is-missing');
+          }
           const next = supModalTotal();
           const conv = convertSuperRawTo15(next);
           const head = document.getElementById('sup-modal-head-score');
@@ -3710,8 +3955,10 @@
       bind('sup-speaker', 'speaker');
       bind('sup-supervisor', 'supervisor');
       bind('sup-summary', 'summary');
+      bind('sup-ocr-paste', 'ocrText');
     }
     function closeSupervisionFormModal() {
+      revokeSupPreviewUrl();
       supModal = null;
       document.getElementById('sup-modal')?.classList.add('hidden');
     }
@@ -3719,6 +3966,7 @@
       if (currentAdminKind() !== 'month') return;
       const meta = SUPERVISION_FORMS[formKey];
       if (!meta) return;
+      revokeSupPreviewUrl();
       const monthKey = currentSupViewMonth();
       const tc = readAdminTableC(tcSelectedFid, 'month') || {};
       const existing = tc.super_forms && tc.super_forms[monthKey] && tc.super_forms[monthKey][formKey];
@@ -3790,12 +4038,19 @@
       if (rounds != null && caseDisc != null) raw = String(round1((rounds + caseDisc) / 2));
       else if (rounds != null) raw = String(rounds);
       else if (caseDisc != null) raw = String(caseDisc);
-      const note = [tc.super_note, forms[supModal.formKey].summary].filter(Boolean).join('；');
+      const sumTxt = forms[supModal.formKey].summary;
+      const note = (tc.super_note && sumTxt && tc.super_note.includes(sumTxt))
+        ? tc.super_note
+        : [tc.super_note, sumTxt].filter(Boolean).join('；');
+      const pendingFile = supModal.pendingFile;
       closeSupervisionFormModal();
       commitSupervision({
         super_raw: raw,
         super_note: note,
         super_forms: { [monthKey]: forms },
+        super_attachment: pendingFile ? {
+          [monthKey]: { name: pendingFile.name, size: pendingFile.size || 0, parsedScore: Number(raw), uploadedAt: new Date().toISOString() },
+        } : undefined,
       }, `已保存${meta.btnLabel} ${total} 分，折算 ${convertSuperRawTo15(raw)} / 15`);
     }
     async function tcHandleSupervisionUpload(ev) {
@@ -3806,9 +4061,17 @@
       if (!canEditSupervisionNow()) return toast('权限隔离：仅该模块责任人或基地主任/科教科可录入', 'err');
       if (!assertMgmtOpen()) return;
       try {
-        const parsed = await readSupervisionUpload(file);
-        if (!parsed || !parsed.ok) return toast((parsed && parsed.error) || '没有读出各项分数和评价内容。未生成督导表格。', 'err');
-        saveGeneratedSupervisionForms(parsed.forms, file);
+        const parsed = await readSupervisionUpload(file, '');
+        if (parsed && parsed.ok) {
+          saveGeneratedSupervisionForms(parsed.forms, file);
+          return;
+        }
+        if (parsed && (parsed.needsManualReview || (parsed.draft && parsed.draft.recognizedCount > 0))) {
+          openSupervisionAssistedModal(file, parsed, '');
+          toast(parsed.error || '已打开原件对照录入窗口，请确认后保存', 'warn');
+          return;
+        }
+        toast((parsed && parsed.error) || '没有读出各项分数和评价内容。未生成督导表格。', 'err');
       } catch (_) {
         toast('没有读出各项分数和评价内容。未生成督导表格。', 'err');
       }
@@ -3822,14 +4085,26 @@
       if (!canEditSupervisionNow()) return toast('权限隔离：仅该模块责任人或基地主任/科教科可录入', 'err');
       if (!assertMgmtOpen()) return;
       try {
-        const parsed = await readSupervisionUpload(file);
-        if (!parsed || !parsed.ok) return toast((parsed && parsed.error) || '没有读出各项分数和评价内容。未生成督导表格。', 'err');
-        const match = (parsed.forms || []).filter(item => item.formKey === expected);
-        if (!match.length) {
-          const other = SUPERVISION_FORMS[parsed.forms[0].formKey];
-          return toast(`这份表格是${other ? other.btnLabel : '另一张表'}，请用对应的录入上传。未生成督导表格。`, 'err');
+        const parsed = await readSupervisionUpload(file, expected);
+        if (parsed && parsed.ok) {
+          const match = (parsed.forms || []).filter(item => item.formKey === expected);
+          if (!match.length) {
+            const other = SUPERVISION_FORMS[parsed.forms[0].formKey];
+            return toast(`这份表格是${other ? other.btnLabel : '另一张表'}，请用对应的录入上传。未生成督导表格。`, 'err');
+          }
+          saveGeneratedSupervisionForms(match, file);
+          return;
         }
-        saveGeneratedSupervisionForms(match, file);
+        if (parsed && (parsed.needsManualReview || (parsed.draft && parsed.draft.recognizedCount > 0))) {
+          if (parsed.draft && parsed.draft.formKey && parsed.draft.formKey !== expected && !parsed.needsManualReview) {
+            const other = SUPERVISION_FORMS[parsed.draft.formKey];
+            return toast(`这份表格是${other ? other.btnLabel : '另一张表'}，请用对应的录入上传。未生成督导表格。`, 'err');
+          }
+          openSupervisionAssistedModal(file, parsed, expected);
+          toast(parsed.error || '已打开原件对照录入窗口，请确认后保存', 'warn');
+          return;
+        }
+        toast((parsed && parsed.error) || '没有读出各项分数和评价内容。未生成督导表格。', 'err');
       } catch (_) {
         toast('没有读出各项分数和评价内容。未生成督导表格。', 'err');
       }
@@ -3942,14 +4217,14 @@
       const recusalSuffix = cov.selfExcluded ? '（已自动排除本人回避）' : '';
       const periodBanner = `
         <div id="admin-period-progress" class="card">
-          <div class="card-hdr">
+          <div class="card-hdr"${!cov.missing.length || !mgmtOpen ? '' : ' style="margin-bottom:0;padding-bottom:0;border-bottom:none;"'}>
             <div>
               <h2 class="card-title">${period.title} · 表B <span class="pill ${mgmtOpen ? 'pill-success' : 'pill-lock'}" style="margin-left:6px;">${mgmtOpen ? '已开放提交' : '12月14日 00:00 开放'}</span></h2>
               <p class="card-sub">${esc(period.hint)} · 应评 <strong>${cov.total}</strong> 位在岗老师${recusalSuffix}，已评 <strong>${cov.done}</strong> 位，待评 <strong>${cov.missing.length}</strong> 位。</p>
             </div>
             <button type="button" id="back-admin-entries" class="btn btn-soft" onclick="backToAdminEntries()">返回月评、季评、年评</button>
           </div>
-          ${cov.missing.length ? `<p class="card-sub" style="margin-bottom:${mgmtOpen?'0':'8px'};">尚未评价：${cov.missing.map(f => esc(fmtFaculty(f))).join('、')}</p>` : `<p class="card-sub" style="color:var(--success);font-weight:600;">全部 ${cov.total} 位应评在岗老师均已完成评价。</p>`}
+          ${cov.missing.length ? '' : `<p class="card-sub" style="color:var(--success);font-weight:600;margin-bottom:${mgmtOpen?'0':'8px'};">全部 ${cov.total} 位应评在岗老师均已完成评价。</p>`}
           ${mgmtOpen ? '' : '<div class="banner-warn">当前为开放前预览态：北京时间 <strong>2026-12-14 00:00</strong> 起开放教管表B提交（规培医生表A自 <strong>2026-12-25 00:00</strong> 开放）。</div>'}
         </div>`;
 
