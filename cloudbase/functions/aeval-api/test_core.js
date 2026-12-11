@@ -122,6 +122,10 @@ function assertCorsPreflight(res, label) {
 }
 
 async function runTests() {
+  // Lets save-path tests run before the calendar open date. Does not change the
+  // product times. The gate test below clears this and checks 2026-12-14 / 2026-12-25.
+  if (!process.env.AEVAL_MGMT_OPEN_AT) process.env.AEVAL_MGMT_OPEN_AT = '2020-01-01T00:00:00.000Z';
+
   const store = createLocalStore(null);
   const handle = createHandler(store);
 
