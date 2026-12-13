@@ -161,6 +161,7 @@
       display: inline-flex; align-items: center; justify-content: center; gap: 6px;
       min-height: 44px; padding: 9px 15px; border-radius: 12px; font-size: 13.5px; font-weight: 600;
       border: 1px solid var(--border); background: #FFFFFF; color: var(--navy); cursor: pointer;
+      white-space: nowrap; flex-shrink: 0;
       touch-action: manipulation; transition: transform 120ms ease, background 150ms ease, border-color 150ms ease, color 150ms ease;
     }
     .btn:hover { border-color: var(--primary); color: var(--primary); }
@@ -702,21 +703,18 @@
       .table-wrap.sticky-faculty .col-faculty { left: var(--rank-w, 48px); box-shadow: 4px 0 8px rgba(15, 41, 66, 0.05); }
     }
     @media (max-width: 640px) {
-      .topbar-inner {
-        display: grid; grid-template-columns: minmax(0, 1fr) auto;
-        column-gap: 8px; row-gap: 6px; align-items: center; padding: 8px 10px;
-      }
-      .topbar-tools { display: contents; }
-      .brand { grid-column: 1; grid-row: 1; }
-      #btn-cloud-cfg { grid-column: 2; grid-row: 1; margin-left: 0; align-self: start; }
-      #user-bar { grid-column: 1 / -1; grid-row: 2; flex-wrap: nowrap; min-width: 0; }
-      #user-badge { min-width: 0; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .topbar-inner { flex-direction: column; align-items: stretch; gap: 6px; padding: 8px 10px; }
+      .topbar-tools { display: flex; flex-wrap: wrap; width: 100%; margin-left: 0; gap: 6px; align-items: center; }
+      .brand { width: 100%; }
+      #user-bar { flex: 1 1 100%; flex-wrap: wrap; min-width: 0; gap: 6px; }
+      #user-badge { min-width: 4.5em; flex: 1 1 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .btn-label-full { display: none; }
       .btn-label-short { display: inline; }
       .hdr-title-full, .hdr-sub-full { display: none; }
       .hdr-title-short, .hdr-sub-short { display: inline; }
-      .hdr-title { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-      .hdr-sub { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .hdr-title, .hdr-sub { white-space: nowrap; overflow: hidden; text-overflow: clip; }
+      .hdr-title { font-size: 15px; }
+      .hdr-sub { margin: 0; }
       .brand-mark { width: 32px; height: 32px; }
       .cloud-pill { padding: 4px 8px; font-size: 12px; }
       .kpi-lbl-sub { display: block; }
@@ -740,7 +738,7 @@
       <div class="topbar-tools">
         <button id="btn-cloud-cfg" type="button" onclick="openCloudConfigModal()" class="cloud-pill is-offline" title="点击配置腾讯云开发 CloudBase 实时同步">本机离线模式 · 配置云同步</button>
         <div id="user-bar" class="btn-row hidden" style="align-items:center;">
-          <button id="btn-cloud-sync" type="button" onclick="pullCloudState(true)" class="btn btn-sm hidden">刷新云端</button>
+          <button id="btn-cloud-sync" type="button" onclick="pullCloudState(true)" class="btn btn-sm hidden"><span class="btn-label-full">刷新云端</span><span class="btn-label-short">刷新</span></button>
           <span id="user-badge" style="font-size:12.5px;font-weight:700;color:var(--navy);"></span>
           <button id="btn-init-pw" type="button" class="pill pill-warning init-pw-badge hidden" onclick="dismissInitPwBadge()" title="当前为初始密码，点此收起">初始密码 ✕</button>
           <button id="btn-pw" type="button" onclick="changeMyPassword()" class="btn btn-sm btn-soft"><span class="btn-label-full">改密码</span><span class="btn-label-short">改密</span></button>
