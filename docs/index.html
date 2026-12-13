@@ -123,6 +123,9 @@
       display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between;
       gap: 10px; padding-bottom: 12px; margin-bottom: 14px; border-bottom: 1px solid var(--border-soft);
     }
+    .card > .card-hdr:last-child {
+      border-bottom: none; margin-bottom: 0; padding-bottom: 0;
+    }
     .card-title { margin: 0; font-size: 16px; font-weight: 700; color: var(--navy); letter-spacing: -0.01em; display: inline-flex; align-items: center; gap: 7px; }
     .card-sub { margin: 3px 0 0; font-size: 12.5px; color: var(--muted); }
     .kpi-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 14px; }
@@ -654,12 +657,6 @@
       background: linear-gradient(90deg, rgba(255,255,255,0), rgba(238,242,247,0.96));
       pointer-events: none;
     }
-    .tabs-more-hint {
-      position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
-      z-index: 2; pointer-events: none; font-size: 11px; font-weight: 700;
-      color: var(--primary-hover); background: rgba(255,255,255,0.92);
-      border-radius: 999px; padding: 2px 7px;
-    }
     .init-pw-badge { cursor: pointer; border: 1px solid var(--warning-bd); min-height: 32px; }
     .btn-label-short { display: none; }
     .banner-info > svg, .role-banner > svg, .card-title svg, .kpi-ico svg {
@@ -704,6 +701,8 @@
       .table-wrap.sticky-faculty .col-faculty { left: var(--rank-w, 48px); box-shadow: 4px 0 8px rgba(15, 41, 66, 0.05); }
     }
     @media (max-width: 640px) {
+      .topbar { position: static; }
+      .ta-sticky { top: 0; }
       .topbar-inner { flex-direction: column; align-items: stretch; gap: 6px; padding: 8px 10px; }
       .topbar-tools { display: flex; flex-wrap: wrap; width: 100%; margin-left: 0; gap: 6px; align-items: center; }
       .brand { width: 100%; }
@@ -756,7 +755,6 @@
     <div id="role-banner" class="role-banner hidden"></div>
     <div id="tabs-shell" class="tabs-shell hidden">
       <nav id="nav-tabs" class="tabs hidden" role="tablist"></nav>
-      <span id="tabs-more-hint" class="tabs-more-hint hidden">可继续滑动</span>
     </div>
     <main id="view-root"></main>
   </div>
@@ -1478,13 +1476,11 @@
     function syncTabsChrome() {
       const nav = document.getElementById('nav-tabs');
       const shell = document.getElementById('tabs-shell');
-      const hint = document.getElementById('tabs-more-hint');
       if (!nav || !shell) return;
       const hidden = nav.classList.contains('hidden');
       shell.classList.toggle('hidden', hidden);
       if (hidden) {
         shell.classList.remove('has-overflow');
-        if (hint) hint.classList.add('hidden');
         return;
       }
       const active = nav.querySelector('[aria-selected="true"]');
@@ -1497,7 +1493,6 @@
         const moreRight = nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 6;
         const showHint = overflow && moreRight && window.innerWidth < 900;
         shell.classList.toggle('has-overflow', showHint);
-        if (hint) hint.classList.toggle('hidden', !showHint);
       };
       update();
       nav.onscroll = update;
@@ -2718,7 +2713,7 @@
       }).join('');
       return `<div id="resident-entries">
         <div class="card">
-          <div class="card-hdr" style="margin-bottom:8px;padding-bottom:10px;">
+          <div class="card-hdr">
             <div>
               <h2 class="card-title">请选择评价入口</h2>
               <p class="card-sub">月评、季评、年评使用同一张表A。月评评价当月 1 位带教老师；季评和年评须评价全部在岗老师；有效评分按份平均计入学员评价 50%。</p>
@@ -3597,7 +3592,7 @@
       }).join('');
       return `<div id="admin-entries">
         <div class="card">
-          <div class="card-hdr" style="margin-bottom:8px;padding-bottom:10px;">
+          <div class="card-hdr">
             <div>
               <h2 class="card-title">请选择教管评价入口</h2>
               <p class="card-sub">月评、季评、年评均使用表B（教管 50%），月评按当月实际督导与考核记录录入，季评与年评需完成全部应评在岗老师（本人自动回避）。签核通过后按份平均计入教管 50%。</p>
