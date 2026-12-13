@@ -289,8 +289,14 @@ def run_e2e() -> None:
                 wpage.wait_for_selector("table tbody tr")
                 init_spa_txt = wpage.locator("body").inner_text()
                 assert "系统处于初始待评状态" in init_spa_txt and "待评价" in init_spa_txt and "待录入" in init_spa_txt
-                name_heights = wpage.evaluate("""() => Array.from(document.querySelectorAll('#dash-tbody .col-faculty .link-btn')).map(el => el.getBoundingClientRect().height)""")
-                assert len(name_heights) == 16 and max(name_heights) <= 24, f"Faculty name wrapped on mobile: {name_heights}"
+                name_metrics = wpage.evaluate("""() => Array.from(document.querySelectorAll('#dash-tbody .col-faculty .link-btn')).map(el => {
+                  const range = document.createRange();
+                  range.selectNodeContents(el);
+                  const rects = [...range.getClientRects()];
+                  const textH = rects.length ? Math.max(...rects.map(r => r.bottom)) - Math.min(...rects.map(r => r.top)) : 0;
+                  return { h: el.getBoundingClientRect().height, textH };
+                })""")
+                assert len(name_metrics) == 16 and all(m["h"] <= 44 and m["textH"] <= 40 for m in name_metrics), f"Faculty name wrapped on mobile: {name_metrics}"
                 wpage.click("#btn-logout")
                 wpage.wait_for_selector("#f-login")
 
@@ -372,7 +378,16 @@ def run_e2e() -> None:
                 assert wpage.locator("#resident-import").count() == 0
                 assert "学员评价 50%" in wpage.locator(".hdr-sub").inner_text()
                 assert wpage.locator("#dash-tbody tr").count() == 16
-                wpage.locator("#dash-tbody .link-btn", has_text="黄晓敏").click()
+                assert wpage.locator("#dash-export-full").count() == 0
+                own_link = wpage.locator("#dash-tbody .link-btn")
+                assert own_link.count() == 1 and "林峥" in own_link.inner_text()
+                huang_row = wpage.locator("#dash-tbody tr", has_text="黄晓敏")
+                assert huang_row.locator(".link-btn").count() == 0
+                assert "匿名保护" in huang_row.inner_text()
+                wpage.evaluate("""() => {
+                  const huang = window.__AEVAL__.getDB().roster.find(f => f.name === '黄晓敏');
+                  jumpPersonal(huang.id);
+                }""")
                 wpage.wait_for_selector(".toast.pill-warning")
                 assert "仅可查看本人" in wpage.locator(".toast.pill-warning").last.inner_text()
                 assert wpage.locator("#dash-tbody").count() == 1

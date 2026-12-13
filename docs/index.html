@@ -36,6 +36,9 @@
       --r-card: 18px;
       --r-inner: 14px;
       --r-ctrl: 12px;
+      --topbar-h: 64px;
+      --toast-stack-h: 0px;
+      --rank-w: 48px;
     }
     * { box-sizing: border-box; }
     *:focus-visible { outline: 2.5px solid var(--primary); outline-offset: 2px; box-shadow: 0 0 0 4px var(--ring); }
@@ -91,6 +94,7 @@
       appearance: none; border: none; background: transparent; color: var(--muted);
       border-radius: 10px; padding: 9px 13px; min-height: 44px; font-size: 13px; font-weight: 600;
       display: inline-flex; align-items: center; gap: 6px; cursor: pointer; touch-action: manipulation;
+      flex-shrink: 0;
       transition: background 180ms ease, color 180ms ease, box-shadow 180ms ease;
     }
     .tab-btn:hover { color: var(--navy); }
@@ -206,21 +210,21 @@
 
     .item-box { padding: 12px 14px; border-radius: var(--r-inner); background: var(--surface-2); border: 1px solid var(--border-soft); margin-bottom: 8px; font-size: 13px; }
     .row-between { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
-    .link-btn { background: none; border: none; padding: 0; color: var(--primary-hover); font-weight: 700; cursor: pointer; font-size: 13px; white-space: nowrap; text-align: left; }
+    .link-btn { background: none; border: none; padding: 0 2px; min-height: 36px; line-height: 36px; color: var(--primary-hover); font-weight: 700; cursor: pointer; font-size: 13px; white-space: nowrap; text-align: left; display: inline-block; vertical-align: middle; }
     .link-btn:hover { text-decoration: underline; }
     .bar-track { height: 8px; background: #E2E8F0; border-radius: 999px; overflow: hidden; }
     .bar-fill { height: 100%; border-radius: 999px; }
 
     /* Table A — 6-Step Progressive Flow & 5-Segment Clinical Controls */
     .ta-sticky {
-      position: sticky; top: 61px; z-index: 35;
+      position: sticky; top: calc(var(--topbar-h, 64px) + 8px); z-index: 35;
       background: var(--glass); backdrop-filter: saturate(180%) blur(18px); -webkit-backdrop-filter: saturate(180%) blur(18px);
       border: 1px solid var(--border); border-radius: 16px; padding: 11px 14px; margin-bottom: 12px;
       box-shadow: var(--shadow-sm);
     }
     .ta-steps { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; margin: 8px 0 6px; }
     .ta-step-dot {
-      border: none; padding: 5px 2px; border-radius: 8px; font-size: 11px; font-weight: 600;
+      border: none; padding: 5px 2px; min-height: 36px; border-radius: 8px; font-size: 11px; font-weight: 600;
       background: rgba(15, 41, 66, 0.06); color: var(--muted); cursor: pointer; text-align: center;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
@@ -307,17 +311,21 @@
     }
 
     .toast-box {
-      position: fixed; left: 12px; right: 12px; bottom: 16px; z-index: 99;
+      position: fixed; left: 12px; right: 12px; top: calc(var(--topbar-h, 64px) + 8px); bottom: auto; z-index: 120;
       display: flex; flex-direction: column; gap: 8px; pointer-events: none; max-width: 440px; margin-left: auto;
     }
     .toast {
-      pointer-events: auto; padding: 12px 15px; border-radius: 14px; font-size: 13px; font-weight: 600;
+      pointer-events: auto; padding: 10px 12px; border-radius: 14px; font-size: 13px; font-weight: 600;
       box-shadow: 0 10px 28px rgba(15, 41, 66, 0.18);
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 8px;
+    }
+    .toast-text { flex: 1; min-width: 0; }
+    .toast-close {
+      appearance: none; border: none; background: transparent; color: inherit; cursor: pointer;
+      font-weight: 800; min-width: 28px; min-height: 28px; flex-shrink: 0; border-radius: 8px;
     }
     .hidden { display: none !important; }
     @media (max-width: 640px) {
-      .topbar { position: static; }
-      .ta-sticky { top: 0; }
       .wrap { padding: 10px 10px 36px; }
       .card { padding: 13px; border-radius: 16px; }
     }
@@ -630,10 +638,93 @@
       .tabs { padding: 3px; border-radius: 12px; }
       .tab-btn { padding: 8px 11px; font-size: 12.5px; }
     }
+
+    /* Checklist 2–11: compact chrome, sticky offset, toast, tables, roster */
+    .brand-copy { min-width: 0; }
+    .hdr-title-short, .hdr-sub-short { display: none; }
+    .topbar-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+    .tabs-shell { position: relative; margin-bottom: 14px; }
+    .tabs-shell .tabs { margin-bottom: 0; }
+    .tabs-shell.has-overflow::after {
+      content: "";
+      position: absolute; top: 4px; right: 4px; bottom: 4px; width: 42px;
+      border-radius: 0 12px 12px 0;
+      background: linear-gradient(90deg, rgba(255,255,255,0), rgba(238,242,247,0.96));
+      pointer-events: none;
+    }
+    .tabs-more-hint {
+      position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+      z-index: 2; pointer-events: none; font-size: 11px; font-weight: 700;
+      color: var(--primary-hover); background: rgba(255,255,255,0.92);
+      border-radius: 999px; padding: 2px 7px;
+    }
+    .init-pw-badge { cursor: pointer; border: 1px solid var(--warning-bd); min-height: 32px; }
+    .btn-label-short { display: none; }
+    .banner-info > svg, .role-banner > svg, .card-title svg, .kpi-ico svg {
+      flex-shrink: 0; width: 16px; height: 16px; min-width: 16px;
+    }
+    .kpi-lbl { word-break: keep-all; overflow-wrap: normal; line-height: 1.35; }
+    .kpi { min-width: 0; }
+    .kpi-lbl-sub { display: inline; }
+    .empty-state {
+      padding: 18px 14px; text-align: center; color: var(--muted);
+      border: 1px dashed var(--border); border-radius: 12px; background: var(--surface-2); line-height: 1.6;
+    }
+    .summary-scroll-hint { display: none; margin: 0 0 8px; font-size: 12px; font-weight: 700; color: var(--primary-hover); }
+    .faculty-name-locked { font-weight: 700; color: var(--text); white-space: nowrap; }
+    .roster-card {
+      display: flex; flex-direction: column; justify-content: space-between; gap: 8px; height: 100%;
+      padding: 12px 14px; border-radius: var(--r-inner); background: var(--surface-2); border: 1px solid var(--border-soft);
+    }
+    .roster-card .btn-row { margin-top: auto; }
+    .sup-modal-head { align-items: flex-start; }
+    .sup-modal-head > div:first-child { min-width: 0; flex: 1; }
+    .sup-modal-head .btn, .sup-modal-foot .btn, .sup-close-btn { white-space: nowrap; flex-shrink: 0; }
+    .sup-modal-head .card-title { display: block; line-height: 1.35; word-break: keep-all; }
+    .sup-title-tail { white-space: nowrap; }
+    .modal-card > .card-hdr .btn { white-space: nowrap; flex-shrink: 0; }
+    body.has-toast .modal-mask {
+      align-items: flex-start;
+      padding-top: calc(var(--topbar-h, 64px) + var(--toast-stack-h, 0px) + 16px);
+    }
+    body.has-toast .sup-modal-card {
+      max-height: calc(100dvh - var(--topbar-h, 64px) - var(--toast-stack-h, 0px) - 36px);
+    }
+    @media (max-width: 820px) {
+      .summary-scroll-hint { display: block; }
+      .table-wrap.sticky-faculty .col-rank,
+      .table-wrap.sticky-faculty .col-faculty { position: sticky; background: #fff; }
+      .table-wrap.sticky-faculty th.col-rank,
+      .table-wrap.sticky-faculty th.col-faculty { background: var(--surface-2); z-index: 4; }
+      .table-wrap.sticky-faculty td.col-rank,
+      .table-wrap.sticky-faculty td.col-faculty { z-index: 2; }
+      .table-wrap.sticky-faculty .col-rank { left: 0; }
+      .table-wrap.sticky-faculty .col-faculty { left: var(--rank-w, 48px); box-shadow: 4px 0 8px rgba(15, 41, 66, 0.05); }
+    }
+    @media (max-width: 640px) {
+      .topbar-inner {
+        display: grid; grid-template-columns: minmax(0, 1fr) auto;
+        column-gap: 8px; row-gap: 6px; align-items: center; padding: 8px 10px;
+      }
+      .topbar-tools { display: contents; }
+      .brand { grid-column: 1; grid-row: 1; }
+      #btn-cloud-cfg { grid-column: 2; grid-row: 1; margin-left: 0; align-self: start; }
+      #user-bar { grid-column: 1 / -1; grid-row: 2; flex-wrap: nowrap; min-width: 0; }
+      #user-badge { min-width: 0; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .btn-label-full { display: none; }
+      .btn-label-short { display: inline; }
+      .hdr-title-full, .hdr-sub-full { display: none; }
+      .hdr-title-short, .hdr-sub-short { display: inline; }
+      .hdr-title { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .hdr-sub { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .brand-mark { width: 32px; height: 32px; }
+      .cloud-pill { padding: 4px 8px; font-size: 12px; }
+      .kpi-lbl-sub { display: block; }
+    }
   </style>
 </head>
 <body>
-  <header class="topbar">
+  <header class="topbar" id="app-topbar">
     <div class="topbar-inner">
       <div class="brand">
         <div class="brand-mark" aria-hidden="true">
@@ -641,18 +732,19 @@
             <path d="M12 2v6m0 8v6M4.93 4.93l4.24 4.24m5.66 5.66l4.24 4.24M2 12h6m8 0h6M4.93 19.07l4.24-4.24m5.66-5.66l4.24-4.24"/>
           </svg>
         </div>
-        <div>
-          <h1 class="hdr-title">温州市中心医院麻醉专业基地 · 师资评价系统</h1>
-          <p class="hdr-sub">2026 加权：学员评价 50%（表A）+ 教管评价 50%（表B）</p>
+        <div class="brand-copy">
+          <h1 class="hdr-title"><span class="hdr-title-full">温州市中心医院麻醉专业基地 · 师资评价系统</span><span class="hdr-title-short">麻醉基地 · 师资评价系统</span></h1>
+          <p class="hdr-sub"><span class="hdr-sub-full">2026 加权：学员评价 50%（表A）+ 教管评价 50%（表B）</span><span class="hdr-sub-short">学员评价 50% + 教管评价 50%</span></p>
         </div>
       </div>
-      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+      <div class="topbar-tools">
         <button id="btn-cloud-cfg" type="button" onclick="openCloudConfigModal()" class="cloud-pill is-offline" title="点击配置腾讯云开发 CloudBase 实时同步">本机离线模式 · 配置云同步</button>
         <div id="user-bar" class="btn-row hidden" style="align-items:center;">
           <button id="btn-cloud-sync" type="button" onclick="pullCloudState(true)" class="btn btn-sm hidden">刷新云端</button>
           <span id="user-badge" style="font-size:12.5px;font-weight:700;color:var(--navy);"></span>
-          <button id="btn-pw" type="button" onclick="changeMyPassword()" class="btn btn-sm btn-soft">改密码</button>
-          <button id="btn-logout" type="button" onclick="logout()" class="btn btn-sm">退出登录</button>
+          <button id="btn-init-pw" type="button" class="pill pill-warning init-pw-badge hidden" onclick="dismissInitPwBadge()" title="当前为初始密码，点此收起">初始密码 ✕</button>
+          <button id="btn-pw" type="button" onclick="changeMyPassword()" class="btn btn-sm btn-soft"><span class="btn-label-full">改密码</span><span class="btn-label-short">改密</span></button>
+          <button id="btn-logout" type="button" onclick="logout()" class="btn btn-sm"><span class="btn-label-full">退出登录</span><span class="btn-label-short">退出</span></button>
         </div>
       </div>
     </div>
@@ -660,7 +752,10 @@
 
   <div class="wrap">
     <div id="role-banner" class="role-banner hidden"></div>
-    <nav id="nav-tabs" class="tabs hidden" role="tablist"></nav>
+    <div id="tabs-shell" class="tabs-shell hidden">
+      <nav id="nav-tabs" class="tabs hidden" role="tablist"></nav>
+      <span id="tabs-more-hint" class="tabs-more-hint hidden">可继续滑动</span>
+    </div>
     <main id="view-root"></main>
   </div>
   <div id="cloud-modal" class="modal-mask hidden" role="dialog" aria-modal="true" aria-labelledby="cloud-modal-title">
@@ -1228,9 +1323,11 @@
       inp.value = getCloudUrl();
       if (msg) msg.textContent = isCloudEnabled() ? `当前已连接：${getCloudUrl()}` : '当前为本机离线模式，仅在当前浏览器保存数据。';
       modal.classList.remove('hidden');
+      requestAnimationFrame(syncToastLayout);
     }
     function closeCloudConfigModal() {
       document.getElementById('cloud-modal')?.classList.add('hidden');
+      syncToastLayout();
     }
     async function testCloudModalConn() {
       const inp = document.getElementById('cloud-url-inp');
@@ -1276,6 +1373,7 @@
     let currentActor = null; // 扫码先出现登录界面
     let activeTab = 'dashboard';
     let inspectPersonalId = null;
+    let showInitPwBadge = false;
 
     // UI transient states (Table A 6-step wizard, Table C module tab, Table B unset forms)
     let taWizard = null;
@@ -1308,14 +1406,112 @@
       if (!txt) return false;
       return /(?<!\d)1[3-9]\d{9}(?!\d)/.test(txt) || /(?<!\d)\d{17}[\dXx](?!\d)/.test(txt) || /(住院号|病历号|患者姓名|病人姓名)\s*[:：]?\s*[\u4e00-\u9fa5A-Za-z0-9]{2,}/.test(txt);
     }
+    function syncToastLayout() {
+      const box = document.getElementById('toast-box');
+      const h = box && box.childElementCount ? Math.ceil(box.getBoundingClientRect().height) : 0;
+      document.documentElement.style.setProperty('--toast-stack-h', h + 'px');
+      document.body.classList.toggle('has-toast', h > 0);
+      const modalOpen = ['cloud-modal', 'sup-modal'].some((id) => {
+        const el = document.getElementById(id);
+        return el && !el.classList.contains('hidden');
+      });
+      document.body.classList.toggle('has-modal', modalOpen);
+    }
     function toast(msg, kind = 'ok') {
       const box = document.getElementById('toast-box');
+      if (!box) return;
+      const text = String(msg ?? '');
+      if ([...box.children].some((el) => el.dataset.msg === text)) return;
+      while (box.children.length >= 3) box.firstElementChild.remove();
       const cls = kind === 'ok' ? 'pill-success' : kind === 'warn' ? 'pill-warning' : 'pill-danger';
       const el = document.createElement('div');
       el.className = `toast ${cls}`;
-      el.textContent = msg;
+      el.dataset.msg = text;
+      const span = document.createElement('span');
+      span.className = 'toast-text';
+      span.textContent = text;
+      const close = document.createElement('button');
+      close.type = 'button';
+      close.className = 'toast-close';
+      close.setAttribute('aria-label', '关闭提示');
+      close.textContent = '✕';
+      let timer = 0;
+      const remove = () => {
+        if (timer) clearTimeout(timer);
+        if (el.isConnected) el.remove();
+        syncToastLayout();
+      };
+      close.onclick = remove;
+      el.appendChild(span);
+      el.appendChild(close);
       box.appendChild(el);
-      setTimeout(() => el.remove(), 4200);
+      syncToastLayout();
+      timer = setTimeout(remove, 4200);
+    }
+    function dismissInitPwBadge() {
+      showInitPwBadge = false;
+      syncInitPwBadge();
+      syncTopbarOffset();
+    }
+    function syncInitPwBadge() {
+      const el = document.getElementById('btn-init-pw');
+      if (!el) return;
+      const show = !!(currentActor && showInitPwBadge && !currentActor.is_edu_office);
+      el.classList.toggle('hidden', !show);
+    }
+    function syncTopbarOffset() {
+      const bar = document.getElementById('app-topbar');
+      if (!bar) return;
+      const h = Math.ceil(bar.getBoundingClientRect().height);
+      if (h > 0) document.documentElement.style.setProperty('--topbar-h', h + 'px');
+    }
+    function syncFrozenColumns() {
+      document.querySelectorAll('.table-wrap.sticky-faculty').forEach((wrap) => {
+        const rank = wrap.querySelector('th.col-rank');
+        if (!rank) return;
+        const w = Math.ceil(rank.getBoundingClientRect().width);
+        if (w > 0) wrap.style.setProperty('--rank-w', w + 'px');
+      });
+    }
+    function syncTabsChrome() {
+      const nav = document.getElementById('nav-tabs');
+      const shell = document.getElementById('tabs-shell');
+      const hint = document.getElementById('tabs-more-hint');
+      if (!nav || !shell) return;
+      const hidden = nav.classList.contains('hidden');
+      shell.classList.toggle('hidden', hidden);
+      if (hidden) {
+        shell.classList.remove('has-overflow');
+        if (hint) hint.classList.add('hidden');
+        return;
+      }
+      const active = nav.querySelector('[aria-selected="true"]');
+      if (active) {
+        const target = active.offsetLeft - (nav.clientWidth - active.offsetWidth) / 2;
+        nav.scrollLeft = Math.max(0, target);
+      }
+      const update = () => {
+        const overflow = nav.scrollWidth > nav.clientWidth + 4;
+        const moreRight = nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 6;
+        const showHint = overflow && moreRight && window.innerWidth < 900;
+        shell.classList.toggle('has-overflow', showHint);
+        if (hint) hint.classList.toggle('hidden', !showHint);
+      };
+      update();
+      nav.onscroll = update;
+    }
+    function finishChrome() {
+      syncInitPwBadge();
+      syncTopbarOffset();
+      const nav = document.getElementById('nav-tabs');
+      const shell = document.getElementById('tabs-shell');
+      if (nav && shell) shell.classList.toggle('hidden', nav.classList.contains('hidden'));
+      requestAnimationFrame(() => {
+        syncTopbarOffset();
+        syncTabsChrome();
+        syncFrozenColumns();
+        syncToastLayout();
+      });
     }
     function median(arr) {
       if (!arr.length) return null;
@@ -2007,6 +2203,7 @@
       const wasCloud = isCloudEnabled();
       setCloudToken('');
       currentActor = null;
+      showInitPwBadge = false;
       inspectPersonalId = null;
       taWizard = null;
       residentView = 'pick';
@@ -2031,6 +2228,8 @@
         (async () => {
           try {
             const res = await cloudCall('auth_change_password', { old_password: oldPw.trim(), new_password: newPw.trim() }, 'POST');
+            showInitPwBadge = false;
+            syncInitPwBadge();
             toast(res.message || '个人登录密码已加密修改并同步云端！');
           } catch (err) {
             toast('修改密码失败：' + err.message, 'err');
@@ -2045,6 +2244,8 @@
       if (!DB.passwordHashes) DB.passwordHashes = {};
       DB.passwordHashes[currentActor.emp_code] = hashPasswordLocal(newPw.trim());
       saveDB();
+      showInitPwBadge = false;
+      syncInitPwBadge();
       toast('个人登录密码已加密修改并保存！');
     }
 
@@ -2100,10 +2301,9 @@
               const tabs = getTabs();
               if (currentActor && isFullAdmin(currentActor)) adminEvalView = 'pick';
               activeTab = (currentActor && isFullAdmin(currentActor)) ? 'table_c' : (tabs.length ? tabs[0].id : 'personal');
+              showInitPwBadge = !!res.isDefaultPassword;
               renderAll();
-              if (res.isDefaultPassword) {
-                toast('已连接云端！当前为初始密码 88888888，可点击右上角「改密码」修改', 'warn');
-              } else {
+              if (!res.isDefaultPassword) {
                 toast(`欢迎登录：${fmtFaculty(currentActor)}（已同步云端最新数据）`);
               }
             } catch (err) {
@@ -2129,19 +2329,28 @@
         const tabs = getTabs();
         if (isFullAdmin(actor)) adminEvalView = 'pick';
         activeTab = isFullAdmin(actor) ? 'table_c' : (tabs.length ? tabs[0].id : 'personal');
+        showInitPwBadge = pwd === DEFAULT_INIT_PW && !actor.is_edu_office;
         renderAll();
-        if (pwd === DEFAULT_INIT_PW && !actor.is_edu_office) {
-          toast('登录成功！当前为初始密码 88888888，可点击右上角「改密码」修改', 'warn');
-        } else {
-          toast(`欢迎登录：${fmtFaculty(actor)}`);
-        }
+        if (!showInitPwBadge) toast(`欢迎登录：${fmtFaculty(actor)}`);
       };
     }
 
+    function paintNavTabs(navTabs) {
+      const tabs = getTabs();
+      if (tabs.length && !tabs.some(t => t.id === activeTab)) activeTab = tabs[0].id;
+      if (tabs.length <= 1) {
+        navTabs.classList.add('hidden');
+        navTabs.innerHTML = '';
+        return;
+      }
+      navTabs.classList.remove('hidden');
+      navTabs.innerHTML = tabs.map(t => `<button class="tab-btn" role="tab" aria-selected="${t.id===activeTab}" onclick="switchTab('${t.id}')">${t.ico}<span>${t.label}</span></button>`).join('');
+    }
     function renderAll() {
       refreshCloudBadges();
       if (!currentActor) {
         renderLoginGate();
+        finishChrome();
         return;
       }
       const a = currentActor;
@@ -2154,25 +2363,18 @@
       if (a.is_resident) {
         document.getElementById('user-badge').textContent = `${a.emp_code} ${a.name} · 规培医生`;
         document.getElementById('btn-pw').classList.remove('hidden');
-        document.getElementById('btn-logout').textContent = '退出登录';
         roleBanner.innerHTML = `${ICO.grad}<span><strong>${esc(a.name)}（${esc(a.emp_code)}）</strong>：请先选择月评、季评或年评。匿名编码 <strong>${esc(a.anon_code)}</strong>，不可修改。</span>`;
-        const tabs = getTabs();
-        if (!tabs.some(t => t.id === activeTab)) activeTab = tabs[0].id;
-        navTabs.classList.remove('hidden');
-        navTabs.innerHTML = tabs.map(t => `<button class="tab-btn" role="tab" aria-selected="${t.id===activeTab}" onclick="switchTab('${t.id}')">${t.ico}<span>${t.label}</span></button>`).join('');
+        paintNavTabs(navTabs);
         renderTableAView(document.getElementById('view-root'));
+        finishChrome();
         return;
       }
 
       document.getElementById('user-badge').textContent = `${fmtFaculty(a)} · ${a.role_label}`;
       if (a.is_edu_office) document.getElementById('btn-pw').classList.add('hidden');
       else document.getElementById('btn-pw').classList.remove('hidden');
-      document.getElementById('btn-logout').textContent = '退出登录';
 
-      const tabs = getTabs();
-      if (!tabs.some(t => t.id === activeTab)) activeTab = tabs[0].id;
-      navTabs.classList.remove('hidden');
-      navTabs.innerHTML = tabs.map(t => `<button class="tab-btn" role="tab" aria-selected="${t.id===activeTab}" onclick="switchTab('${t.id}')">${t.ico}<span>${t.label}</span></button>`).join('');
+      paintNavTabs(navTabs);
 
       const desc = isFullAdmin(a)
         ? '可查看全科年度汇总、维护名册、管理表A与表B分工考核及导入导出（本人表B受利益回避硬约束）。'
@@ -2187,6 +2389,7 @@
       else if (activeTab === 'roster' && isFullAdmin(a)) renderRosterView(root);
       else if (activeTab === 'sync' && isFullAdmin(a)) renderSyncView(root);
       else renderPersonalView(root, ev);
+      finishChrome();
     }
 
     function maintainerReminderHtml() {
@@ -2205,16 +2408,26 @@
           y: residentPeriodCoverage(s.anon_code, 'year', yPeriod.key),
         };
       }).filter(s => !s.monthDone || s.q.missing.length || s.y.missing.length) : [];
+      const importedCount = (DB.students || []).length;
+      const countLabel = isCloudEnabled()
+        ? `云端已导入 ${importedCount} 位规培学员`
+        : `已导入 ${importedCount} 位规培学员`;
       return `
         <div id="resident-admin" class="card" style="margin-bottom:14px;">
-          <div class="card-hdr"><div>
-            <h2 class="card-title">学员名册导入（仅系统维护管理员）</h2>
+          <details class="roster-fold" id="resident-import-fold">
+            <summary>
+              <span>学员名册导入（仅系统维护管理员）</span>
+              <span style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <span class="pill ${isCloudEnabled() ? 'pill-success' : 'pill-muted'}">${countLabel}</span>
+                <span style="font-size:12px;color:var(--muted);font-weight:500;">展开 JSON</span>
+              </span>
+            </summary>
             <p class="card-sub">把工号和姓名贴在下面并导入。匿名编码由云端生成后固定保存，不会写进页面源码。评价开放时间为北京时间 2026-12-25 00:00。</p>
-          </div></div>
-          <form id="resident-import" class="form-grid">
-            <div class="field full-col"><label>名册 JSON（仅工号和姓名）</label><textarea id="resident-import-json" placeholder='[{"emp_code":"工号","name":"姓名"}]'></textarea></div>
-            <div class="full-col"><button type="submit" class="btn btn-primary">导入到云端</button></div>
-          </form>
+            <form id="resident-import" class="form-grid">
+              <div class="field full-col"><label>名册 JSON（仅工号和姓名）</label><textarea id="resident-import-json" placeholder='[{"emp_code":"工号","name":"姓名"}]'></textarea></div>
+              <div class="full-col"><button type="submit" class="btn btn-primary">导入到云端</button></div>
+            </form>
+          </details>
           ${due ? `
             <div id="resident-overdue" style="margin-top:12px;">
               <h3 class="card-title">学员未评提醒</h3>
@@ -2251,7 +2464,7 @@
           <div class="kpi"><div class="kpi-top"><div class="kpi-lbl">在岗参评师资</div><span class="kpi-ico navy">${ICO.users}</span></div><div class="kpi-val">${ev.all.length} 位</div><div class="kpi-meta">含 ${esc(recentTwo)}</div></div>
           <div class="kpi"><div class="kpi-top"><div class="kpi-lbl">年度加权总均分</div><span class="kpi-ico">${ICO.chart}</span></div><div class="kpi-val" style="color:var(--primary);">${ev.ranked.length ? ev.avgTotal : '待评价'}</div><div class="kpi-meta">${ev.ranked.length ? '50%学员 + 50%教管' : '暂无已齐备核心维度的师资'}</div></div>
           <div class="kpi"><div class="kpi-top"><div class="kpi-lbl">优秀名额（上限 20%）</div><span class="kpi-ico emerald">${ICO.shield}</span></div><div class="kpi-val" style="color:var(--success);">${ev.ranked.length ? `${ev.excCount} / ${ev.excCap}` : `0 / ${Math.ceil(ev.all.length * 0.2)}`}</div><div class="kpi-meta">总分≥90且学员≥85且n≥3</div></div>
-          <div class="kpi"><div class="kpi-top"><div class="kpi-lbl">学员中位数 / 数据不足</div><span class="kpi-ico emerald">${ICO.grad}</span></div><div class="kpi-val" style="color:var(--teal);">${ev.deptMedian ?? '-'} <span style="font-size:13px;color:var(--warning);">/ ${ev.dataInsuffCount}人</span></div><div class="kpi-meta">有效表A共 ${ev.validResTotal} 份</div></div>
+          <div class="kpi"><div class="kpi-top"><div class="kpi-lbl">学员中位数<span class="kpi-lbl-sub"> / 数据不足</span></div><span class="kpi-ico emerald">${ICO.grad}</span></div><div class="kpi-val" style="color:var(--teal);">${ev.deptMedian ?? '-'} <span style="font-size:13px;color:var(--warning);">/ ${ev.dataInsuffCount}人</span></div><div class="kpi-meta">有效表A共 ${ev.validResTotal} 份</div></div>
         </div>
 
         <div class="card">
@@ -2265,7 +2478,7 @@
                     : '点击「工号 姓名」查看个人诊断；当前为本机离线模式，可通过「同步与导出」安全 JSON 合并。')}</p>
             </div>
             <div class="btn-row">
-              <button onclick="downloadCsv('full')" class="btn btn-sm">导出年度汇总CSV</button>
+              ${summaryReader ? '' : '<button id="dash-export-full" onclick="downloadCsv(\'full\')" class="btn btn-sm">导出年度汇总CSV</button>'}
               <button onclick="downloadCsv('honor_roll')" class="btn btn-sm">导出科内评优公示CSV</button>
               <button onclick="downloadCsv('anonymized')" class="btn btn-sm">导出完全脱敏CSV</button>
               <button onclick="downloadMd()" class="btn btn-sm btn-primary" title="导出脱敏 Markdown 报告（可用于知识库归档）">导出脱敏报告 MD</button>
@@ -2283,11 +2496,12 @@
             </select>
             <span id="dash-filter-count" style="font-size:12px;color:var(--muted);"></span>
           </div>
-          <div class="table-wrap">
+          <p class="summary-scroll-hint">左右滑动查看其余列，工号和姓名固定在左侧。</p>
+          <div class="table-wrap sticky-faculty">
             <table>
               <thead>
                 <tr>
-                  <th>排名</th><th class="col-faculty">工号 姓名 / 职称</th><th class="num">有效份数</th>
+                  <th class="col-rank">排名</th><th class="col-faculty">工号 姓名 / 职称</th><th class="num">有效份数</th>
                   <th class="num">学员(50%)</th><th class="num">教管(50%)</th>
                   <th>双轨权重构成</th>
                   <th class="num">加权总分</th><th class="num">绩效系数</th><th>等级 / 处理建议</th><th>提示</th>
@@ -2296,9 +2510,11 @@
               <tbody id="dash-tbody">
                 ${ev.all.map(r => `
                   <tr data-search="${esc((r.emp_code + ' ' + r.name + ' ' + r.title).toLowerCase())}" data-grade="${esc(r.grade)}">
-                    <td class="num"><strong>${r.rank ?? '-'}</strong></td>
+                    <td class="num col-rank"><strong>${r.rank ?? '-'}</strong></td>
                     <td class="col-faculty">
-                      <button onclick="jumpPersonal(${r.id})" class="link-btn"><span class="num">${esc(r.emp_code)}</span> ${esc(r.name)}</button>
+                      ${(summaryReader && Number(r.id) !== Number(currentActor && currentActor.id))
+                        ? `<span class="faculty-name-locked"><span class="num">${esc(r.emp_code)}</span> ${esc(r.name)}</span> <span class="pill pill-muted">匿名保护</span>`
+                        : `<button onclick="jumpPersonal(${r.id})" class="link-btn"><span class="num">${esc(r.emp_code)}</span> ${esc(r.name)}${summaryReader ? ' · 点此看PDCA' : ''}</button>`}
                       <div style="font-size:11.5px;color:var(--muted);">${esc(r.title)} · ${r.active_months}月</div>
                     </td>
                     <td class="num">${r.vaCount}${r.dataInsuff ? ' <span class="pill pill-warning">不足</span>' : ''}</td>
@@ -2564,9 +2780,10 @@
               表A ${periodTitle} · 第 <span id="ta-step-num">${step}</span> / 6 步
               <span style="font-weight:500;color:var(--muted);margin-left:6px;">${step === 1 ? '身份确认' : (step <= 5 ? TABLE_A_RUBRIC[step-2].short : '总分回显与轻量评语')}</span>
             </div>
-            <div style="display:flex;align-items:center;gap:8px;white-space:nowrap;">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
               <span class="pill pill-muted" id="ta-ans-badge">已选 ${st.answeredCount}/20 题</span>
               <span class="pill pill-primary" id="w-ta-total" style="font-size:13px;">实时总分 <strong>${st.totalScore}</strong>/100</span>
+              ${(studentMode && step >= 2) ? '<button type="button" id="ta-switch-period" class="btn btn-sm btn-soft" onclick="backToResidentEntries()">切换周期</button>' : ''}
             </div>
           </div>
           <div class="ta-steps">
@@ -2775,17 +2992,17 @@
         ${isAdmin ? `
         <div class="card">
           <div class="card-hdr"><div><h3 class="card-title">已回收表A明细（共 ${DB.tableA.length} 份 · 仅全权限教管可见）</h3><p class="card-sub">年度加权把同一位老师的有效月评、季评、年评按份平均，计入学员评价 50%。</p></div>${submissionsOpen() ? '<span class="pill pill-success">表A已开放提交</span>' : '<span class="pill pill-lock">规培表A 12月25日 00:00 开放</span>'}</div>
-          <div class="table-wrap">
+          ${DB.tableA.length ? `<div class="table-wrap">
             <table>
               <thead><tr><th>匿名编号</th><th class="col-faculty">被评师资</th><th>周期</th><th class="num">态度</th><th class="num">内容</th><th class="num">方法</th><th class="num">效果</th><th class="num">总分</th><th>状态</th></tr></thead>
               <tbody>
-                ${DB.tableA.length ? DB.tableA.slice().reverse().slice(0,25).map(x => {
+                ${DB.tableA.slice().reverse().slice(0,25).map(x => {
                   const f = DB.roster.find(r=>r.id===x.fid);
                   return `<tr><td class="num">${esc(x.rater_code)}</td><td class="col-faculty"><strong>${esc(fmtFaculty(f))}</strong></td><td class="num">${esc(x.month || '-')} · ${periodNoun(tableAPeriodKind(x))}</td><td class="num">${x.a1}</td><td class="num">${x.a2}</td><td class="num">${x.a3}</td><td class="num">${x.a4}</td><td class="num"><strong>${x.total}</strong></td><td><button onclick="toggleValidA(${x.id})" class="btn btn-sm ${x.valid?'btn-success':'btn-danger'}">${x.valid?'有效':'已剔除'}</button></td></tr>`;
-                }).join('') : '<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:18px;">暂无规培学员表A提交记录，学员扫码填报后将自动汇总至此。</td></tr>'}
+                }).join('')}
               </tbody>
             </table>
-          </div>
+          </div>` : '<div class="empty-state">暂无规培学员表A提交记录，学员扫码填报后将自动汇总至此。</div>'}
         </div>` : ''}
       `;
 
@@ -3107,17 +3324,17 @@
         </div>
         <div class="card">
           <div class="card-hdr"><h3 class="card-title">${isFullAdmin(currentActor) ? '表B 最近录入记录' : '我提交的表B自评与同行互评记录'}（${myRecords.length} 条）</h3></div>
-          <div class="table-wrap">
+          ${myRecords.length ? `<div class="table-wrap">
             <table>
               <thead><tr><th>类型</th><th class="col-faculty">被评师资</th><th class="num">投入(30)</th><th class="num">能力(40)</th><th class="num">协作(20)</th><th class="num">师德(10)</th><th class="num">总分</th></tr></thead>
               <tbody>
-                ${myRecords.length ? myRecords.map(x => {
+                ${myRecords.map(x => {
                   const f = DB.roster.find(r => r.id === x.fid);
                   return `<tr><td><span class="pill ${x.type==='self'?'pill-muted':'pill-primary'}">${x.type==='self'?'自评(5%)':'互评(15%)'}</span></td><td class="col-faculty"><strong>${esc(fmtFaculty(f))}</strong></td><td class="num">${x.b1}</td><td class="num">${x.b2}</td><td class="num">${x.b3}</td><td class="num">${x.b4}</td><td class="num"><strong>${x.total}</strong></td></tr>`;
-                }).join('') : '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:18px;">暂无表B评分记录，请使用上方滑块完成自评或同行互评并提交。</td></tr>'}
+                }).join('')}
               </tbody>
             </table>
-          </div>
+          </div>` : '<div class="empty-state">暂无表B评分记录，请使用上方滑块完成自评或同行互评并提交。</div>'}
         </div>
       `;
 
@@ -3328,11 +3545,13 @@
     function chooseAdminEntry(kind) {
       if (!currentActor || !isFullAdmin(currentActor)) return;
       adminEvalView = kind;
+      tcActiveViewTab = 'entry';
       activeTab = 'table_c';
       renderAll();
     }
     function backToAdminEntries() {
       adminEvalView = 'pick';
+      tcActiveViewTab = 'entry';
       activeTab = 'table_c';
       renderAll();
     }
@@ -3880,11 +4099,11 @@
       card.innerHTML = `
         <div class="sup-modal-head">
           <div>
-            <h3 id="sup-modal-title" class="card-title">${esc(meta.title)}</h3>
+            <h3 id="sup-modal-title" class="card-title">${esc(meta.shortTitle)}<span class="sup-title-tail">（督导/同行）</span></h3>
             <p class="card-sub" id="sup-modal-head-score">${total} / 100 分 → ${converted} / 15 分</p>
             ${who}
           </div>
-          <button type="button" class="btn btn-sm" onclick="closeSupervisionFormModal()">关闭</button>
+          <button type="button" id="sup-modal-close" class="btn btn-sm sup-close-btn" onclick="closeSupervisionFormModal()">关闭</button>
         </div>
         <div class="sup-modal-body">
           ${viewing ? '' : `<div class="upload-zone">
@@ -3899,7 +4118,7 @@
           ${missing ? `<p class="card-sub">有 ${missing} 项没有分数。</p>` : ''}
           <div class="meta-grid-2">
             <div class="field"><label>教学活动时间</label><input id="sup-date" type="date" value="${esc(supModal.date)}" ${lock}></div>
-            <div class="field"><label>课件内容</label><input id="sup-topic" type="text" value="${esc(supModal.topic)}" placeholder="填写本次教学查房或病例讨论主题" ${lock}></div>
+            <div class="field"><label>课件内容</label><input id="sup-topic" type="text" value="${esc(supModal.topic)}" placeholder="输入查房或病例讨论主题" ${lock}></div>
             <div class="field"><label>主讲老师</label><input id="sup-speaker" type="text" value="${esc(supModal.speaker)}" ${lock}></div>
             <div class="field"><label>督导老师</label><input id="sup-supervisor" type="text" value="${esc(supModal.supervisor)}" ${lock}></div>
           </div>
@@ -3927,11 +4146,12 @@
         <div class="sup-modal-foot">
           <strong id="sup-modal-foot-score">合计 ${total} / 100 分 → 折算 ${converted} / 15 分</strong>
           <div class="btn-row">
-            ${viewing ? `<button type="button" id="sup-download-btn" class="btn btn-sm btn-primary" onclick="downloadOpenSupervisionForm()">下载表格</button>` : `<button type="button" class="btn btn-sm btn-primary" onclick="saveSupervisionFormModal()">保存并折算得分</button>`}
+            ${viewing ? `<button type="button" id="sup-download-btn" class="btn btn-sm btn-primary" onclick="downloadOpenSupervisionForm()">下载表格</button>` : `<button type="button" id="sup-modal-save" class="btn btn-sm btn-primary" onclick="saveSupervisionFormModal()">保存并折算得分</button>`}
             <button type="button" class="btn btn-sm" onclick="closeSupervisionFormModal()">${viewing ? '关闭' : '取消'}</button>
           </div>
         </div>`;
       modal.classList.remove('hidden');
+      requestAnimationFrame(syncToastLayout);
       if (viewing) return;
       card.querySelectorAll('[data-sup-score]').forEach(input => {
         input.oninput = () => {
@@ -3967,6 +4187,7 @@
       revokeSupPreviewUrl();
       supModal = null;
       document.getElementById('sup-modal')?.classList.add('hidden');
+      syncToastLayout();
     }
     function openSupervisionView(formKey) {
       if (currentAdminKind() !== 'month') return;
@@ -4616,7 +4837,7 @@
           </div>
           <div id="roster-list" class="grid-2">
             ${DB.roster.map(f => `
-              <div class="item-box row-between" data-rsearch="${esc((f.emp_code + ' ' + f.name + ' ' + f.title + ' ' + f.role_label).toLowerCase())}" data-rtg="${f.is_teaching_group ? 'tg' : 'teacher'}">
+              <div class="roster-card" data-rsearch="${esc((f.emp_code + ' ' + f.name + ' ' + f.title + ' ' + f.role_label).toLowerCase())}" data-rtg="${f.is_teaching_group ? 'tg' : 'teacher'}">
                 <div>
                   <strong class="col-faculty">${esc(fmtFaculty(f))}</strong>
                   <div style="font-size:12px;color:var(--muted);">${esc(f.title)} · ${esc(f.role_label)} · 在岗 ${f.active_months} 月</div>
@@ -5135,6 +5356,10 @@
 
     function downloadCsv(mode) {
       const effMode = mode === true ? 'anonymized' : (mode === false || !mode ? 'full' : mode);
+      if (effMode === 'full' && currentActor && !isFullAdmin(currentActor)) {
+        toast('全库汇总仅教管可导出', 'warn');
+        return;
+      }
       const fnameMap = {
         full: '麻醉基地师资年度评价汇总.csv',
         honor_roll: '麻醉基地师资评优公示名单_科内张贴.csv',
@@ -5165,6 +5390,13 @@
 
     bootstrapCloudConfigFromQuery();
     refreshCloudBadges();
+    window.addEventListener('resize', () => {
+      refreshCloudBadges();
+      syncTopbarOffset();
+      syncTabsChrome();
+      syncFrozenColumns();
+      syncToastLayout();
+    });
 
     setInterval(() => {
       if (!isCloudEnabled() || !getCloudToken() || !currentActor || currentActor.is_resident_guest) return;
