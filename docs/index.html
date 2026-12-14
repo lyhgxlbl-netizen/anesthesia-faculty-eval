@@ -699,6 +699,7 @@
       .table-wrap.sticky-faculty td.col-faculty { z-index: 2; }
       .table-wrap.sticky-faculty .col-rank { left: 0; }
       .table-wrap.sticky-faculty .col-faculty { left: var(--rank-w, 48px); box-shadow: 4px 0 8px rgba(15, 41, 66, 0.05); }
+      .table-wrap.sticky-faculty:not(:has(.col-rank)) .col-faculty { left: 0; }
     }
     @media (max-width: 640px) {
       .topbar { position: static; }
@@ -1468,7 +1469,10 @@
     function syncFrozenColumns() {
       document.querySelectorAll('.table-wrap.sticky-faculty').forEach((wrap) => {
         const rank = wrap.querySelector('th.col-rank');
-        if (!rank) return;
+        if (!rank) {
+          wrap.style.setProperty('--rank-w', '0px');
+          return;
+        }
         const w = Math.ceil(rank.getBoundingClientRect().width);
         if (w > 0) wrap.style.setProperty('--rank-w', w + 'px');
       });
@@ -4547,7 +4551,8 @@
           <div class="card-hdr">
             <div><h3 class="card-title">表B · 客观细化考核与分工汇总总表（${active.length}位）</h3><p class="card-sub">6 大模块直合 100 分（非教管会议=0分，上限 95 分）· 自动汇总全组 5 位教管成员考核依据</p></div>
           </div>
-          <div class="table-wrap">
+          <p class="summary-scroll-hint">左右滑动查看其余列，工号和姓名固定在左侧。</p>
+          <div class="table-wrap sticky-faculty">
             <table>
               <thead>
                 <tr>
