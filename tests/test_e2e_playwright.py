@@ -440,7 +440,7 @@ def run_e2e() -> None:
                 wpage.locator("#nav-tabs button", has_text="年度汇总").click()
                 wpage.wait_for_selector('svg[aria-label="教师年度加权总分柱状图"]')
                 first_spa_row = wpage.locator("#dash-tbody tr").first.inner_text()
-                assert "2004867 吴柳青" in first_spa_row and first_spa_row.strip().startswith("1"), f"Expected #1 吴柳青 on SPA dashboard, got: {first_spa_row}"
+                assert "吴柳青" in first_spa_row and "2004867" not in first_spa_row and first_spa_row.strip().startswith("1"), f"Expected #1 吴柳青 without emp code on SPA dashboard, got: {first_spa_row}"
                 dash_ov = wpage.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
                 assert dash_ov <= 2, f"WeChat Dashboard 375px overflow: {dash_ov}px"
                 wpage.screenshot(path=str(ARTIFACT_DIR / "e2e_mobile_dashboard.png"), full_page=False)
