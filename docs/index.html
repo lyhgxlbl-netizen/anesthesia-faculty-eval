@@ -2712,15 +2712,6 @@
         </button>`;
       }).join('');
       return `<div id="resident-entries">
-        <div class="card">
-          <div class="card-hdr">
-            <div>
-              <h2 class="card-title">请选择评价入口</h2>
-              <p class="card-sub">月评、季评、年评使用同一张表A。月评评价当月 1 位带教老师；季评和年评须评价全部在岗老师；有效评分按份平均计入学员评价 50%。</p>
-            </div>
-            ${isOpen ? '<span class="pill pill-success">已开放提交</span>' : '<span class="pill pill-lock">提交评分 12月25日 00:00 开放</span>'}
-          </div>
-        </div>
         <div class="entry-grid">${cards}</div>
       </div>`;
     }
@@ -2760,8 +2751,10 @@
       const targetFac = active.find(f => String(f.id) === String(taWizard.fid));
       const periodKind = taWizard.periodKind || 'month';
       const periodTitle = periodNoun(periodKind);
-      const ratedIds = new Set((DB.tableA || []).filter(x => x.valid !== false && currentActor && x.rater_code === currentActor.anon_code && tableAPeriodKind(x) === periodKind && String(x.month || '') === String(taWizard.month)).map(x => Number(x.fid)));
-      const choices = (periodKind === 'quarter' || periodKind === 'year') ? active.filter(f => !ratedIds.has(Number(f.id))) : active;
+      const prog = studentMode ? residentPeriodCoverage(currentActor.anon_code, periodKind, taWizard.month) : null;
+      const choices = (periodKind === 'quarter' || periodKind === 'year')
+        ? (prog ? prog.missing : active)
+        : active;
       const step1Title = periodKind === 'month' ? 'Step 1 · 选择带教老师确认' : `Step 1 · 选择本${periodKind === 'quarter' ? '季' : '年'}要评价的老师`;
       const step1Sub = periodKind === 'month'
         ? '请核对当月实际带教您的临床指导老师（工号 + 姓名），系统采用 6 步渐进填报、无预填分值。'
@@ -2967,7 +2960,6 @@
         `;
       }
 
-      const prog = studentMode ? residentPeriodCoverage(currentActor.anon_code, periodKind, taWizard.month) : null;
       const progressHtml = !prog ? '' : (periodKind === 'month' ? `
         <div id="resident-progress" class="card" style="margin-bottom:12px;">
           <div class="card-hdr"><div>
@@ -2980,7 +2972,7 @@
             <h2 class="card-title">${periodTitle}进度</h2>
             <p class="card-sub">匿名编码 <strong>${esc(currentActor.anon_code)}</strong>（不可修改）。须评完全部 ${prog.total} 位在岗老师。已评 <strong>${prog.done}</strong> 位，还剩 <strong>${prog.missing.length}</strong> 位。评完一位不算完成。</p>
           </div></div>
-          ${prog.missing.length ? `<p class="card-sub">尚未评价：${prog.missing.map(f => esc(fmtFaculty(f))).join('、')}</p>` : `<p class="card-sub">全部 ${prog.total} 位在岗老师均已评价。</p>`}
+          ${prog.missing.length ? '' : `<p class="card-sub">全部 ${prog.total} 位在岗老师均已评价。</p>`}
         </div>`);
       root.innerHTML = `
         ${studentMode ? progressHtml : ''}
