@@ -671,6 +671,7 @@
     }
     .summary-scroll-hint { display: none; margin: 0 0 8px; font-size: 12px; font-weight: 700; color: var(--primary-hover); }
     .faculty-name-locked { font-weight: 700; color: var(--text); white-space: nowrap; }
+    .faculty-sub { margin-top: 2px; font-size: 11px; color: var(--muted); line-height: 1.35; }
     .roster-card {
       display: flex; flex-direction: column; justify-content: space-between; gap: 8px; height: 100%;
       padding: 12px 14px; border-radius: var(--r-inner); background: var(--surface-2); border: 1px solid var(--border-soft);
@@ -697,9 +698,55 @@
       .table-wrap.sticky-faculty th.col-faculty { background: var(--surface-2); z-index: 4; }
       .table-wrap.sticky-faculty td.col-rank,
       .table-wrap.sticky-faculty td.col-faculty { z-index: 2; }
-      .table-wrap.sticky-faculty .col-rank { left: 0; }
-      .table-wrap.sticky-faculty .col-faculty { left: var(--rank-w, 48px); box-shadow: 4px 0 8px rgba(15, 41, 66, 0.05); }
-      .table-wrap.sticky-faculty:not(:has(.col-rank)) .col-faculty { left: 0; }
+      .table-wrap.sticky-faculty { --quarter: 25vw; --rank-slot: 34px; --name-pad: 8px; }
+      .table-wrap.sticky-faculty .col-rank,
+      .table-wrap.sticky-faculty .col-faculty { box-sizing: border-box; }
+      .table-wrap.sticky-faculty .col-rank {
+        left: 0;
+        width: var(--rank-slot);
+        min-width: var(--rank-slot);
+        max-width: var(--rank-slot);
+        padding: 8px 3px;
+        text-align: center;
+      }
+      .table-wrap.sticky-faculty .col-faculty {
+        min-width: 0;
+        white-space: normal;
+        padding-left: 4px;
+        padding-right: 4px;
+        left: var(--rank-w, var(--rank-slot));
+        width: calc(var(--quarter) - var(--rank-w, var(--rank-slot)));
+        max-width: calc(var(--quarter) - var(--rank-w, var(--rank-slot)));
+        box-shadow: 4px 0 8px rgba(15, 41, 66, 0.05);
+      }
+      .table-wrap.sticky-faculty:not(:has(.col-rank)) .col-faculty {
+        left: 0;
+        width: var(--quarter);
+        min-width: var(--quarter);
+        max-width: var(--quarter);
+      }
+      .table-wrap.sticky-faculty .sticky-cell {
+        display: block;
+        overflow: hidden;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        line-height: 1.35;
+        width: calc(var(--quarter) - var(--rank-w, var(--rank-slot)) - var(--name-pad));
+        max-width: calc(var(--quarter) - var(--rank-w, var(--rank-slot)) - var(--name-pad));
+      }
+      .table-wrap.sticky-faculty:not(:has(.col-rank)) .sticky-cell {
+        width: calc(var(--quarter) - var(--name-pad));
+        max-width: calc(var(--quarter) - var(--name-pad));
+      }
+      .table-wrap.sticky-faculty .sticky-cell .link-btn,
+      .table-wrap.sticky-faculty .sticky-cell .faculty-name-locked {
+        white-space: normal;
+        min-height: 0;
+        line-height: 1.35;
+        padding: 0;
+        display: inline;
+      }
+      .table-wrap.sticky-faculty .faculty-sub { overflow-wrap: anywhere; }
     }
     @media (max-width: 640px) {
       .topbar { position: static; }
@@ -2475,8 +2522,8 @@
               <p class="card-sub">${summaryReader
                 ? '全科排名、等级与加权总分一览；点击本人姓名可查看个人评价与PDCA，其他师资个人诊断受匿名保护。'
                 : (isCloudEnabled()
-                    ? '点击「工号 姓名」查看个人诊断；当前已连接云端实时同步，多终端自动汇算。'
-                    : '点击「工号 姓名」查看个人诊断；当前为本机离线模式，可通过「同步与导出」安全 JSON 合并。')}</p>
+                    ? '点击姓名查看个人诊断；当前已连接云端实时同步，多终端自动汇算。'
+                    : '点击姓名查看个人诊断；当前为本机离线模式，可通过「同步与导出」安全 JSON 合并。')}</p>
             </div>
             <div class="btn-row">
               ${summaryReader ? '' : '<button id="dash-export-full" onclick="downloadCsv(\'full\')" class="btn btn-sm">导出年度汇总CSV</button>'}
@@ -2497,12 +2544,12 @@
             </select>
             <span id="dash-filter-count" style="font-size:12px;color:var(--muted);"></span>
           </div>
-          <p class="summary-scroll-hint">左右滑动查看其余列，工号和姓名固定在左侧。</p>
+          <p class="summary-scroll-hint">左右滑动查看其余列，排名和姓名固定在左侧。</p>
           <div class="table-wrap sticky-faculty">
             <table>
               <thead>
                 <tr>
-                  <th class="col-rank">排名</th><th class="col-faculty">工号 姓名 / 职称</th><th class="num">有效份数</th>
+                  <th class="col-rank">排名</th><th class="col-faculty"><div class="sticky-cell">姓名 / 职称</div></th><th class="num">有效份数</th>
                   <th class="num">学员(50%)</th><th class="num">教管(50%)</th>
                   <th>双轨权重构成</th>
                   <th class="num">加权总分</th><th class="num">绩效系数</th><th>等级 / 处理建议</th><th>提示</th>
@@ -2513,10 +2560,12 @@
                   <tr data-search="${esc((r.emp_code + ' ' + r.name + ' ' + r.title).toLowerCase())}" data-grade="${esc(r.grade)}">
                     <td class="num col-rank"><strong>${r.rank ?? '-'}</strong></td>
                     <td class="col-faculty">
-                      ${(summaryReader && Number(r.id) !== Number(currentActor && currentActor.id))
-                        ? `<span class="faculty-name-locked"><span class="num">${esc(r.emp_code)}</span> ${esc(r.name)}</span> <span class="pill pill-muted">匿名保护</span>`
-                        : `<button onclick="jumpPersonal(${r.id})" class="link-btn"><span class="num">${esc(r.emp_code)}</span> ${esc(r.name)}${summaryReader ? ' · 点此看PDCA' : ''}</button>`}
-                      <div style="font-size:11.5px;color:var(--muted);">${esc(r.title)} · ${r.active_months}月</div>
+                      <div class="sticky-cell">
+                        ${(summaryReader && Number(r.id) !== Number(currentActor && currentActor.id))
+                          ? `<span class="faculty-name-locked">${esc(r.name)}</span> <span class="pill pill-muted">匿名保护</span>`
+                          : `<button onclick="jumpPersonal(${r.id})" class="link-btn">${esc(r.name)}${summaryReader ? ' · 点此看PDCA' : ''}</button>`}
+                        <div class="faculty-sub">${esc(r.title)} · ${r.active_months}月</div>
+                      </div>
                     </td>
                     <td class="num">${r.vaCount}${r.dataInsuff ? ' <span class="pill pill-warning">不足</span>' : ''}</td>
                     <td class="num">${f1(r.effA)}</td>
@@ -4551,12 +4600,12 @@
           <div class="card-hdr">
             <div><h3 class="card-title">表B · 客观细化考核与分工汇总总表（${active.length}位）</h3><p class="card-sub">6 大模块直合 100 分（非教管会议=0分，上限 95 分）· 自动汇总全组 5 位教管成员考核依据</p></div>
           </div>
-          <p class="summary-scroll-hint">左右滑动查看其余列，工号和姓名固定在左侧。</p>
+          <p class="summary-scroll-hint">左右滑动查看其余列，姓名固定在左侧。</p>
           <div class="table-wrap sticky-faculty">
             <table>
               <thead>
                 <tr>
-                  <th class="col-faculty">工号 姓名</th><th class="num">师德(10)</th><th class="num">活动(30)</th>
+                  <th class="col-faculty"><div class="sticky-cell">姓名</div></th><th class="num">师德(10)</th><th class="num">活动(30)</th>
                   <th class="num">规范考(30)</th><th class="num">会议(5)</th><th class="num">督导(15)</th>
                   <th class="num">教研(10)</th><th class="num">表B总分</th><th>判定与合规预警</th><th>回避要求</th><th>复核状态</th>
                 </tr>
@@ -4572,8 +4621,10 @@
                   return `
                     <tr>
                       <td class="col-faculty">
-                        <strong>${esc(fmtFaculty(f))}</strong>
-                        <div style="font-size:11px;color:var(--muted);" title="${esc(c.combinedNote)}">${esc(c.combinedNote ? c.combinedNote.slice(0,22) + (c.combinedNote.length>22?'…':'') : '暂无依据备注')}</div>
+                        <div class="sticky-cell">
+                          <strong>${esc(f.name)}</strong>
+                          <div class="faculty-sub" title="${esc(c.combinedNote)}">${esc(c.combinedNote ? c.combinedNote.slice(0,22) + (c.combinedNote.length>22?'…':'') : '暂无依据备注')}</div>
+                        </div>
                       </td>
                       <td class="num">${c.c1.toFixed(1)}</td>
                       <td class="num">${c.c2.toFixed(1)}${tc?.sched_status==='客观未排课'?' <span class="pill pill-muted" style="font-size:10px;">兜底</span>':''}</td>
