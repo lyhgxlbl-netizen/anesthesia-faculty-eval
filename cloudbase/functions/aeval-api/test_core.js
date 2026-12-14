@@ -775,6 +775,12 @@ async function runTests() {
   assert.match(pagesHtml, /'entry-quarter'/);
   assert.match(pagesHtml, /'entry-year'/);
   assert.match(pagesHtml, /function chooseResidentEntry\(kind\)/);
+  assert.doesNotMatch(pagesHtml, /请选择评价入口/);
+  assert.match(pagesHtml, /请选择教管评价入口/);
+  assert.match(pagesHtml, /id="resident-entries"/);
+  assert.doesNotMatch(pagesHtml, /尚未评价：/);
+  assert.match(pagesHtml, /已评 <strong>\$\{prog\.done\}<\/strong> 位，还剩 <strong>\$\{prog\.missing\.length\}<\/strong> 位/);
+  assert.match(pagesHtml, /prog \? prog\.missing : active/);
   assert.match(pagesHtml, /function countsInAnnualTableA\(x\)/);
   assert.match(pagesHtml, /按份平均/);
   assert.doesNotMatch(pagesHtml, /不计入年度加权/);
