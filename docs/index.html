@@ -69,11 +69,10 @@
     }
     .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
     .brand-mark {
-      width: 38px; height: 38px; border-radius: 11px; flex-shrink: 0;
-      background: linear-gradient(145deg, var(--navy) 0%, var(--primary) 100%);
-      color: #FFFFFF; display: inline-flex; align-items: center; justify-content: center;
-      box-shadow: 0 3px 10px rgba(8, 145, 178, 0.25);
+      width: 72px; height: 72px; flex-shrink: 0;
+      display: block; line-height: 0; background: transparent;
     }
+    .brand-mark img { width: 100%; height: 100%; display: block; object-fit: contain; }
     .hdr-title { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: -0.01em; color: var(--navy); line-height: 1.3; }
     .hdr-sub { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
 
@@ -764,7 +763,7 @@
       .hdr-title, .hdr-sub { white-space: nowrap; overflow: hidden; text-overflow: clip; }
       .hdr-title { font-size: 15px; }
       .hdr-sub { margin: 0; }
-      .brand-mark { width: 32px; height: 32px; }
+      .brand-mark { width: 52px; height: 52px; }
       .cloud-pill { padding: 4px 8px; font-size: 12px; }
       .kpi-lbl-sub { display: block; }
     }
@@ -774,10 +773,8 @@
   <header class="topbar" id="app-topbar">
     <div class="topbar-inner">
       <div class="brand">
-        <div class="brand-mark" aria-hidden="true">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 2v6m0 8v6M4.93 4.93l4.24 4.24m5.66 5.66l4.24 4.24M2 12h6m8 0h6M4.93 19.07l4.24-4.24m5.66-5.66l4.24-4.24"/>
-          </svg>
+        <div class="brand-mark">
+          <img src="hospital-emblem.png" alt="" width="1088" height="1088" />
         </div>
         <div class="brand-copy">
           <h1 class="hdr-title"><span class="hdr-title-full">温州市中心医院麻醉专业基地 · 师资评价系统</span><span class="hdr-title-short">麻醉基地 · 师资评价系统</span></h1>
