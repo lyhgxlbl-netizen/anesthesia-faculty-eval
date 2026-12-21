@@ -55,7 +55,7 @@ function facultyTableCRecords(state, fid) {
   return records;
 }
 function annualSummaryRows(state) {
-  const roster = (state.roster || []).filter((f) => f.status === 'active');
+  const roster = (state.roster || []).filter((f) => f.status === 'active' && f.emp_code !== '2000725' && f.emp_code !== 'T001' && Number(f.id) !== 1);
   const tableA = state.tableA || [];
   const tableB = state.tableB || [];
   const validMeans = [];

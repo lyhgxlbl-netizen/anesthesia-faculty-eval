@@ -251,12 +251,13 @@ class TestRecusalAndAPIV3(unittest.TestCase):
         )
         self.assertEqual(code_ok, 200, res)
 
-        # Verify all 7 full-permission admins can access full leaderboard (16 rows)
+        # 7 位全权限账号都能看汇总。汇总不列出李宇本人，名册账号仍在。
         for admin_code in ("2000725", "2003819", "2006022", "2004868", "2010384", "2006063", "2004820"):
             a_tok, _ = self._login(admin_code)
             c, ev = self._req("GET", f"/api/evaluation?cycle_id={cid}", token=a_tok)
             self.assertEqual(c, 200)
-            self.assertEqual(len(ev["leaderboard"]), 16, f"Admin {admin_code} should see all 16 faculty")
+            self.assertEqual(len(ev["leaderboard"]), 15, f"Admin {admin_code} should see 15 evaluatees")
+            self.assertFalse(any(r["name"] == "李宇" for r in ev["leaderboard"]))
 
     def test_03_table_c_recusal_403_and_evidence_gate(self) -> None:
         sec_tok, _ = self._login("2004868")  # 王静 (entry admin)
@@ -559,9 +560,10 @@ class TestCleanInitialBootAPI(unittest.TestCase):
                 _, cyc = req("GET", "/api/cycles", token=dir_tok)
                 cid = cyc["cycles"][0]["id"]
 
-                # Clean initial state: 16 faculty, 0 ranked, 0 Table A, all 待评
+                # Clean initial state: 15 evaluatees, 0 ranked, 0 Table A, all 待评. 李宇不在汇总里。
                 _, ev0 = req("GET", f"/api/evaluation?cycle_id={cid}", token=dir_tok)
-                self.assertEqual(ev0["summary"]["faculty_count"], 16)
+                self.assertEqual(ev0["summary"]["faculty_count"], 15)
+                self.assertFalse(any(r["emp_code"] == "2000725" for r in ev0["leaderboard"]))
                 self.assertEqual(ev0["summary"]["ranked_count"], 0)
                 self.assertEqual(ev0["summary"]["valid_resident_eval_total"], 0)
                 self.assertEqual(ev0["summary"]["data_insufficient_count"], 0)

@@ -133,7 +133,8 @@ def run_e2e() -> None:
                 page.wait_for_selector("table tbody tr")
                 init_text = page.locator("body").inner_text()
                 assert "初始待评状态已就绪" in init_text and "待评价" in init_text and "待录入" in init_text
-                for expected in ("2000725 李宇", "2004867 吴柳青", "2011437 任晓听", "1998665 刘中砥", "2012541 吴昭君", "2019222 李俊杰"):
+                assert "2000725 李宇" not in init_text
+                for expected in ("2004867 吴柳青", "2011437 任晓听", "1998665 刘中砥", "2012541 吴昭君", "2019222 李俊杰"):
                     assert expected in init_text, f"Missing '{expected}' in initial dashboard"
                 page.click("#btn-logout")
                 page.wait_for_selector("#form-login")
@@ -367,7 +368,8 @@ def run_e2e() -> None:
                 assert wpage.locator("#f-tc-mod").count() == 0
                 assert wpage.locator("#resident-import").count() == 0
                 assert "学员评价 50%" in wpage.locator(".hdr-sub").inner_text()
-                assert wpage.locator("#dash-tbody tr").count() == 16
+                assert wpage.locator("#dash-tbody tr").count() == 15
+                assert "李宇" not in wpage.locator("#dash-tbody").inner_text()
                 assert wpage.locator("#dash-export-full").count() == 0
                 own_link = wpage.locator("#dash-tbody .link-btn")
                 assert own_link.count() == 1 and "林峥" in own_link.inner_text()
@@ -449,7 +451,8 @@ def run_e2e() -> None:
                 wpage.click('#f-login button[type="submit"]')
                 wpage.locator("#nav-tabs button", has_text="年度汇总").click()
                 wpage.wait_for_selector("#dash-tbody tr")
-                assert wpage.locator("#dash-tbody tr").count() >= 16
+                assert wpage.locator("#dash-tbody tr").count() == 15
+                assert "李宇" not in wpage.locator("#dash-tbody").inner_text()
                 wpage.locator("#nav-tabs button", has_text="教管").click()
                 wpage.click("#admin-entry-month")
                 wpage.locator("button", has_text="最终复核与红线").click()

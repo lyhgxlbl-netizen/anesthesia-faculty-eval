@@ -35,8 +35,9 @@ class TestScoringEngineV2(unittest.TestCase):
 
         s = data["summary"]
         lb = data["leaderboard"]
-        self.assertEqual(s["faculty_count"], 16)
+        self.assertEqual(s["faculty_count"], 15)
         by_name = {r["name"]: r for r in lb}
+        self.assertNotIn("李宇", by_name)
         self.assertIn("吴昭君", by_name)
         self.assertIn("李俊杰", by_name)
         # Verify updated titles (吴柳青, 任晓听, 刘中砥 -> 副主任医师; 陈颖 -> 主治医师)
@@ -45,7 +46,7 @@ class TestScoringEngineV2(unittest.TestCase):
         self.assertEqual(by_name["陈颖"]["title"], "主治医师")
         # Verify all 16 exact real 7-digit emp_codes
         expected_codes = {
-            "林峥": "1991427", "刘中砥": "1998665", "李宇": "2000725", "韩晓东": "2003819",
+            "林峥": "1991427", "刘中砥": "1998665", "韩晓东": "2003819",
             "李力": "2004820", "吴柳青": "2004867", "王静": "2004868", "宋舒舒": "2004873",
             "朱承武": "2005963", "徐时好": "2006022", "陈颖": "2006063", "黄晓敏": "2007112",
             "林立": "2010384", "任晓听": "2011437", "吴昭君": "2012541", "李俊杰": "2019222",
@@ -54,7 +55,7 @@ class TestScoringEngineV2(unittest.TestCase):
             self.assertEqual(by_name[n]["emp_code"], code)
         # Verify strictly 7 full-permission admins vs 9 regular teachers
         admins = {r["name"] for r in lb if r["system_role"] in {"director", "secretary"}}
-        self.assertEqual(admins, {"李宇", "韩晓东", "徐时好", "王静", "林立", "陈颖", "李力"})
+        self.assertEqual(admins, {"韩晓东", "徐时好", "王静", "林立", "陈颖", "李力"})
         teachers = {r["name"] for r in lb if r["system_role"] == "teacher"}
         self.assertEqual(len(teachers), 9)
         self.assertIn("黄晓敏", teachers)
@@ -65,10 +66,7 @@ class TestScoringEngineV2(unittest.TestCase):
         self.assertAlmostEqual(w["peer_eval"], 0.0)
         self.assertAlmostEqual(w["mgmt_eval"], 0.50)
 
-        # 李宇不再作为被评人，演练数据不含他的表A/表B/表C。正式排名少他一人。
-        self.assertIsNone(by_name["李宇"]["table_c"]["score"])
-        self.assertEqual(by_name["李宇"]["table_c"]["review_status"], "missing")
-        self.assertFalse(by_name["李宇"]["eligible_for_ranking"])
+        # 年度汇总不列出李宇。名册仍保留他的账号。正式排名不含他。
         self.assertEqual(s["ranked_count"], 13)
         self.assertEqual(s["excellent_cap"], 3)
         self.assertLessEqual(s["excellent_count"], 3)
@@ -239,7 +237,7 @@ class TestScoringEngineV2(unittest.TestCase):
 
         an = data["analytics"]
         self.assertEqual(len(an["grade_distribution"]), 4)
-        # 14 faculty have official grades. 王静 is 待评; 李宇不参与被评分, also 待评, but still listed on the leaderboard.
+        # 15 位参评师资里，14 人有正式等级，王静待评。李宇不在汇总里。
         self.assertEqual(sum(g["count"] for g in an["grade_distribution"]), 14)
         self.assertEqual(len(an["dimension_averages"]), 10)
         labels = [d["label"] for d in an["dimension_averages"]]
@@ -537,7 +535,7 @@ class TestScoringEngineV2(unittest.TestCase):
                 self.assertFalse(sres["demo_data"])
                 cid = int(sres["cycle_id"])
                 data0 = evaluate_cycle(conn, cid)
-                self.assertEqual(data0["summary"]["faculty_count"], 16)
+                self.assertEqual(data0["summary"]["faculty_count"], 15)
                 self.assertEqual(data0["summary"]["ranked_count"], 0)
                 self.assertEqual(data0["summary"]["excellent_cap"], 0)
                 self.assertEqual(data0["summary"]["valid_resident_eval_total"], 0)

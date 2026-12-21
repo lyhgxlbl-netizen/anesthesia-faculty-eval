@@ -1884,8 +1884,9 @@
       return records;
     }
     function evaluateAll() {
-      const activeRoster = DB.roster.filter(f => f.status === 'active');
-      const nameById = Object.fromEntries(activeRoster.map(f => [f.id, fmtFaculty(f)]));
+      const rosterAll = DB.roster.filter(f => f.status === 'active');
+      const activeRoster = rosterAll.filter(f => !isBaseDirector(f));
+      const nameById = Object.fromEntries(rosterAll.map(f => [f.id, fmtFaculty(f)]));
 
       const validMeans = [];
       activeRoster.forEach(f => {
@@ -2517,7 +2518,7 @@
         ${isBlankState ? `
           <div class="banner-info" style="margin-bottom:14px;">
             ${ICO.shield}
-            <span><strong>系统处于初始待评状态（已保留 ${ev.all.length} 位在岗师资名册）：</strong>当前暂无评分流水；当规培学员扫码提交表A（50%）及教管录入复核表B（50%）后，系统将实时自动计算加权总分与动态排名。</span>
+            <span><strong>系统处于初始待评状态（已保留 ${DB.roster.filter(f => f.status === 'active').length} 位在岗师资名册）：</strong>当前暂无评分流水；当规培学员扫码提交表A（50%）及教管录入复核表B（50%）后，系统将实时自动计算加权总分与动态排名。</span>
           </div>
         ` : ''}
         ${maintainerReminderHtml()}
@@ -4944,7 +4945,12 @@
       const targetId = isFullAdmin(currentActor)
         ? (inspectPersonalId || (currentActor.is_edu_office ? 14 : currentActor.id))
         : currentActor.id;
-      const r = ev.all.find(x => x.id === targetId) || ev.all[0];
+      const r = ev.all.find(x => x.id === targetId);
+      if (!r) {
+        const who = DB.roster.find(f => f.id === targetId);
+        root.innerHTML = `<div class="card"><h2 class="card-title">个人评价诊断</h2><p class="card-sub">${who && isBaseDirector(who) ? '基地主任不参与被评分，年度汇总不列出这一行。登录后仍可查看全科评价、复核、汇总与排名，并给其他老师签字。' : '未找到该师资的评价记录。'}</p></div>`;
+        return;
+      }
       const f1 = v => v === null || v === undefined ? '-' : Number(v).toFixed(1);
       const monthlyCount = r.monthlyVaCount || 0;
       const resComms = monthlyCount >= 3 ? DB.tableA.filter(x => x.fid === r.id && x.valid && isMonthlyTableA(x) && x.comments).map(x => x.comments) : [];
