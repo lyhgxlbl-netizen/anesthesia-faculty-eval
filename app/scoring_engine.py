@@ -10,7 +10,7 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from typing import Any
 
 from app.database import DEFAULT_RULE_CONFIG
-from app.recusal import BASE_DIRECTOR_EMP_CODE, XU_SHIHAO_EMP_CODE
+from app.recusal import BASE_DIRECTOR_EMP_CODE
 
 
 def clamp(value: float, lo: float = 0.0, hi: float = 100.0) -> float:
@@ -55,14 +55,11 @@ def table_c_recusal_text(
     is_teaching_group: bool,
     is_base_director: bool,
 ) -> str:
+    del is_teaching_group
     code = str(evaluatee_emp_code or "")
     if is_base_director or code in {BASE_DIRECTOR_EMP_CODE, "T001"}:
-        return "须科教科独立复核(基地主任回避)"
-    if is_teaching_group:
-        if code == XU_SHIHAO_EMP_CODE:
-            return "须基地主任李宇(2000725)+科教科联合双签"
-        return "须教学主任徐时好(2006022)+科教科联合双签"
-    return "常规终审(基地主任李宇或科教科核准)"
+        return "基地主任不参与被评分"
+    return "由基地主任李宇(2000725)复核签字后生效"
 
 
 def compute_table_c_modules(
@@ -326,7 +323,7 @@ def evaluate_cycle(conn: sqlite3.Connection, cycle_id: int) -> dict[str, Any]:
         warnings: list[str] = []
 
         if bool(f["is_teaching_group"]):
-            notes.append("教管交叉复核")
+            notes.append("基地主任不参与被评分" if str(f["emp_code"]) in {BASE_DIRECTOR_EMP_CODE, "T001"} else "教管成员")
         if months < 12:
             notes.append(f"在岗{months}月")
 

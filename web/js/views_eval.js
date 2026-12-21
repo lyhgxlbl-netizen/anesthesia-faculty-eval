@@ -695,20 +695,14 @@ window.ViewsEval = (() => {
     { key: 'supervision', ownerCode: '2010384', label: '督导与教学能力(15)' },
   ];
   const LI_YU_EMP = '2000725';
-  const XU_SHIHAO_EMP = '2006022';
   const EDU_EMP = 'EDU001';
-  function designatedBaseCode(row) {
-    if (!row || row.emp_code === LI_YU_EMP) return '';
-    if (row.is_teaching_group) return row.emp_code === XU_SHIHAO_EMP ? LI_YU_EMP : XU_SHIHAO_EMP;
-    return LI_YU_EMP;
+  function isScoreEvaluateeRow(row) {
+    return Boolean(row) && row.emp_code !== LI_YU_EMP;
   }
   function canFinalReviewRow(actor, row) {
-    if (!actor || !row) return false;
-    if (actor.emp_code === row.emp_code && actor.emp_code !== EDU_EMP) return false;
-    if (row.emp_code === LI_YU_EMP) return actor.emp_code === EDU_EMP || actor.is_edu_office;
-    if (actor.emp_code === EDU_EMP || actor.is_edu_office) return true;
-    if (row.is_teaching_group) return actor.emp_code === designatedBaseCode(row);
-    return actor.emp_code === LI_YU_EMP;
+    if (!actor || !isScoreEvaluateeRow(row)) return false;
+    if (actor.emp_code === row.emp_code) return false;
+    return actor.emp_code === LI_YU_EMP && !actor.is_edu_office;
   }
   function canOverrideModule(actor) {
     return Boolean(actor && (actor.emp_code === LI_YU_EMP || actor.emp_code === EDU_EMP || actor.is_edu_office));
@@ -724,7 +718,7 @@ window.ViewsEval = (() => {
     ]);
     const roster = rosterRes.roster || [];
     const active = roster.filter(f => f.status === 'active');
-    const optsNoSelfList = active.filter(f => f.id !== state.actor.id);
+    const optsNoSelfList = active.filter(f => f.id !== state.actor.id && isScoreEvaluateeRow(f));
     if (!tcSelectedFid || !optsNoSelfList.some(f => f.id === tcSelectedFid)) {
       tcSelectedFid = optsNoSelfList.length ? optsNoSelfList[0].id : (active[0]?.id || 1);
     }
@@ -784,22 +778,20 @@ window.ViewsEval = (() => {
       <div class="card">
         <div class="card-header">
           <div>
-            <h2 class="card-title">🔒 利益回避与联合双签复核待办（表B 终审区）</h2>
-            <p class="card-sub">李宇本人只由科教科(EDU001)复核；徐时好本人由李宇+科教科双签；其余教管（含韩晓东）由徐时好+科教科双签；普通带教仍由李宇或科教科终审。韩晓东不再做基地侧签核。</p>
+            <h2 class="card-title">表B最终复核（基地主任李宇签字）</h2>
+            <p class="card-sub">其他老师评分后由基地主任李宇（2000725）复核签字并生效。科教科、徐时好及其他教管不能终审，不再双签。基地主任本人不参与被评分。</p>
           </div>
         </div>
         ${qRes.table_c.length ? `
           <div class="table-wrap" style="margin-bottom:10px;">
             <table style="min-width:660px;">
-              <thead><tr><th class="col-faculty">被评师资</th><th class="num">表B总分</th><th>判定与预警</th><th>回避与签核进度</th><th>全组依据(R列)</th><th>交叉复核</th></tr></thead>
+              <thead><tr><th class="col-faculty">被评师资</th><th class="num">表B总分</th><th>判定与预警</th><th>复核进度</th><th>全组依据(R列)</th><th>最终复核</th></tr></thead>
               <tbody>
-                ${qRes.table_c.map(c => {
+                ${qRes.table_c.filter(c => isScoreEvaluateeRow(c)).map(c => {
                   const canReview = canFinalReviewRow(state.actor, c);
-                  const signMeta = c.emp_code === LI_YU_EMP
-                    ? `<span class="pill ${c.rev_edu_code ? 'pill-success' : 'pill-muted'}">科教科:${c.rev_edu_code ? '已签' : '待签'}</span>`
-                    : (c.is_teaching_group
-                        ? `<span class="pill ${c.rev_base_code ? 'pill-success' : 'pill-muted'}">基地:${c.rev_base_code || '待签'}</span> <span class="pill ${c.rev_edu_code ? 'pill-success' : 'pill-muted'}">科教科:${c.rev_edu_code || '待签'}</span>`
-                        : '<span class="pill pill-muted">单方终审(李宇或科教科)</span>');
+                  const signMeta = c.review_status === 'approved' || c.rev_base_code === LI_YU_EMP
+                    ? '<span class="pill pill-success">李宇已签字</span>'
+                    : '<span class="pill pill-muted">待李宇签字</span>';
                   return `
                   <tr>
                     <td class="col-faculty"><span class="num" style="color:var(--primary);font-weight:700;">${esc(c.emp_code || '')}</span> <strong>${esc(c.faculty_name)}</strong></td>
@@ -818,7 +810,7 @@ window.ViewsEval = (() => {
               </tbody>
             </table>
           </div>
-        ` : `<p class="card-sub">${tcRes.records.length ? '✅ 当前所有已录入表B记录均已交叉复核完成。' : '⏳ 当前暂无表B录入记录，请在下方按分工录入后再执行交叉复核。'}</p>`}
+        ` : `<p class="card-sub">${tcRes.records.length ? '✅ 当前所有已录入表B记录均已完成最终复核。' : '⏳ 当前暂无表B录入记录，请在下方按分工录入后再由基地主任复核。'}</p>`}
       </div>
 
       <div class="card">

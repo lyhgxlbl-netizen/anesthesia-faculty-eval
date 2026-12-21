@@ -130,6 +130,7 @@ def get_cross_review_queue(cycle_id: int, token: str | None = Depends(get_token_
             SELECT c.*, f.name AS faculty_name, f.emp_code, f.is_teaching_group
             FROM table_c_mgmt_evals c JOIN faculty_roster f ON f.id = c.faculty_id
             WHERE c.cycle_id = ? AND c.review_status IN ('pending', 'pending_cross_review')
+              AND f.emp_code NOT IN ('2000725', 'T001')
             ORDER BY c.id DESC
             """,
             (cycle_id,),

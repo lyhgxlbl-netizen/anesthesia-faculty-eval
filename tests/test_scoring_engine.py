@@ -65,8 +65,11 @@ class TestScoringEngineV2(unittest.TestCase):
         self.assertAlmostEqual(w["peer_eval"], 0.0)
         self.assertAlmostEqual(w["mgmt_eval"], 0.50)
 
-        # Verify ROUNDUP(14 * 0.20) = 3 excellent cap (14 officially ranked: 王静 pending Table C, 李俊杰 5m<6m)
-        self.assertEqual(s["ranked_count"], 14)
+        # 李宇不再作为被评人，演练数据不含他的表A/表B/表C。正式排名少他一人。
+        self.assertIsNone(by_name["李宇"]["table_c"]["score"])
+        self.assertEqual(by_name["李宇"]["table_c"]["review_status"], "missing")
+        self.assertFalse(by_name["李宇"]["eligible_for_ranking"])
+        self.assertEqual(s["ranked_count"], 13)
         self.assertEqual(s["excellent_cap"], 3)
         self.assertLessEqual(s["excellent_count"], 3)
         self.assertGreaterEqual(s["excellent_count"], 3)
@@ -232,17 +235,17 @@ class TestScoringEngineV2(unittest.TestCase):
 
         an = data["analytics"]
         self.assertEqual(len(an["grade_distribution"]), 4)
-        # 15 faculty have official grades (14 ranked + 1 非完整周期), 1 (王静) is 待评 pending Table C review
-        self.assertEqual(sum(g["count"] for g in an["grade_distribution"]), 15)
+        # 14 faculty have official grades. 王静 is 待评; 李宇不参与被评分, also 待评, but still listed on the leaderboard.
+        self.assertEqual(sum(g["count"] for g in an["grade_distribution"]), 14)
         self.assertEqual(len(an["dimension_averages"]), 10)
         labels = [d["label"] for d in an["dimension_averages"]]
         self.assertIn("学员评价·带教态度", labels)
         self.assertIn("教管·教学规范与出科考", labels)
 
-        # 林峥 gave 3 identical 96 peer ratings -> low_variance_flag True
+        # 林峥的三条相同高分里，被评人是李宇的那条已从演练数据移除，剩下两条仍提示低区分度。
         peer_diag = data["zscore_diagnostics"]["peer_raters"]
         lin = next(d for d in peer_diag if d["evaluator_name"] == "林峥")
-        self.assertEqual(lin["sample_n"], 3)
+        self.assertEqual(lin["sample_n"], 2)
         self.assertTrue(lin["low_variance_flag"])
         self.assertFalse(lin["z_active"])
 
@@ -390,7 +393,7 @@ class TestScoringEngineV2(unittest.TestCase):
         self.assertEqual(res1["mgmt_total"], 66.0)
         self.assertTrue(res1["missing_evidence"])
         self.assertEqual(res1["verdict"], "需改进")
-        self.assertEqual(res1["recusal_req"], "常规终审(基地主任李宇或科教科核准)")
+        self.assertEqual(res1["recusal_req"], "由基地主任李宇(2000725)复核签字后生效")
 
         # Missing notes no longer replace the score grade. Veto still overrides it.
         high = compute_table_c_modules(
@@ -453,7 +456,7 @@ class TestScoringEngineV2(unittest.TestCase):
             is_teaching_group=True,
             is_base_director=False,
         )
-        self.assertEqual(res_tg["recusal_req"], "须教学主任徐时好(2006022)+科教科联合双签")
+        self.assertEqual(res_tg["recusal_req"], "由基地主任李宇(2000725)复核签字后生效")
 
         # 2. Percentage super_raw conversion + base director recusal
         res2 = compute_table_c_modules(
@@ -468,7 +471,7 @@ class TestScoringEngineV2(unittest.TestCase):
         self.assertIsInstance(res2["supervision_cap"], int)
         self.assertEqual(res2["supervision_cap"], 14)
         self.assertEqual(res2["mgmt_total"], 99.0)
-        self.assertEqual(res2["recusal_req"], "须科教科独立复核(基地主任回避)")
+        self.assertEqual(res2["recusal_req"], "基地主任不参与被评分")
 
         def _c5(raw: str) -> int:
             return compute_table_c_modules(

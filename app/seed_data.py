@@ -389,6 +389,8 @@ def seed_database(conn: sqlite3.Connection, include_demo_data: bool = False) -> 
             (cycle_id, id_by_name[tgt], id_by_name[ev], *scores, lect, raw, rem, comm, ts),
         )
 
+    from app.purge_liyu import purge_liyu_evaluatee_scores
+    purge_liyu_evaluatee_scores(conn)
     return {"seeded": True, "cycle_id": cycle_id, "demo_data": True}
 
 
