@@ -23,18 +23,15 @@ from app.models import (
 )
 from app.recusal import (
     BASE_DIRECTOR_EMP_CODE,
-    EDU_OFFICE_ACTOR,
     assert_can_approve_target,
     assert_can_edit_table_c_module,
     assert_can_final_review_table_c,
     assert_cycle_mutable,
     assert_not_self_eval,
     can_final_review_table_c_target,
-    designated_base_side_code,
     get_token_header,
     initial_review_status_for_target,
-    is_designated_base_side_reviewer,
-    is_edu_side_reviewer,
+    is_score_evaluatee,
     require_roles,
     resolve_actor,
 )
@@ -78,9 +75,11 @@ def submit_resident_eval_public(
         if not submissions_open(eval_open_at(conn)):
             raise HTTPException(status_code=403, detail="评价尚未开放。开始时间为北京时间 2026-12-25 00:00")
         assert_cycle_mutable(conn, req.cycle_id)
-        f = conn.execute("SELECT id, name FROM faculty_roster WHERE id = ? AND status = 'active'", (req.faculty_id,)).fetchone()
+        f = conn.execute("SELECT id, name, emp_code FROM faculty_roster WHERE id = ? AND status = 'active'", (req.faculty_id,)).fetchone()
         if not f:
             raise HTTPException(status_code=404, detail="被评带教老师不存在或未在岗")
+        if not is_score_evaluatee(str(f["emp_code"])):
+            raise HTTPException(status_code=403, detail="基地主任不参与被评分")
         tot = round(req.attitude_score + req.content_score + req.method_score + req.effect_score, 2)
         ts = now_iso()
         cur = conn.execute(
@@ -220,6 +219,11 @@ def create_table_b(
         if actor.is_edu_office:
             raise HTTPException(status_code=400, detail="表B自评/同行互评须由在岗麻醉科医师填写")
         assert_cycle_mutable(conn, req.cycle_id)
+        target = conn.execute("SELECT emp_code FROM faculty_roster WHERE id = ?", (req.faculty_id,)).fetchone()
+        if not target:
+            raise HTTPException(status_code=404, detail="被评师资不存在")
+        if not is_score_evaluatee(str(target["emp_code"])):
+            raise HTTPException(status_code=403, detail="基地主任不参与被评分")
         if req.eval_type == "self":
             if req.faculty_id != actor.id:
                 raise HTTPException(status_code=403, detail="教师自评仅允许填写本人")
@@ -424,6 +428,8 @@ def upsert_table_c(
         ).fetchone()
         if not target:
             raise HTTPException(status_code=404, detail="师资不存在")
+        if not is_score_evaluatee(str(target["emp_code"])):
+            raise HTTPException(status_code=403, detail="基地主任不参与被评分")
         if not can_final_review_table_c_target(actor, str(target["emp_code"]), bool(target["is_teaching_group"])):
             raise HTTPException(
                 status_code=403,
@@ -436,25 +442,8 @@ def upsert_table_c(
 
         ts_now = now_iso()
         rev_base_code, rev_base_at, rev_edu_code, rev_edu_at = "", "", "", ""
-        if is_dir:
-            if actor.is_edu_office:
-                review_status = "approved"
-                rev_edu_code, rev_edu_at = actor.emp_code, ts_now
-            else:
-                review_status = "pending_cross_review"
-        elif is_tg:
-            # 其余教管成员强制基地侧 + 科教科联合双签，单次整表提交最多只记操作方半签，不可一步生效
-            review_status = "pending_cross_review"
-            if is_edu_side_reviewer(actor):
-                rev_edu_code, rev_edu_at = actor.emp_code, ts_now
-            elif is_designated_base_side_reviewer(actor, str(target["emp_code"]), True):
-                rev_base_code, rev_base_at = actor.emp_code, ts_now
-        else:
-            review_status = "approved"
-            if is_edu_side_reviewer(actor):
-                rev_edu_code, rev_edu_at = actor.emp_code, ts_now
-            elif is_designated_base_side_reviewer(actor, str(target["emp_code"]), False):
-                rev_base_code, rev_base_at = actor.emp_code, ts_now
+        review_status = "approved"
+        rev_base_code, rev_base_at = actor.emp_code, ts_now
 
         cid, comp = _save_table_c_row(
             conn,
@@ -515,6 +504,8 @@ def patch_table_c_module(
         ).fetchone()
         if not target:
             raise HTTPException(status_code=404, detail="师资不存在")
+        if not is_score_evaluatee(str(target["emp_code"])):
+            raise HTTPException(status_code=403, detail="基地主任不参与被评分")
 
         is_tg = bool(target["is_teaching_group"])
         is_dir = str(target["emp_code"]) == BASE_DIRECTOR_EMP_CODE
@@ -575,9 +566,7 @@ def review_table_c(
         assert_cycle_mutable(conn, int(row["cycle_id"]))
         assert_can_final_review_table_c(conn, actor, int(row["faculty_id"]), "表B教管年度考核评分复核")
         tgt = conn.execute("SELECT emp_code, is_teaching_group FROM faculty_roster WHERE id = ?", (int(row["faculty_id"]),)).fetchone()
-        is_tg = bool(tgt["is_teaching_group"])
         tgt_code = str(tgt["emp_code"])
-        is_dir = tgt_code == BASE_DIRECTOR_EMP_CODE
 
         ts_now = now_iso()
         if req.decision == "rejected":
@@ -594,42 +583,12 @@ def review_table_c(
             write_audit(conn, actor.emp_code, actor.system_role, "review_table_c_rejected", "table_c", record_id, {"note": req.review_note})
             return {"id": record_id, "review_status": "rejected", "reviewer": actor.name, "message": "表B已退回重评，既有的复核签核已清零"}
 
-        rev_base_code = str(row["rev_base_code"] or "")
-        rev_base_at = str(row["rev_base_at"] or "")
+        rev_base_code = actor.emp_code
+        rev_base_at = ts_now
         rev_edu_code = str(row["rev_edu_code"] or "")
         rev_edu_at = str(row["rev_edu_at"] or "")
-
-        if is_edu_side_reviewer(actor):
-            rev_edu_code, rev_edu_at = actor.emp_code, ts_now
-        elif is_designated_base_side_reviewer(actor, tgt_code, is_tg):
-            rev_base_code, rev_base_at = actor.emp_code, ts_now
-
-        if is_dir:
-            # 基地主任仅限 EDU001 独立复核
-            new_status = "approved"
-            msg = "已由科教科(EDU001)独立复核通过"
-        elif is_tg:
-            # 教管成员：指定基地侧（徐时好本人为李宇，其余含韩晓东为徐时好）+ 科教科双签
-            expected_base = designated_base_side_code(tgt_code, True)
-            has_base = bool(rev_base_code and rev_base_code == expected_base and rev_base_code != tgt_code)
-            has_edu = rev_edu_code == EDU_OFFICE_ACTOR["emp_code"]
-            if not has_base:
-                rev_base_code, rev_base_at = "", ""
-            if has_base and has_edu:
-                new_status = "approved"
-                msg = f"联合双签完成（基地 {rev_base_code} + 科教科 {rev_edu_code}），表B已正式生效"
-            else:
-                new_status = "pending_cross_review"
-                if has_base:
-                    waiting = "科教科(EDU001)"
-                elif expected_base == BASE_DIRECTOR_EMP_CODE:
-                    waiting = "基地主任李宇(2000725)"
-                else:
-                    waiting = "教学主任徐时好(2006022)"
-                msg = f"已记录{'科教科' if actor.is_edu_office else '基地侧'}签核，仍须{waiting}联合复核通过后方可生效"
-        else:
-            new_status = "approved"
-            msg = f"已由 {actor.name} 常规终审通过"
+        new_status = "approved"
+        msg = f"已由基地主任李宇复核签字，「{tgt_code}」表B通过并生效"
 
         conn.execute(
             """
@@ -676,31 +635,12 @@ def toggle_veto_table_c(
         assert_cycle_mutable(conn, int(row["cycle_id"]))
         assert_can_final_review_table_c(conn, actor, int(row["faculty_id"]), "表B一票否决判定")
         tgt = conn.execute("SELECT emp_code, is_teaching_group FROM faculty_roster WHERE id = ?", (int(row["faculty_id"]),)).fetchone()
-        is_tg = bool(tgt["is_teaching_group"])
-        is_dir = str(tgt["emp_code"]) == BASE_DIRECTOR_EMP_CODE
         ts_now = now_iso()
-        if is_tg and not is_dir:
-            # 教管成员触发/解除一票否决也须走双签确认
-            rev_base_code = actor.emp_code if is_designated_base_side_reviewer(actor, str(tgt["emp_code"]), True) else ""
-            rev_base_at = ts_now if rev_base_code else ""
-            rev_edu_code = actor.emp_code if is_edu_side_reviewer(actor) else ""
-            rev_edu_at = ts_now if rev_edu_code else ""
-            conn.execute(
-                """
-                UPDATE table_c_mgmt_evals
-                SET veto_flag = ?, review_status = 'pending_cross_review', approved_by_id = NULL,
-                    rev_base_code = ?, rev_base_at = ?, rev_edu_code = ?, rev_edu_at = ?, updated_at = ?
-                WHERE id = ?
-                """,
-                (int(req.veto_flag), rev_base_code, rev_base_at, rev_edu_code, rev_edu_at, ts_now, record_id),
-            )
-            st_out = "pending_cross_review"
-        else:
-            conn.execute(
-                "UPDATE table_c_mgmt_evals SET veto_flag = ?, updated_at = ? WHERE id = ?",
-                (int(req.veto_flag), ts_now, record_id),
-            )
-            st_out = str(row["review_status"])
+        conn.execute(
+            "UPDATE table_c_mgmt_evals SET veto_flag = ?, updated_at = ? WHERE id = ?",
+            (int(req.veto_flag), ts_now, record_id),
+        )
+        st_out = str(row["review_status"])
         write_audit(conn, actor.emp_code, actor.system_role, "veto_table_c", "table_c", record_id, {"veto_flag": req.veto_flag, "review_status": st_out})
         return {"id": record_id, "veto_flag": req.veto_flag, "review_status": st_out}
 
@@ -738,6 +678,11 @@ def create_activity(req: ActivityCreate, token: str | None = Depends(get_token_h
         actor = resolve_actor(conn, token)
         require_roles(actor, {"secretary", "director"})
         cycle = assert_cycle_mutable(conn, req.cycle_id)
+        subject = conn.execute("SELECT emp_code FROM faculty_roster WHERE id = ?", (req.faculty_id,)).fetchone()
+        if not subject:
+            raise HTTPException(status_code=404, detail="师资不存在")
+        if not is_score_evaluatee(str(subject["emp_code"])):
+            raise HTTPException(status_code=403, detail="基地主任不参与被评分")
         cfg = json.loads(cycle["rule_config_json"])
         rates = cfg.get("monthly_allowance_cny", DEFAULT_RULE_CONFIG["monthly_allowance_cny"])
         min_dur = 25 if req.activity_type == "小讲课" else 45
@@ -798,6 +743,11 @@ def create_supervision(req: SupervisionCreate, token: str | None = Depends(get_t
         if actor.is_edu_office:
             raise HTTPException(status_code=400, detail="请使用具体督导医师账号录入现场督导表")
         assert_cycle_mutable(conn, req.cycle_id)
+        supervised = conn.execute("SELECT emp_code FROM faculty_roster WHERE id = ?", (req.faculty_id,)).fetchone()
+        if not supervised:
+            raise HTTPException(status_code=404, detail="被督导师资不存在")
+        if not is_score_evaluatee(str(supervised["emp_code"])):
+            raise HTTPException(status_code=403, detail="基地主任不参与被评分")
         assert_not_self_eval(actor, req.faculty_id, "现场督导打分")
         raw = compute_supervision_raw_score(req.model_dump())
         ts = now_iso()

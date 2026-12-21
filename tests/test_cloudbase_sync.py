@@ -232,7 +232,7 @@ class CloudBaseSyncE2ETests(unittest.TestCase):
                 self.assertNotIn('自评', page_dir.locator('#nav-tabs').inner_text())
                 self.assertIn('50%', page_dir.locator('.hdr-sub').inner_text())
 
-                # 李宇 saves the module. 王静's base-side signature must be 徐时好, so switch users before signing.
+                # 李宇 saves the module and is the only final reviewer. His login still sees the full summary.
                 page_dir.locator('.tab-btn:has-text("表B")').click()
                 page_dir.wait_for_selector('#admin-entry-month')
                 page_dir.locator('#admin-entry-month').click()
@@ -240,22 +240,11 @@ class CloudBaseSyncE2ETests(unittest.TestCase):
                 page_dir.locator('input[name="ethics_note"]').fill('师德规范达标')
                 with page_dir.expect_response(lambda r: _is_action(r, 'table_c_module') and r.status == 200):
                     page_dir.locator('#f-tc-mod button[type="submit"]').click()
-                page_dir.locator('#btn-logout').click()
-                page_dir.wait_for_selector('#f-login')
-                page_dir.locator('#inp-emp').fill('2006022')
-                page_dir.locator('#inp-pwd').fill('88888888')
-                with page_dir.expect_response(lambda r: _is_action(r, 'auth_login') and r.status == 200):
-                    page_dir.locator('#btn-login-submit').click()
-                page_dir.locator('.tab-btn:has-text("表B")').click()
-                page_dir.wait_for_selector('#admin-entry-month')
-                page_dir.locator('#admin-entry-month').click()
-                page_dir.wait_for_selector('button:has-text("交叉复核与红线")')
-                page_dir.locator('button:has-text("交叉复核与红线")').click()
-                with page_dir.expect_response(lambda r: _is_action(r, 'table_c_review') and r.status == 200):
+                page_dir.wait_for_selector('button:has-text("最终复核与红线")')
+                page_dir.locator('button:has-text("最终复核与红线")').click()
+                with page_dir.expect_response(lambda r: _is_action(r, 'table_c_review') and r.status == 200) as rev_info:
                     page_dir.locator('.item-box:has-text("2004868 王静") button:has-text("签核通过")').click()
-                # Must remain pending EDU001 countersign, with 徐时好's employee code.
-                page_dir.wait_for_selector('text=基地:2006022')
-                self.assertIn('科教科:待签', page_dir.locator('#view-root').inner_text())
+                self.assertEqual(rev_info.value.json()['status'], 'approved')
 
                 # 4. Device 4 (EDU001 Desktop): Configure URL via UI modal (no ?api=), login, countersign 王静
                 ctx_edu = browser.new_context(viewport={'width': 1280, 'height': 800})
@@ -274,10 +263,9 @@ class CloudBaseSyncE2ETests(unittest.TestCase):
                 page_edu.locator('.tab-btn:has-text("表B")').click()
                 page_edu.wait_for_selector('#admin-entry-month')
                 page_edu.locator('#admin-entry-month').click()
-                page_edu.locator('button:has-text("交叉复核与红线")').click()
-                with page_edu.expect_response(lambda r: _is_action(r, 'table_c_review') and r.status == 200) as rev2_info:
-                    page_edu.locator('.item-box:has-text("2004868 王静") button:has-text("签核通过")').click()
-                self.assertEqual(rev2_info.value.json()['status'], 'approved')
+                page_edu.locator('button:has-text("最终复核与红线")').click()
+                self.assertEqual(page_edu.locator('.item-box:has-text("2004868 王静")').count(), 0)
+                self.assertTrue(page_edu.locator('tr:has-text("2004868 王静") button:has-text("签核通过")').is_disabled())
 
                 # 5. Director refreshes page -> session restores cleanly & sees 王静 approved!
                 page_dir.reload(wait_until='networkidle')

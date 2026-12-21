@@ -133,7 +133,8 @@ def run_e2e() -> None:
                 page.wait_for_selector("table tbody tr")
                 init_text = page.locator("body").inner_text()
                 assert "初始待评状态已就绪" in init_text and "待评价" in init_text and "待录入" in init_text
-                for expected in ("2000725 李宇", "2004867 吴柳青", "2011437 任晓听", "1998665 刘中砥", "2012541 吴昭君", "2019222 李俊杰"):
+                assert "2000725 李宇" not in init_text
+                for expected in ("2004867 吴柳青", "2011437 任晓听", "1998665 刘中砥", "2012541 吴昭君", "2019222 李俊杰"):
                     assert expected in init_text, f"Missing '{expected}' in initial dashboard"
                 page.click("#btn-logout")
                 page.wait_for_selector("#form-login")
@@ -220,19 +221,10 @@ def run_e2e() -> None:
                 page.click('[data-tab="table_c"]')
                 page.wait_for_selector('[data-rev-tc]')
                 page.locator('tr:has-text("吴昭君") [data-rev-tc][data-dec="approved"]').click()
-                page.locator(".toast.ok", has_text="常规终审通过").wait_for()
-                assert page.locator('tr:has-text("王静") [data-rev-tc][data-dec="approved"]').is_disabled()
-                page.click("#btn-logout")
-                page.wait_for_selector("#form-login")
-
-                page.fill("#inp-emp", "2006022")
-                page.fill("#inp-pwd", "88888888")
-                page.click('#form-login button[type="submit"]')
-                page.click('[data-tab="table_c"]')
-                page.wait_for_selector('tr:has-text("王静") [data-rev-tc]')
+                page.locator(".toast.ok", has_text="复核签字").wait_for()
+                assert page.locator('tr:has-text("王静") [data-rev-tc][data-dec="approved"]').is_enabled()
                 page.locator('tr:has-text("王静") [data-rev-tc][data-dec="approved"]').click()
-                page.locator(".toast.ok", has_text="仍须科教科(EDU001)联合复核").wait_for()
-                assert page.locator('tr:has-text("王静") [data-rev-tc]').count() >= 1, "王静 must remain in pending queue after only base sign"
+                page.locator(".toast.ok", has_text="复核签字").wait_for()
 
                 page.click('[data-tab="dashboard"]')
                 page.wait_for_selector('svg[aria-label="教师年度加权总分柱状图"]')
@@ -243,14 +235,13 @@ def run_e2e() -> None:
                 page.click("#btn-logout")
                 page.wait_for_selector("#form-login")
 
-                # 5c) EDU001 co-signs 王静 -> dual-sign complete!
+                # 5c) EDU001 can no longer final-review 王静.
                 page.fill("#inp-emp", "EDU001")
                 page.fill("#inp-pwd", "88888888")
                 page.click('#form-login button[type="submit"]')
                 page.click('[data-tab="table_c"]')
                 page.wait_for_selector('tr:has-text("王静") [data-rev-tc]')
-                page.locator('tr:has-text("王静") [data-rev-tc][data-dec="approved"]').click()
-                page.locator(".toast.ok", has_text="联合双签完成").wait_for()
+                assert page.locator('tr:has-text("王静") [data-rev-tc][data-dec="approved"]').is_disabled()
                 page.click("#btn-logout")
                 page.wait_for_selector("#form-login")
 
@@ -377,7 +368,8 @@ def run_e2e() -> None:
                 assert wpage.locator("#f-tc-mod").count() == 0
                 assert wpage.locator("#resident-import").count() == 0
                 assert "学员评价 50%" in wpage.locator(".hdr-sub").inner_text()
-                assert wpage.locator("#dash-tbody tr").count() == 16
+                assert wpage.locator("#dash-tbody tr").count() == 15
+                assert "李宇" not in wpage.locator("#dash-tbody").inner_text()
                 assert wpage.locator("#dash-export-full").count() == 0
                 own_link = wpage.locator("#dash-tbody .link-btn")
                 assert own_link.count() == 1 and "林峥" in own_link.inner_text()
@@ -398,14 +390,15 @@ def run_e2e() -> None:
                 wpage.click("#btn-logout")
                 wpage.wait_for_selector("#f-login")
 
-                # Admin 2000725 李宇 enters Table C for 2004867 吴柳青 and 2004868 王静:
-                #   - Approving 吴柳青 (non-teaching-group) succeeds immediately -> auto-ranks #1
-                #   - Approving 王静 (teaching-group) only records base half-sign -> MUST stay pending_cross_review!
+                # 李宇 keeps full admin tabs, is not an evaluatee, and can final-sign others.
                 wpage.fill("#inp-emp", "2000725")
                 wpage.fill("#inp-pwd", "88888888")
                 wpage.click('#f-login button[type="submit"]')
+                assert wpage.locator("#nav-tabs .tab-btn").count() == 6
                 wpage.wait_for_selector("#admin-entry-month")
                 wpage.click("#admin-entry-month")
+                assert wpage.locator("#tc-target-fid option", has_text="李宇").count() == 0
+                assert "当前复核要求" not in wpage.locator("#view-root").inner_text()
                 wu_lq_val = wpage.locator("#tc-target-fid option", has_text="吴柳青").get_attribute("value")
                 wpage.select_option("#tc-target-fid", wu_lq_val)
                 wpage.fill('input[name="ethics_note"]', "现场教学积极")
@@ -413,28 +406,12 @@ def run_e2e() -> None:
                 wpage.locator(".toast.pill-success", has_text="已保存「2004867 吴柳青」").wait_for()
                 wj_s_val = wpage.locator("#tc-target-fid option", has_text="王静").get_attribute("value")
                 wpage.select_option("#tc-target-fid", wj_s_val)
-                wpage.fill('input[name="ethics_note"]', "交叉复核依据")
+                wpage.fill('input[name="ethics_note"]', "待李宇复核")
                 wpage.click('#f-tc-mod button[type="submit"]')
                 wpage.locator(".toast.pill-success", has_text="已保存「2004868 王静」").wait_for()
-                wpage.locator("button", has_text="交叉复核与红线").click()
+                wpage.locator("button", has_text="最终复核与红线").click()
                 wpage.locator('.item-box:has-text("吴柳青") button:has-text("签核通过")').click()
-                wpage.locator(".toast.pill-success", has_text="常规终审「通过」").wait_for()
-                wpage.click("#btn-logout")
-                wpage.wait_for_selector("#f-login")
-
-                # 王静's base-side signer is 徐时好. 李宇's signature must not count.
-                wpage.fill("#inp-emp", "2006022")
-                wpage.fill("#inp-pwd", "88888888")
-                wpage.click('#f-login button[type="submit"]')
-                wpage.wait_for_selector("#admin-entry-month")
-                wpage.click("#admin-entry-month")
-                wpage.locator("button", has_text="交叉复核与红线").click()
-                wpage.locator('.item-box:has-text("王静") button:has-text("签核通过")').click()
-                wpage.locator(".toast.pill-warning", has_text="仍待科教科复核员(EDU001)").wait_for()
-                wj_half_state = wpage.evaluate("() => window.__AEVAL__.getDB().tableC[3]")
-                assert wj_half_state["status"] == "pending_cross_review" and wj_half_state["rev_base_code"] == "2006022"
-                wpage.locator('.item-box:has-text("王静") button:has-text("签核通过")').click()
-                assert wpage.evaluate("() => window.__AEVAL__.getDB().tableC[3].status") == "pending_cross_review"
+                wpage.locator(".toast.pill-success", has_text="复核签字").wait_for()
 
                 # Switch to Dashboard on 375px mobile -> verify 吴柳青 is auto-ranked #1 & chart rendered!
                 wpage.locator("#nav-tabs button", has_text="年度汇总").click()
@@ -447,32 +424,42 @@ def run_e2e() -> None:
                 wpage.click("#btn-logout")
                 wpage.wait_for_selector("#f-login")
 
-                # Admin 2004868 王静 -> recusal block on her own Table C cross-review
+                # 王静 cannot final-review herself. The button stays disabled.
                 wpage.fill("#inp-emp", "2004868")
                 wpage.fill("#inp-pwd", "88888888")
                 wpage.click('#f-login button[type="submit"]')
                 assert wpage.locator("#nav-tabs .tab-btn").count() == 6
                 wpage.wait_for_selector("#admin-entry-month")
                 wpage.click("#admin-entry-month")
-                wpage.locator("button", has_text="交叉复核与红线").click()
-                wpage.wait_for_selector('button:has-text("签核通过")')
-                wpage.locator('.item-box:has-text("王静") button:has-text("签核通过")').first.click()
-                wpage.wait_for_selector(".toast.pill-warning")
-                assert "利益回避" in wpage.locator(".toast.pill-warning").last.inner_text()
+                wpage.locator("button", has_text="最终复核与红线").click()
+                assert wpage.locator('.item-box:has-text("王静") button:has-text("签核通过")').first.is_disabled()
                 wpage.click("#btn-logout")
                 wpage.wait_for_selector("#f-login")
 
-                # EDU001 logs in and completes second half-sign on 王静 -> dual-sign complete!
+                # 科教科不能终审。李宇再登录后一次签字生效，并仍能看到全科汇总。
                 wpage.fill("#inp-emp", "EDU001")
                 wpage.fill("#inp-pwd", "88888888")
                 wpage.click('#f-login button[type="submit"]')
                 wpage.wait_for_selector("#admin-entry-month")
                 wpage.click("#admin-entry-month")
-                wpage.locator("button", has_text="交叉复核与红线").click()
+                wpage.locator("button", has_text="最终复核与红线").click()
+                assert wpage.locator('.item-box:has-text("王静") button:has-text("签核通过")').is_disabled()
+                wpage.click("#btn-logout")
+                wpage.wait_for_selector("#f-login")
+                wpage.fill("#inp-emp", "2000725")
+                wpage.fill("#inp-pwd", "88888888")
+                wpage.click('#f-login button[type="submit"]')
+                wpage.locator("#nav-tabs button", has_text="年度汇总").click()
+                wpage.wait_for_selector("#dash-tbody tr")
+                assert wpage.locator("#dash-tbody tr").count() == 15
+                assert "李宇" not in wpage.locator("#dash-tbody").inner_text()
+                wpage.locator("#nav-tabs button", has_text="教管").click()
+                wpage.click("#admin-entry-month")
+                wpage.locator("button", has_text="最终复核与红线").click()
                 wpage.locator('.item-box:has-text("王静") button:has-text("签核通过")').click()
-                wpage.locator(".toast.pill-success", has_text="联合双签完成").wait_for()
+                wpage.locator(".toast.pill-success", has_text="复核签字").wait_for()
                 wj_final_state = wpage.evaluate("() => window.__AEVAL__.getDB().tableC[3]")
-                assert wj_final_state["status"] == "approved" and wj_final_state["rev_base_code"] == "2006022" and wj_final_state["rev_edu_code"] == "EDU001"
+                assert wj_final_state["status"] == "approved" and wj_final_state["rev_base_code"] == "2000725"
 
                 # Verify Fix #3 (No plaintext passwords in localStorage or JSON export) & Fix #2 (Anonymized & Honor Roll CSV)
                 audit_res = wpage.evaluate("""() => {
@@ -500,7 +487,15 @@ def run_e2e() -> None:
                     }
                   };
                   A.mergeJsonData(snap, eduPkg);
-                  const afterDualMerge = snap.tableC[3].status;
+                  const afterEduMerge = snap.tableC[3].status;
+                  const liPkg = {
+                    roster: snap.roster,
+                    tableC: {
+                      3: { emp_code: '2004868', ethics_deduct: 0, status: 'approved', reviewedByRole: 'director', reviewedByCode: '2000725', rev_base_code: '2000725', rev_base_at: '2026-12-08T03:00:00Z', updatedAt: '2026-12-08T03:00:00Z' }
+                    }
+                  };
+                  A.mergeJsonData(snap, liPkg);
+                  const afterLiMerge = snap.tableC[3].status;
 
                   // Test CSV modes on demoDB
                   A.setDB(A.demoDB());
@@ -513,7 +508,8 @@ def run_e2e() -> None:
                     hasPwInExport: 'passwords' in exported || 'passwordHashes' in exported || expStr.includes('SecretClinic#99') || expStr.includes('88888888'),
                     hasPlainInLs: lsStr.includes('"passwords"') || lsStr.includes('SecretClinic#99') || lsStr.includes('88888888'),
                     afterSingleMerge,
-                    afterDualMerge,
+                    afterEduMerge,
+                    afterLiMerge,
                     leaksAnon,
                     leaksHonorCode,
                     anonHasPrefix: csvAnon.includes('匿名师资-'),
@@ -526,8 +522,9 @@ def run_e2e() -> None:
                 assert not audit_res["hasPwInExport"], f"Password leaked in JSON export: {audit_res}"
                 assert not audit_res["hasPlainInLs"], f"Plaintext password leaked in localStorage: {audit_res}"
                 assert audit_res["pwOk"], "Password hash verify check failed"
-                assert audit_res["afterSingleMerge"] == "pending_cross_review", f"Single forged sign bypassed dual sign: {audit_res}"
-                assert audit_res["afterDualMerge"] == "approved", f"Dual merged signatures failed to approve: {audit_res}"
+                assert audit_res["afterSingleMerge"] == "pending_cross_review", f"徐时好单独签字不能生效: {audit_res}"
+                assert audit_res["afterEduMerge"] == "pending_cross_review", f"科教科签字不能再生效: {audit_res}"
+                assert audit_res["afterLiMerge"] == "approved", f"李宇签字应生效: {audit_res}"
                 assert audit_res["leaksAnon"] == [], f"Anonymized CSV leaked identity: {audit_res['leaksAnon']}"
                 assert audit_res["leaksHonorCode"] == [], f"Honor roll CSV leaked emp_code: {audit_res['leaksHonorCode']}"
                 assert audit_res["anonHasPrefix"] and audit_res["honorHasXu"] and audit_res["honorHidesRen"] and audit_res["fullHasCode"]

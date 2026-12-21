@@ -310,7 +310,7 @@ window.ViewsAdmin = (() => {
                 <tr>
                   <td><span class="num" style="color:var(--primary);font-weight:700;">${esc(r.emp_code)}</span> <strong>${esc(r.name)}</strong></td>
                   <td>${esc(r.title)} · ${esc(r.role_label)}</td>
-                  <td>${r.is_teaching_group ? '<span class="pill pill-warning">教管(全权限·回避锁)</span>' : '<span class="pill pill-muted">普通师资</span>'}</td>
+                  <td>${r.emp_code === '2006022' ? '<span class="pill pill-warning">教学主任</span>' : (r.is_teaching_group ? '<span class="pill pill-warning">教管(全权限·回避锁)</span>' : '<span class="pill pill-muted">普通师资</span>')}</td>
                   <td class="num">${r.active_months}</td>
                   <td><span class="pill ${r.status === 'active' ? 'pill-success' : 'pill-muted'}">${r.status === 'active' ? '在岗' : '停用'}</span></td>
                   <td>

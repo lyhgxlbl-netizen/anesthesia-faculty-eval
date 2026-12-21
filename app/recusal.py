@@ -211,37 +211,31 @@ def assert_can_edit_table_c_module(actor: Actor, target_faculty_id: int, module_
         )
 
 
-def designated_base_side_code(emp_code: str, is_teaching_group: bool) -> str:
-    """基地侧工号。空字符串表示没有基地侧（李宇只由科教科独立复核）。
+def is_score_evaluatee(emp_code: str) -> bool:
+    """基地主任李宇不作为被评对象。"""
+    return str(emp_code or "") not in {BASE_DIRECTOR_EMP_CODE, "T001"}
 
-    徐时好本人由李宇签；其余教管（含韩晓东）由徐时好签；普通带教终审仍是李宇。
-    """
-    code = str(emp_code or "")
-    if code in {BASE_DIRECTOR_EMP_CODE, "T001"}:
+
+def designated_base_side_code(emp_code: str, is_teaching_group: bool) -> str:
+    """最终复核工号。空字符串表示被评人是基地主任，不进入复核。"""
+    del is_teaching_group
+    if not is_score_evaluatee(emp_code):
         return ""
-    if is_teaching_group:
-        return BASE_DIRECTOR_EMP_CODE if code == XU_SHIHAO_EMP_CODE else XU_SHIHAO_EMP_CODE
     return BASE_DIRECTOR_EMP_CODE
 
 
 def is_designated_base_side_reviewer(actor: Actor, emp_code: str, is_teaching_group: bool) -> bool:
-    if actor.is_edu_office or actor.emp_code == emp_code:
+    if actor.is_edu_office or actor.emp_code == emp_code or not is_score_evaluatee(emp_code):
         return False
-    expected = designated_base_side_code(emp_code, is_teaching_group)
-    return bool(expected) and actor.emp_code == expected
+    return actor.emp_code == designated_base_side_code(emp_code, is_teaching_group)
 
 
 def can_final_review_table_c_target(actor: Actor, emp_code: str, is_teaching_group: bool) -> bool:
-    code = str(emp_code or "")
-    if actor.emp_code == code and not actor.is_edu_office:
+    if not is_score_evaluatee(emp_code):
         return False
-    if code in {BASE_DIRECTOR_EMP_CODE, "T001"}:
-        return bool(actor.is_edu_office)
-    if actor.is_edu_office:
-        return True
-    if is_teaching_group:
-        return is_designated_base_side_reviewer(actor, code, True)
-    return actor.emp_code == BASE_DIRECTOR_EMP_CODE
+    if actor.emp_code == str(emp_code or ""):
+        return False
+    return actor.emp_code == BASE_DIRECTOR_EMP_CODE and not actor.is_edu_office
 
 
 def assert_can_final_review_table_c(
@@ -250,22 +244,20 @@ def assert_can_final_review_table_c(
     target_faculty_id: int,
     action_label: str,
 ) -> None:
-    assert_not_self_eval(actor, target_faculty_id, action_label)
+    del action_label
     target = conn.execute(
         "SELECT id, emp_code, name, is_teaching_group FROM faculty_roster WHERE id = ?",
         (target_faculty_id,),
     ).fetchone()
     if not target:
         raise HTTPException(status_code=404, detail="目标师资不存在")
-    if str(target["emp_code"]) == BASE_DIRECTOR_EMP_CODE and not actor.is_edu_office:
-        raise HTTPException(
-            status_code=403,
-            detail="利益回避硬拦截：基地主任本人考核须由科教科复核员(EDU001)独立复核",
-        )
+    if not is_score_evaluatee(str(target["emp_code"])):
+        raise HTTPException(status_code=403, detail="基地主任不参与被评分，不能对其复核签字")
+    assert_not_self_eval(actor, target_faculty_id, "表B复核")
     if not can_final_review_table_c_target(actor, str(target["emp_code"]), bool(target["is_teaching_group"])):
         raise HTTPException(
             status_code=403,
-            detail="权限隔离：基地侧签核须由指定复核人执行（徐时好由李宇签，其余教管由徐时好签；普通带教终审仍为李宇或科教科）",
+            detail="最终复核仅限基地主任李宇(2000725)。科教科、徐时好及其他教管不能终审",
         )
 
 

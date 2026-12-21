@@ -918,7 +918,7 @@
       return f ? fmtFaculty(f) : `师资#${fid}`;
     }
     function residentPeriodCoverage(anonCode, kind, key) {
-      const active = (DB.roster || []).filter(f => f.status === 'active');
+      const active = (DB.roster || []).filter(f => f.status === 'active' && !isBaseDirector(f));
       const records = (DB.tableA || []).filter(x => x.valid !== false && x.rater_code === anonCode && tableAPeriodKind(x) === kind && String(x.month || '') === String(key));
       const doneIds = new Set(records.map(x => Number(x.fid)));
       const missing = active.filter(f => !doneIds.has(Number(f.id)));
@@ -1136,7 +1136,11 @@
         16: { ethics_deduct:0, ethics_note:'无违规', sched_status:'客观未排课', n_skill:0, n_round:0, n_case:0, n_lecture:0, n_super:0, research_detail:'返岗病例总结汇报', research_score:2, act_note:'进修返岗在岗5月客观未排课按18分计', exam_deduct:0, norm_deduct:2, norm_note:'返岗衔接期病历审核提示扣2分', meeting_attend:'否', meeting_deduct:0, meeting_note:'非教管成员', super_raw:'未评分', super_note:'未在督导轮转周期内按及格分9分兜底', veto:false, status:'approved' },
       };
 
-      return ensureResidentAccounts({ roster, tableA, tableB, tableC, passwordHashes, nextId: 500 });
+      const directorIds = new Set(roster.filter(isBaseDirector).map(f => f.id));
+      const keptA = tableA.filter(x => !directorIds.has(x.fid));
+      const keptB = tableB.filter(x => !directorIds.has(x.fid));
+      directorIds.forEach(id => { delete tableC[id]; });
+      return ensureResidentAccounts({ roster, tableA: keptA, tableB: keptB, tableC, passwordHashes, nextId: 500 });
     }
 
     function normalizeTableCEntry(fid, tc) {
@@ -1574,6 +1578,11 @@
     function isXuShihao(f) {
       return Boolean(f && (Number(f.id) === 2 || f.emp_code === XU_SHIHAO_EMP));
     }
+    function staffKindLabel(f, ordinaryLabel) {
+      if (isXuShihao(f)) return '教学主任';
+      if (f && f.is_teaching_group) return '教管成员';
+      return ordinaryLabel;
+    }
     function isEduSideReviewer(actor) {
       return Boolean(actor && actor.is_edu_office);
     }
@@ -1591,47 +1600,51 @@
       if (emp === XU_SHIHAO_EMP && Number(actor.id) === 2) return true;
       return false;
     }
+    function isScoreEvaluatee(f) {
+      return Boolean(f) && !isBaseDirector(f);
+    }
     function designatedBaseSideCode(tgt) {
-      if (!tgt || isBaseDirector(tgt)) return '';
-      if (tgt.is_teaching_group) return isXuShihao(tgt) ? LI_YU_EMP : XU_SHIHAO_EMP;
+      if (!isScoreEvaluatee(tgt)) return '';
       return LI_YU_EMP;
     }
     function baseSignatureIsValid(code, tgt) {
-      if (!code || !tgt || isBaseDirector(tgt)) return false;
+      if (!code || !isScoreEvaluatee(tgt)) return false;
       if (code === tgt.emp_code) return false;
-      return code === designatedBaseSideCode(tgt);
+      return code === LI_YU_EMP;
     }
     function isDesignatedBaseSideReviewer(actor, tgt) {
-      if (!actor || !tgt || isEduSideReviewer(actor) || isSamePerson(actor, tgt)) return false;
-      const code = designatedBaseSideCode(tgt);
-      return Boolean(code) && actorMatchesEmp(actor, code);
+      if (!actor || !isScoreEvaluatee(tgt) || isEduSideReviewer(actor) || isSamePerson(actor, tgt)) return false;
+      return actorMatchesEmp(actor, LI_YU_EMP);
     }
     function canFinalReviewEvaluatee(actor, tgt) {
-      if (!actor || !tgt) return false;
-      if (!isEduSideReviewer(actor) && isSamePerson(actor, tgt)) return false;
-      if (isBaseDirector(tgt)) return isEduSideReviewer(actor);
-      if (isEduSideReviewer(actor)) return true;
-      if (tgt.is_teaching_group) return isDesignatedBaseSideReviewer(actor, tgt);
+      if (!actor || !isScoreEvaluatee(tgt)) return false;
+      if (isSamePerson(actor, tgt)) return false;
       return actorMatchesEmp(actor, LI_YU_EMP);
     }
     function canOverrideTableCModule(actor) {
       return Boolean(actor && (isEduSideReviewer(actor) || actorMatchesEmp(actor, LI_YU_EMP)));
     }
     function baseSideWaitingLabel(tgt) {
-      const code = designatedBaseSideCode(tgt);
-      if (code === LI_YU_EMP) return '基地主任李宇(2000725)';
-      if (code === XU_SHIHAO_EMP) return '教学主任徐时好(2006022)';
-      return '基地侧复核人';
+      if (!isScoreEvaluatee(tgt)) return '基地主任不参与被评分';
+      return '基地主任李宇(2000725)';
     }
     function recusalRequirement(tgt) {
       if (!tgt) return '';
-      if (isBaseDirector(tgt)) return '须科教科独立复核(基地主任回避)';
+      if (!isScoreEvaluatee(tgt)) return '基地主任不参与被评分';
+      return '由基地主任李宇(2000725)复核签字后生效';
+    }
+    function legacyApprovalStands(tgt, tc) {
+      if (!tc || tc.status !== 'approved' || !tgt) return false;
+      if (!isScoreEvaluatee(tgt)) return true;
+      const eduOk = tc.rev_edu_code === EDU_ACTOR.emp_code || tc.reviewedByCode === EDU_ACTOR.emp_code;
+      const liCode = tc.rev_base_code === LI_YU_EMP && tc.rev_base_code !== tgt.emp_code;
+      const liBy = tc.reviewedByCode === LI_YU_EMP && tc.reviewedByCode !== tgt.emp_code;
       if (tgt.is_teaching_group) {
-        return isXuShihao(tgt)
-          ? '须基地主任李宇(2000725)+科教科联合双签'
-          : '须教学主任徐时好(2006022)+科教科联合双签';
+        const oldBase = isXuShihao(tgt) ? LI_YU_EMP : XU_SHIHAO_EMP;
+        const oldDual = tc.rev_base_code === oldBase && tc.rev_base_code !== tgt.emp_code && eduOk;
+        return Boolean(oldDual || eduOk || liCode || liBy);
       }
-      return '常规终审(基地主任李宇或科教科核准)';
+      return Boolean(liCode || liBy || eduOk);
     }
     function getModuleForActor(actor) {
       if (!actor) return 'ethics';
@@ -1871,8 +1884,9 @@
       return records;
     }
     function evaluateAll() {
-      const activeRoster = DB.roster.filter(f => f.status === 'active');
-      const nameById = Object.fromEntries(activeRoster.map(f => [f.id, fmtFaculty(f)]));
+      const rosterAll = DB.roster.filter(f => f.status === 'active');
+      const activeRoster = rosterAll.filter(f => !isBaseDirector(f));
+      const nameById = Object.fromEntries(rosterAll.map(f => [f.id, fmtFaculty(f)]));
 
       const validMeans = [];
       activeRoster.forEach(f => {
@@ -1897,7 +1911,7 @@
       const rows = activeRoster.map(f => {
         const fid = f.id;
         const notes = [], warns = [];
-        if (f.is_teaching_group) notes.push('教管交叉复核');
+        if (f.is_teaching_group) notes.push(isBaseDirector(f) ? '基地主任不参与被评分' : staffKindLabel(f, '教管成员'));
         if (f.active_months < 12) notes.push(`在岗${f.active_months}月`);
 
         // 教管 50%：已签核通过的月评表B，加上已签核通过的季评、年评表B，按份平均。未通过的不计入。
@@ -1927,8 +1941,8 @@
         } else if (tcComps.length) {
           tcStatus = tcComps[0].tc.status;
           tcComp = tcComps[0].comp;
-          warns.push(tcStatus === 'rejected' ? '表B已退回待重评' : '表B待交叉复核');
-          if (tcComps.some(x => x.tc.veto)) warns.push('一票否决待交叉复核生效');
+          warns.push(tcStatus === 'rejected' ? '表B已退回待重评' : (isBaseDirector(f) ? '基地主任不参与被评分' : '表B待基地主任复核'));
+          if (tcComps.some(x => x.tc.veto)) warns.push('一票否决待基地主任复核后生效');
         }
 
         // Table B (Self 5% + Peer 15%)
@@ -2423,7 +2437,9 @@
       paintNavTabs(navTabs);
 
       const desc = isFullAdmin(a)
-        ? '可查看全科年度汇总、维护名册、管理表A与表B分工考核及导入导出（本人表B受利益回避硬约束）。'
+        ? (a.emp_code === LI_YU_EMP
+          ? '基地主任拥有全部权限：登录后可查看全科评价、复核、汇总、排名、名册与导入导出，并给其他老师复核签字。本人不参与被评分。'
+          : '可查看全科年度汇总、排名、复核与名册，管理表A与表B分工考核及导入导出。')
         : '可查看全科年度汇总、排名、等级与加权总分，以及本人个人评价与PDCA改进建议。';
       roleBanner.innerHTML = `${ICO.shield}<strong>${esc(fmtFaculty(a))}</strong><span class="pill pill-primary">${esc(a.role_label)}</span><span>${desc}</span>`;
 
@@ -2502,7 +2518,7 @@
         ${isBlankState ? `
           <div class="banner-info" style="margin-bottom:14px;">
             ${ICO.shield}
-            <span><strong>系统处于初始待评状态（已保留 ${ev.all.length} 位在岗师资名册）：</strong>当前暂无评分流水；当规培学员扫码提交表A（50%）及教管录入复核表B（50%）后，系统将实时自动计算加权总分与动态排名。</span>
+            <span><strong>系统处于初始待评状态（已保留 ${DB.roster.filter(f => f.status === 'active').length} 位在岗师资名册）：</strong>当前暂无评分流水；当规培学员扫码提交表A（50%）及教管录入复核表B（50%）后，系统将实时自动计算加权总分与动态排名。</span>
           </div>
         ` : ''}
         ${maintainerReminderHtml()}
@@ -2795,7 +2811,7 @@
         return;
       }
       if (!taWizard) taWizard = newTaWizard('month');
-      const active = DB.roster.filter(f => f.status === 'active');
+      const active = DB.roster.filter(f => f.status === 'active' && !isBaseDirector(f));
       const st = taStats();
       const step = clamp(taWizard.step, 1, 6);
       const stepNames = ['1·身份', '2·态度', '3·内容', '4·方法', '5·效果', '6·提交'];
@@ -2809,7 +2825,7 @@
       const step1Title = periodKind === 'month' ? 'Step 1 · 选择带教老师确认' : `Step 1 · 选择本${periodKind === 'quarter' ? '季' : '年'}要评价的老师`;
       const step1Sub = periodKind === 'month'
         ? '请核对当月实际带教您的临床指导老师（工号 + 姓名），系统采用 6 步渐进填报、无预填分值。'
-        : `${periodTitle}必须评价全部在岗老师。请选择一位尚未评价的老师。评完一位不算完成，须评完全部才算完成。评分标准与月评相同。`;
+        : `${periodTitle}必须评价全部应评在岗老师（基地主任不参与被评分）。请选择一位尚未评价的老师。评完一位不算完成，须评完全部才算完成。评分标准与月评相同。`;
       const teacherLabel = periodKind === 'month' ? '请选择您当月的带教老师 *' : '请选择一位尚未评价的老师 *';
       const teacherPlaceholder = periodKind === 'month' ? '-- 请选择当月带教老师（工号 姓名） --' : '-- 请选择尚未评价的老师（工号 姓名） --';
       const submitLabel = periodKind === 'month' ? '匿名提交当月评价（表A）' : (periodKind === 'quarter' ? '匿名提交本季评价（表A）' : '匿名提交本年度评价（表A）');
@@ -3329,7 +3345,7 @@
     }
 
     function renderTableBView(root) {
-      const optsNoSelf = DB.roster.filter(f => f.status === 'active' && f.id !== currentActor.id);
+      const optsNoSelf = DB.roster.filter(f => f.status === 'active' && f.id !== currentActor.id && !isBaseDirector(f));
       const isEdu = currentActor.is_edu_office;
       const myRecords = isFullAdmin(currentActor)
         ? DB.tableB.slice().reverse().slice(0, 20)
@@ -3543,7 +3559,7 @@
       return !!(tc && tc.is_user_entry);
     }
     function adminPeriodCoverage(kind) {
-      const active = (DB.roster || []).filter(f => f.status === 'active');
+      const active = (DB.roster || []).filter(f => f.status === 'active' && !isBaseDirector(f));
       const selfExcluded = Boolean(currentActor && !currentActor.is_edu_office && active.some(f => f.id === currentActor.id));
       const scope = selfExcluded ? active.filter(f => f.id !== currentActor.id) : active;
       const missing = scope.filter(f => !adminTeacherEvaluated(f.id, kind));
@@ -3638,7 +3654,7 @@
           <div class="card-hdr">
             <div>
               <h2 class="card-title">请选择教管评价入口</h2>
-              <p class="card-sub">月评、季评、年评均使用表B（教管 50%），月评按当月实际督导与考核记录录入，季评与年评需完成全部应评在岗老师（本人自动回避）。签核通过后按份平均计入教管 50%。</p>
+              <p class="card-sub">月评、季评、年评均使用表B（教管 50%），月评按当月实际督导与考核记录录入，季评与年评需完成全部应评在岗老师（本人自动回避，基地主任不参与被评分）。签核通过后按份平均计入教管 50%。</p>
             </div>
             ${isOpen ? '<span class="pill pill-success">教管表B已开放</span>' : '<span class="pill pill-lock">教管 12月14日 00:00 开放</span>'}
           </div>
@@ -4408,7 +4424,7 @@
       const period = beijingPeriod(periodKind);
       const cov = adminPeriodCoverage(periodKind);
       const periodBag = adminTableCBag(periodKind);
-      const active = DB.roster.filter(f => f.status === 'active');
+      const active = DB.roster.filter(f => f.status === 'active' && isScoreEvaluatee(f));
       const optsNoSelf = active.filter(f => f.id !== currentActor.id);
       if (!tcSelectedFid || !optsNoSelf.some(f => f.id === tcSelectedFid)) {
         tcSelectedFid = optsNoSelf.length ? optsNoSelf[0].id : active[0].id;
@@ -4422,7 +4438,11 @@
         meeting_attend: tgt?.is_teaching_group ? '是' : '否', meeting_deduct: 0, meeting_note: '',
         super_raw: '未评分', super_note: '', veto: false, status: tgt?.is_teaching_group ? 'pending_cross_review' : 'pending',
       };
-      const pending = Object.entries(periodBag).filter(([_, v]) => v && v.status !== 'approved');
+      const pending = Object.entries(periodBag).filter(([fid, v]) => {
+        if (!v || v.status === 'approved') return false;
+        const person = DB.roster.find(x => x.id === +fid);
+        return person && isScoreEvaluatee(person);
+      });
       const curModMeta = TABLE_C_MODULES.find(m => m.key === tcActiveModule) || TABLE_C_MODULES[0];
       const curOwner = DB.roster.find(r => r.id === curModMeta.ownerId);
       const canEditCurMod = (currentActor.id !== tcSelectedFid) && (currentActor.id === curModMeta.ownerId || canOverrideTableCModule(currentActor));
@@ -4505,27 +4525,27 @@
           <div class="card-hdr">
             <div>
               <h2 class="card-title">${ICO.shield} 表B · 教管小组客观细化考核与分工系统（6大模块=100分·取消独立加分）</h2>
-              <p class="card-sub">10（师德）+ 30（教学活动）+ 30（规范出科考）+ 5（会议·非教管0分）+ 15（督导）+ 10（教研奖项）= 100。教管基地侧签核为徐时好；徐时好本人由李宇签；李宇只由科教科复核；普通带教终审仍为李宇或科教科。</p>
+              <p class="card-sub">10（师德）+ 30（教学活动）+ 30（规范出科考）+ 5（会议·非教管0分）+ 15（督导）+ 10（教研奖项）= 100。各模块仍由该模块教管老师录入。最终复核只由基地主任李宇（2000725）签字，签字后生效。科教科不参与复核，不再双签。基地主任本人不参与被评分。</p>
             </div>
             <div class="seg-bar">
               <button type="button" class="seg-pill ${tcActiveViewTab==='entry'?'active':''}" onclick="tcSetView('entry')">分工录入与汇总</button>
-              <button type="button" class="seg-pill ${tcActiveViewTab==='review'?'active':''}" onclick="tcSetView('review')">交叉复核与红线(${pending.length})</button>
+              <button type="button" class="seg-pill ${tcActiveViewTab==='review'?'active':''}" onclick="tcSetView('review')">最终复核与红线(${pending.length})</button>
             </div>
           </div>
 
           ${tcActiveViewTab === 'review' ? `
             <div style="margin-bottom:14px;">
               <p class="card-sub" style="margin-bottom:10px;">
-                利益回避硬锁：<strong>基地主任李宇本人</strong>须由<strong>科教科复核员(EDU001)</strong>独立复核；<strong>教学主任徐时好本人</strong>须由<strong>李宇(2000725) + 科教科</strong>双签，徐时好不能自签；<strong>其余教管成员（含韩晓东）</strong>须由<strong>徐时好(2006022) + 科教科(EDU001)</strong>双签，韩晓东不再是基地侧签核人；<strong>普通带教</strong>仍由李宇或科教科单方终审，徐时好不终审普通带教。
+                其他老师的表B由<strong>基地主任李宇（2000725）</strong>复核签字后生效。科教科、徐时好和其他教管不能终审，也不再双签。基地主任本人不在被评名单里。
               </p>
               ${pending.length ? pending.map(([fid, tc]) => {
                 const f = DB.roster.find(x => x.id === +fid);
                 const comp = computeTableC(+fid, tc);
-                const signHtml = isBaseDirector(f)
-                  ? `<span class="pill ${tc.rev_edu_code ? 'pill-success' : 'pill-muted'}">科教科:${tc.rev_edu_code ? '已签' : '待签'}</span>`
-                  : (f?.is_teaching_group
-                      ? `<span class="pill ${tc.rev_base_code ? 'pill-success' : 'pill-muted'}">基地:${esc(tc.rev_base_code || '待签')}</span> <span class="pill ${tc.rev_edu_code ? 'pill-success' : 'pill-muted'}">科教科:${esc(tc.rev_edu_code || '待签')}</span>`
-                      : '<span class="pill pill-muted">单方终审即可</span>');
+                const signed = tc.status === 'approved' || tc.rev_base_code === LI_YU_EMP;
+                const signHtml = signed
+                  ? `<span class="pill pill-success">李宇已签字</span>`
+                  : `<span class="pill pill-muted">待李宇签字</span>`;
+                const canReviewRow = canFinalReviewEvaluatee(currentActor, f);
                 return `
                   <div class="item-box row-between">
                     <div style="max-width:720px;">
@@ -4536,27 +4556,25 @@
                       <div style="font-size:12px;color:var(--muted);margin-top:4px;">全组教管依据：${esc(comp.combinedNote || '暂缺依据')}</div>
                     </div>
                     <div class="btn-row">
-                      <button onclick="reviewTableC(${fid}, 'approved')" class="btn btn-sm btn-success">签核通过</button>
-                      <button onclick="reviewTableC(${fid}, 'rejected')" class="btn btn-sm btn-danger">退回</button>
+                      <button onclick="reviewTableC(${fid}, 'approved')" class="btn btn-sm btn-success" ${canReviewRow?'':'disabled'}>签核通过</button>
+                      <button onclick="reviewTableC(${fid}, 'rejected')" class="btn btn-sm btn-danger" ${canReviewRow?'':'disabled'}>退回</button>
                     </div>
                   </div>
                 `;
-              }).join('') : `<p class="card-sub" style="font-weight:600;color:${Object.keys(periodBag).length ? 'var(--success)' : 'var(--muted)'};">${Object.keys(periodBag).length ? '当前所有已录入的表B记录均已完成复核。' : '当前暂无表B录入记录，请在「分工录入与汇总」录入评分后再执行交叉复核。'}</p>`}
+              }).join('') : `<p class="card-sub" style="font-weight:600;color:${Object.keys(periodBag).length ? 'var(--success)' : 'var(--muted)'};">${Object.keys(periodBag).length ? '当前所有已录入的表B记录均已完成复核。' : '当前暂无表B录入记录，请在「分工录入与汇总」录入评分后再执行最终复核。'}</p>`}
             </div>
 
             <div class="table-wrap">
               <table>
-                <thead><tr><th class="col-faculty">工号 姓名</th><th>回避与签核进度</th><th class="num">总分</th><th>判定</th><th>一票否决（指定基地侧复核人或科教科）</th><th>操作</th></tr></thead>
+                <thead><tr><th class="col-faculty">工号 姓名</th><th>复核进度</th><th class="num">总分</th><th>判定</th><th>一票否决（仅基地主任李宇）</th><th>操作</th></tr></thead>
                 <tbody>
                   ${active.map(f => {
                     const tc = readAdminTableC(f.id, periodKind);
                     const comp = computeTableC(f.id, tc);
                     const veto = Boolean(tc && tc.veto);
-                    const signMini = !tc ? '' : (isBaseDirector(f)
-                      ? `<div style="margin-top:3px;"><span class="pill ${tc.rev_edu_code?'pill-success':'pill-muted'}" style="font-size:11px;">科教科:${tc.rev_edu_code?'已签':'待签'}</span></div>`
-                      : (f.is_teaching_group
-                          ? `<div style="margin-top:3px;"><span class="pill ${tc.rev_base_code?'pill-success':'pill-muted'}" style="font-size:11px;">基地:${esc(tc.rev_base_code||'待签')}</span> <span class="pill ${tc.rev_edu_code?'pill-success':'pill-muted'}" style="font-size:11px;">科教科:${esc(tc.rev_edu_code||'待签')}</span></div>`
-                          : ''));
+                    const signMini = !tc ? '' : (tc.status === 'approved'
+                      ? `<div style="margin-top:3px;"><span class="pill pill-success" style="font-size:11px;">已生效</span></div>`
+                      : `<div style="margin-top:3px;"><span class="pill pill-muted" style="font-size:11px;">待李宇签字</span></div>`);
                     const canReviewRow = canFinalReviewEvaluatee(currentActor, f);
                     return `<tr>
                       <td class="col-faculty"><strong>${esc(fmtFaculty(f))}</strong></td>
@@ -4583,11 +4601,10 @@
             <form id="f-tc-mod" class="form-grid">
               <div class="field full-col">
                 <label>被评师资（自动排除本人）*</label>
-                <select id="tc-target-fid" name="fid">${optsNoSelf.map(f=>`<option value="${f.id}" ${f.id===tcSelectedFid?'selected':''}>${esc(fmtFaculty(f))}（${esc(f.title)} · ${f.is_teaching_group?'教管成员':'非教管'}）</option>`).join('')}</select>
+                <select id="tc-target-fid" name="fid">${optsNoSelf.map(f=>`<option value="${f.id}" ${f.id===tcSelectedFid?'selected':''}>${esc(fmtFaculty(f))}（${esc(f.title)} · ${staffKindLabel(f, '非教管')}）</option>`).join('')}</select>
               </div>
               ${modFormFields}
-              <div class="full-col row-between">
-                <span style="font-size:12px;color:var(--muted);">当前复核要求：<strong>${esc(initComp.recusalReq)}</strong></span>
+              <div class="full-col" style="display:flex;justify-content:flex-end;">
                 <button type="submit" class="btn btn-primary" ${canSubmitCurMod?'':'disabled'}>${!mgmtOpen ? '12月14日 00:00 开放提交' : (canEditCurMod ? '保存本模块评分（不覆盖他人分工数据）' : '仅模块责任人可编辑（只读预览）')}</button>
               </div>
             </form>
@@ -4605,15 +4622,14 @@
                 <tr>
                   <th class="col-faculty"><div class="sticky-cell">姓名</div></th><th class="num">师德(10)</th><th class="num">活动(30)</th>
                   <th class="num">规范考(30)</th><th class="num">会议(5)</th><th class="num">督导(15)</th>
-                  <th class="num">教研(10)</th><th class="num">表B总分</th><th>判定与合规预警</th><th>回避要求</th><th>复核状态</th>
+                  <th class="num">教研(10)</th><th class="num">表B总分</th><th>判定与合规预警</th><th>复核要求</th><th>复核状态</th>
                 </tr>
               </thead>
               <tbody>
                 ${active.map(f => {
                   const tc = readAdminTableC(f.id, periodKind);
                   const c = computeTableC(f.id, tc);
-                  const partialSign = tc && tc.status !== 'approved' && tc.status !== 'rejected' && f.is_teaching_group && !isBaseDirector(f) && (tc.rev_base_code || tc.rev_edu_code);
-                  const stLbl = !tc ? '待录入' : tc.status === 'approved' ? '已生效' : tc.status === 'rejected' ? '已退回' : (partialSign ? (tc.rev_base_code ? '待科教科复核' : '待基地复核') : '待复核');
+                  const stLbl = !tc ? '待录入' : tc.status === 'approved' ? '已生效' : tc.status === 'rejected' ? '已退回' : '待基地主任复核';
                   const stCls = !tc ? 'pill-muted' : tc.status === 'approved' ? 'pill-success' : tc.status === 'rejected' ? 'pill-danger' : 'pill-warning';
                   const vCls = (tc && tc.veto) ? 'pill-danger' : c.missingEvidence ? 'pill-warning' : c.total >= 90 ? 'pill-success' : 'pill-primary';
                   return `
@@ -4742,7 +4758,7 @@
 
             writeAdminTableC(tcSelectedFid, periodKind, cur);
             saveDB();
-            toast(`已保存「${fmtFaculty(tgt)}」的 ${curModMeta.label}（总计 ${comp.total.toFixed(1)}分，状态：待交叉/终审复核）`);
+            toast(`已保存「${fmtFaculty(tgt)}」的 ${curModMeta.label}（总计 ${comp.total.toFixed(1)}分，状态：待基地主任复核）`);
             renderAll();
           });
         };
@@ -4754,9 +4770,9 @@
 
     function toggleVetoTableC(fid) {
       const tgt = DB.roster.find(f => f.id === +fid);
-      if (!currentActor.is_edu_office && isSamePerson(currentActor, tgt)) return toast('🔒 利益回避硬拦截：严禁对本人判定一票否决！', 'warn');
-      if (isBaseDirector(tgt) && !currentActor.is_edu_office) return toast('🔒 利益回避硬拦截：基地主任本人考核须由科教科复核员(EDU001)独立裁定！', 'warn');
-      if (!canFinalReviewEvaluatee(currentActor, tgt)) return toast('🔒 分工与权限隔离：一票否决仅限该被评人的指定基地侧复核人及科教科执行！', 'warn');
+      if (!isScoreEvaluatee(tgt)) return toast('基地主任不参与被评分', 'warn');
+      if (isSamePerson(currentActor, tgt)) return toast('🔒 利益回避硬拦截：严禁对本人判定一票否决！', 'warn');
+      if (!canFinalReviewEvaluatee(currentActor, tgt)) return toast('一票否决仅限基地主任李宇(2000725)执行', 'warn');
       const cur = readAdminTableC(fid, currentAdminKind());
       if (!cur) return toast('请先录入该师资表B数据', 'warn');
       adminCloudMutate('table_c_veto', adminPeriodPayload({ fid: +fid }), () => {
@@ -4764,26 +4780,19 @@
         cur.veto = !cur.veto;
         cur.updatedAt = nowIso;
         cur.ts_review = nowIso;
-        if (tgt.is_teaching_group && !isBaseDirector(tgt)) {
-          cur.status = 'pending_cross_review';
-          cur.rev_base_code = isDesignatedBaseSideReviewer(currentActor, tgt) ? currentActor.emp_code : '';
-          cur.rev_base_at = cur.rev_base_code ? nowIso : '';
-          cur.rev_edu_code = isEduSideReviewer(currentActor) ? currentActor.emp_code : '';
-          cur.rev_edu_at = cur.rev_edu_code ? nowIso : '';
-          cur.reviewedByRole = null;
-          cur.reviewedByCode = null;
-        }
+        cur.reviewedByRole = currentActor.system_role;
+        cur.reviewedByCode = currentActor.emp_code;
         saveDB();
-        toast(`已${cur.veto ? '触发' : '解除'}「${fmtFaculty(tgt)}」一票否决${tgt.is_teaching_group && !isBaseDirector(tgt) ? '（教管成员须完成双签复核后生效）' : ''}`);
+        toast(`已${cur.veto ? '触发' : '解除'}「${fmtFaculty(tgt)}」一票否决`);
         renderAll();
       });
     }
 
     function reviewTableC(fid, dec) {
       const tgt = DB.roster.find(f => f.id === +fid);
-      if (!currentActor.is_edu_office && isSamePerson(currentActor, tgt)) return toast('🔒 利益回避硬拦截：严禁审批本人表B评分！', 'warn');
-      if (isBaseDirector(tgt) && !currentActor.is_edu_office) return toast('🔒 利益回避硬拦截：基地主任本人须由科教科复核员(EDU001)独立复核！', 'warn');
-      if (!canFinalReviewEvaluatee(currentActor, tgt)) return toast('🔒 权限隔离：基地侧签核须由指定复核人执行（徐时好由李宇签，其余教管由徐时好签；普通带教终审仍为李宇或科教科）', 'warn');
+      if (!isScoreEvaluatee(tgt)) return toast('基地主任不参与被评分，不能对其复核签字', 'warn');
+      if (isSamePerson(currentActor, tgt)) return toast('🔒 利益回避硬拦截：严禁审批本人表B评分！', 'warn');
+      if (!canFinalReviewEvaluatee(currentActor, tgt)) return toast('最终复核仅限基地主任李宇(2000725)。科教科、徐时好及其他教管不能终审', 'warn');
       const cur = readAdminTableC(fid, currentAdminKind());
       if (!cur) return toast('表B记录不存在', 'err');
       adminCloudMutate('table_c_review', adminPeriodPayload({ fid: +fid, decision: dec }), () => {
@@ -4807,37 +4816,10 @@
           return;
         }
 
-        if (isEduSideReviewer(currentActor)) {
-          cur.rev_edu_code = currentActor.emp_code;
-          cur.rev_edu_at = nowIso;
-        } else if (isDesignatedBaseSideReviewer(currentActor, tgt)) {
-          cur.rev_base_code = currentActor.emp_code;
-          cur.rev_base_at = nowIso;
-        }
-
-        let toastMsg;
-        if (isBaseDirector(tgt)) {
-          cur.status = 'approved';
-          toastMsg = `已由 ${fmtFaculty(currentActor)} 独立复核「通过」`;
-        } else if (tgt.is_teaching_group) {
-          const hasBase = baseSignatureIsValid(cur.rev_base_code, tgt);
-          const hasEdu = cur.rev_edu_code === EDU_ACTOR.emp_code;
-          if (!hasBase) {
-            cur.rev_base_code = '';
-            cur.rev_base_at = '';
-          }
-          if (hasBase && hasEdu) {
-            cur.status = 'approved';
-            toastMsg = `联合双签完成（基地 ${cur.rev_base_code} + 科教科 ${cur.rev_edu_code}），交叉复核「通过」生效`;
-          } else {
-            cur.status = 'pending_cross_review';
-            const waiting = hasBase ? '科教科复核员(EDU001)' : baseSideWaitingLabel(tgt);
-            toastMsg = `已记录${isEduSideReviewer(currentActor) ? '科教科' : '基地侧'}签核，仍待${waiting}联合复核后方可生效`;
-          }
-        } else {
-          cur.status = 'approved';
-          toastMsg = `已由 ${fmtFaculty(currentActor)} 常规终审「通过」`;
-        }
+        cur.rev_base_code = currentActor.emp_code;
+        cur.rev_base_at = nowIso;
+        cur.status = 'approved';
+        const toastMsg = `已由基地主任李宇复核签字，「${fmtFaculty(tgt)}」表B通过并生效`;
 
         cur.emp_code = tgt.emp_code;
         cur.updatedAt = nowIso;
@@ -4963,7 +4945,12 @@
       const targetId = isFullAdmin(currentActor)
         ? (inspectPersonalId || (currentActor.is_edu_office ? 14 : currentActor.id))
         : currentActor.id;
-      const r = ev.all.find(x => x.id === targetId) || ev.all[0];
+      const r = ev.all.find(x => x.id === targetId);
+      if (!r) {
+        const who = DB.roster.find(f => f.id === targetId);
+        root.innerHTML = `<div class="card"><h2 class="card-title">个人评价诊断</h2><p class="card-sub">${who && isBaseDirector(who) ? '基地主任不参与被评分，年度汇总不列出这一行。登录后仍可查看全科评价、复核、汇总与排名，并给其他老师签字。' : '未找到该师资的评价记录。'}</p></div>`;
+        return;
+      }
       const f1 = v => v === null || v === undefined ? '-' : Number(v).toFixed(1);
       const monthlyCount = r.monthlyVaCount || 0;
       const resComms = monthlyCount >= 3 ? DB.tableA.filter(x => x.fid === r.id && x.valid && isMonthlyTableA(x) && x.comments).map(x => x.comments) : [];
@@ -4982,7 +4969,7 @@
             <div style="display:flex;flex-direction:column;justify-content:center;gap:8px;">
               <div class="item-box" style="margin-bottom:0;"><strong>表A · 规培学员评价 (50%)</strong>：<strong class="num">${f1(r.effA)}</strong>（有效 ${r.vaCount} 份${r.dataInsuff ? ' · 数据不足按中位数替代且不得评优' : ''}）</div>
               <div class="item-box" style="margin-bottom:0;">
-                <strong>表B · 教管考核评分 (50%)</strong>：<strong class="num">${f1(r.mgmtScore)}</strong>（状态：${esc(r.tcStatus==='approved'?'已通过':r.tcStatus==='rejected'?'已退回':r.tcStatus==='missing'?'待录入':'待交叉复核')} · 否决：${r.veto ? '是' : '否'}）
+                <strong>表B · 教管考核评分 (50%)</strong>：<strong class="num">${f1(r.mgmtScore)}</strong>（状态：${esc(r.tcStatus==='approved'?'已通过':r.tcStatus==='rejected'?'已退回':r.tcStatus==='missing'?'待录入':(isBaseDirector(DB.roster.find(x => x.id === r.id)) ? '不参与被评分' : '待基地主任复核'))} · 否决：${r.veto ? '是' : '否'}）
                 <div style="font-size:12px;color:var(--muted);margin-top:4px;">师德 ${tc.c1}/10 · 活动 ${tc.c2}/30 · 规范考 ${tc.c3}/30 · 会议 ${tc.c4}/5 · 督导 ${Number(tc.c5).toFixed(1)}/15 · 教研 ${tc.c6}/10</div>
               </div>
               <div class="item-box" style="margin-bottom:0;">
@@ -5014,7 +5001,7 @@
           </div>
         </div>
         <div class="card">
-          <div class="card-hdr"><div><h2 class="card-title">${ICO.sync} 多端同步与归档导出（仅全权限教管可见）</h2><p class="card-sub">导出同步包已自动剥离账号密码字段，导入不会覆盖登录密码，且表B联合双签记录（基地+科教科）支持分别导出后再合并生效。</p></div></div>
+          <div class="card-hdr"><div><h2 class="card-title">${ICO.sync} 多端同步与归档导出（仅全权限教管可见）</h2><p class="card-sub">导出同步包已自动剥离账号密码字段，导入不会覆盖登录密码。表B由基地主任李宇复核签字后生效。已由科教科或双签生效的历史记录保持原分数。</p></div></div>
           <div class="btn-row" style="margin-bottom:10px;">
             <button onclick="downloadJson()" class="btn btn-primary">导出安全 JSON 同步包（不含密码）</button>
             <label class="btn btn-success">合并导入多端填报包 (JSON)<input type="file" accept=".json" multiple onchange="mergeJsonFiles(event)" class="hidden"/></label>
@@ -5066,31 +5053,22 @@
 
     function reconcileTableCSignatures(tgt, tc) {
       if (!tc || typeof tc !== 'object') return tc;
-      const isTg = Boolean(tgt && tgt.is_teaching_group);
-      const isDir = isBaseDirector(tgt);
-      const validBase = baseSignatureIsValid(tc.rev_base_code, tgt) ? tc.rev_base_code : '';
-      const validEdu = tc.rev_edu_code === EDU_ACTOR.emp_code ? EDU_ACTOR.emp_code : '';
-      tc.rev_base_code = validBase;
-      if (!validBase) tc.rev_base_at = '';
-      tc.rev_edu_code = validEdu;
-      if (!validEdu) tc.rev_edu_at = '';
-
+      if (!isScoreEvaluatee(tgt)) return tc;
       if (tc.status === 'rejected') {
         tc.rev_base_code = ''; tc.rev_base_at = ''; tc.rev_edu_code = ''; tc.rev_edu_at = '';
         return tc;
       }
-      if (isDir) {
-        tc.status = validEdu ? 'approved' : 'pending_cross_review';
-      } else if (isTg) {
-        tc.status = (validBase && validEdu) ? 'approved' : 'pending_cross_review';
-      } else {
-        const legacyOrdAuth = Boolean(
-          tc.status === 'approved' && (
-            tc.reviewedByCode === EDU_ACTOR.emp_code
-            || (tc.reviewedByCode === LI_YU_EMP && tc.reviewedByCode !== tgt?.emp_code)
-          )
-        );
-        tc.status = (validBase || validEdu || legacyOrdAuth) ? 'approved' : 'pending';
+      if (tc.status === 'approved') {
+        if (!legacyApprovalStands(tgt, tc)) {
+          tc.status = tgt && tgt.is_teaching_group ? 'pending_cross_review' : 'pending';
+        }
+        return tc;
+      }
+      const liSigned = baseSignatureIsValid(tc.rev_base_code, tgt)
+        || (tc.reviewedByCode === LI_YU_EMP && tc.reviewedByCode !== tgt.emp_code);
+      if (liSigned) {
+        tc.status = 'approved';
+        if (!tc.rev_base_code) tc.rev_base_code = LI_YU_EMP;
       }
       return tc;
     }
@@ -5236,8 +5214,9 @@
             const curRevTs = parseTs(curNorm.ts_review || (!curHasPerMod ? curNorm.updatedAt : 0));
             const incRevTs = parseTs(incClean.ts_review || (!incHasPerMod ? incClean.updatedAt : 0));
             const isExplicitRevAuth = Boolean(
-              incClean.reviewedByCode === EDU_ACTOR.emp_code
-              || (designatedBaseSideCode(tgt) && incClean.reviewedByCode === designatedBaseSideCode(tgt) && incClean.reviewedByCode !== tgt?.emp_code && !isBaseDirector(tgt))
+              isScoreEvaluatee(tgt)
+              && incClean.reviewedByCode === LI_YU_EMP
+              && incClean.reviewedByCode !== tgt.emp_code
             );
             if (isExplicitRevAuth && incRevTs > curRevTs) {
               merged.veto = incClean.veto;
@@ -5379,7 +5358,7 @@
       } else if (effMode === 'anonymized') {
         const rowsAnon = ev.all.map(r => ({
           title: r.title,
-          group: r.is_teaching_group ? '教管成员' : '普通带教',
+          group: staffKindLabel(r, '普通带教'),
           pubGrade: ['优秀', '良好'].includes(r.grade) ? r.grade : '已反馈本人(非公示)',
           action: r.grade === '优秀' ? '表彰奖励' : '-',
         }));

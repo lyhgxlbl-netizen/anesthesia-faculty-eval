@@ -236,20 +236,28 @@ class TestRecusalAndAPIV3(unittest.TestCase):
             )[0],
             403,
         )
-        code_ok, res = self._req(
+        code_li, res_li = self._req(
             "POST", "/api/table-b",
             {"cycle_id": cid, "faculty_id": 1, "eval_type": "peer",
+             "investment_score": 27, "ability_score": 37, "research_collab_score": 18, "ethics_score": 10, "comments": "不能评李宇"},
+            token=h_tok,
+        )
+        self.assertEqual(code_li, 403, res_li)
+        code_ok, res = self._req(
+            "POST", "/api/table-b",
+            {"cycle_id": cid, "faculty_id": 2, "eval_type": "peer",
              "investment_score": 27, "ability_score": 37, "research_collab_score": 18, "ethics_score": 10, "comments": "认真"},
             token=h_tok,
         )
         self.assertEqual(code_ok, 200, res)
 
-        # Verify all 7 full-permission admins can access full leaderboard (16 rows)
+        # 7 位全权限账号都能看汇总。汇总不列出李宇本人，名册账号仍在。
         for admin_code in ("2000725", "2003819", "2006022", "2004868", "2010384", "2006063", "2004820"):
             a_tok, _ = self._login(admin_code)
             c, ev = self._req("GET", f"/api/evaluation?cycle_id={cid}", token=a_tok)
             self.assertEqual(c, 200)
-            self.assertEqual(len(ev["leaderboard"]), 16, f"Admin {admin_code} should see all 16 faculty")
+            self.assertEqual(len(ev["leaderboard"]), 15, f"Admin {admin_code} should see 15 evaluatees")
+            self.assertFalse(any(r["name"] == "李宇" for r in ev["leaderboard"]))
 
     def test_03_table_c_recusal_403_and_evidence_gate(self) -> None:
         sec_tok, _ = self._login("2004868")  # 王静 (entry admin)
@@ -272,47 +280,33 @@ class TestRecusalAndAPIV3(unittest.TestCase):
         self.assertEqual(code_403, 403)
         self.assertIn("利益回避", body_403["detail"])
 
-        # 李宇 and 韩晓东 are not the base-side signer for 王静.
+        # 徐时好、韩晓东、科教科都不能终审王静。
         self.assertEqual(self._req(
             "POST", f"/api/table-c/{wj_tc['id']}/review",
-            {"decision": "approved", "review_note": "李宇不能代签王静"}, token=dir_tok,
+            {"decision": "approved", "review_note": "徐时好不能终审"}, token=xu_tok,
         )[0], 403)
         self.assertEqual(self._req(
             "POST", f"/api/table-c/{wj_tc['id']}/review",
             {"decision": "approved", "review_note": "韩晓东不再签核"}, token=sup_tok,
         )[0], 403)
-
-        # 徐时好 first half-sign on 王静 stays pending_cross_review until EDU001 co-signs.
-        code_ok, body_ok = self._req(
+        self.assertEqual(self._req(
             "POST", f"/api/table-c/{wj_tc['id']}/review",
-            {"decision": "approved", "review_note": "基地侧初签通过"}, token=xu_tok,
-        )
-        self.assertEqual(code_ok, 200, body_ok)
-        self.assertEqual(body_ok["review_status"], "pending_cross_review")
-        self.assertEqual(body_ok["rev_base_code"], "2006022")
+            {"decision": "approved", "review_note": "科教科不再复核"}, token=edu_tok,
+        )[0], 403)
 
-        # Same-side re-click by 徐时好 MUST NOT satisfy EDU001 side.
-        code_dup, body_dup = self._req(
-            "POST", f"/api/table-c/{wj_tc['id']}/review",
-            {"decision": "approved", "review_note": "同侧重复签"}, token=xu_tok,
-        )
-        self.assertEqual(code_dup, 200, body_dup)
-        self.assertEqual(body_dup["review_status"], "pending_cross_review")
-        self.assertEqual(body_dup["rev_base_code"], "2006022")
-
-        # Verify 王静 Table C score is still withheld before EDU001 co-sign
         _, ev_half = self._req("GET", f"/api/evaluation?cycle_id={cid}", token=dir_tok)
         wj_ev_half = next(r for r in ev_half["leaderboard"] if r["name"] == "王静")
         self.assertEqual(wj_ev_half["table_c"]["review_status"], "pending_cross_review")
         self.assertIsNone(wj_ev_half["table_c"]["score"])
 
-        # EDU001 second half-sign -> dual-sign complete -> approved!
-        code_edu, body_edu = self._req(
+        code_ok, body_ok = self._req(
             "POST", f"/api/table-c/{wj_tc['id']}/review",
-            {"decision": "approved", "review_note": "科教科联合复核通过"}, token=edu_tok,
+            {"decision": "approved", "review_note": "李宇终审通过"}, token=dir_tok,
         )
-        self.assertEqual(code_edu, 200, body_edu)
-        self.assertEqual(body_edu["review_status"], "approved")
+        self.assertEqual(code_ok, 200, body_ok)
+        self.assertEqual(body_ok["review_status"], "approved")
+        self.assertEqual(body_ok["rev_base_code"], "2000725")
+        code_edu, body_edu = code_ok, body_ok
         _, ev_done = self._req("GET", f"/api/evaluation?cycle_id={cid}", token=dir_tok)
         wj_ev_done = next(r for r in ev_done["leaderboard"] if r["name"] == "王静")
         self.assertEqual(wj_ev_done["table_c"]["review_status"], "approved")
@@ -347,63 +341,50 @@ class TestRecusalAndAPIV3(unittest.TestCase):
             token=xu_tok,
         )[0], 403)
 
-        # 李宇本人仍只由科教科独立复核。韩晓东、徐时好都不能签李宇。
+        # 演练库不再保留李宇作为被评人的表B。不能再给他录入或复核。
         _, all_tc = self._req("GET", f"/api/table-c?cycle_id={cid}", token=dir_tok)
-        li_tc = next(c for c in all_tc["records"] if c["faculty_name"] == "李宇")
+        self.assertFalse(any(c["faculty_name"] == "李宇" for c in all_tc["records"]))
         self.assertEqual(self._req(
-            "POST", f"/api/table-c/{li_tc['id']}/review",
-            {"decision": "approved", "review_note": "韩晓东不能签李宇"}, token=sup_tok,
+            "PATCH", "/api/table-c/module",
+            {"cycle_id": cid, "faculty_id": 1, "module": "ethics", "ethics_deduct": 0.0, "ethics_note": "不能录入李宇"},
+            token=edu_tok,
         )[0], 403)
-        self.assertEqual(self._req(
-            "POST", f"/api/table-c/{li_tc['id']}/review",
-            {"decision": "approved", "review_note": "徐时好不能签李宇"}, token=xu_tok,
-        )[0], 403)
-        self.assertEqual(self._req(
-            "POST", f"/api/table-c/{li_tc['id']}/review",
-            {"decision": "approved", "review_note": "科教科独立复核"}, token=edu_tok,
-        )[0], 200)
 
-        # 徐时好本人由李宇 + 科教科双签，不能自签。签完后由科教科恢复为已通过。
+        # 徐时好本人由李宇一次签字生效，不能自签，科教科不能签。
         xu_tc = next(c for c in all_tc["records"] if c["faculty_name"] == "徐时好")
         self.assertEqual(self._req(
             "POST", f"/api/table-c/{xu_tc['id']}/review",
             {"decision": "approved", "review_note": "不能自签"}, token=xu_tok,
+        )[0], 403)
+        self.assertEqual(self._req(
+            "POST", f"/api/table-c/{xu_tc['id']}/review",
+            {"decision": "approved", "review_note": "科教科不能签徐时好"}, token=edu_tok,
         )[0], 403)
         code_xu_base, body_xu_base = self._req(
             "POST", f"/api/table-c/{xu_tc['id']}/review",
             {"decision": "approved", "review_note": "李宇签徐时好"}, token=dir_tok,
         )
         self.assertEqual(code_xu_base, 200, body_xu_base)
-        self.assertEqual(body_xu_base["review_status"], "pending_cross_review")
+        self.assertEqual(body_xu_base["review_status"], "approved")
         self.assertEqual(body_xu_base["rev_base_code"], "2000725")
-        code_xu_edu, body_xu_edu = self._req(
-            "POST", f"/api/table-c/{xu_tc['id']}/review",
-            {"decision": "approved", "review_note": "科教科签徐时好"}, token=edu_tok,
-        )
-        self.assertEqual(code_xu_edu, 200, body_xu_edu)
-        self.assertEqual(body_xu_edu["review_status"], "approved")
-        self.assertEqual(body_xu_edu["rev_base_code"], "2000725")
-        self.assertEqual(body_xu_edu["rev_edu_code"], "EDU001")
 
-        # 韩晓东与其他教管一样由徐时好 + 科教科双签。
+        # 韩晓东同样只由李宇终审。
         han_tc = next(c for c in all_tc["records"] if c["faculty_name"] == "韩晓东")
         self.assertEqual(self._req(
             "POST", f"/api/table-c/{han_tc['id']}/review",
             {"decision": "approved", "review_note": "韩晓东不能自签"}, token=sup_tok,
         )[0], 403)
+        self.assertEqual(self._req(
+            "POST", f"/api/table-c/{han_tc['id']}/review",
+            {"decision": "approved", "review_note": "徐时好不能签韩晓东"}, token=xu_tok,
+        )[0], 403)
         code_han, body_han = self._req(
             "POST", f"/api/table-c/{han_tc['id']}/review",
-            {"decision": "approved", "review_note": "徐时好签韩晓东"}, token=xu_tok,
+            {"decision": "approved", "review_note": "李宇签韩晓东"}, token=dir_tok,
         )
         self.assertEqual(code_han, 200, body_han)
-        self.assertEqual(body_han["review_status"], "pending_cross_review")
-        self.assertEqual(body_han["rev_base_code"], "2006022")
-        code_han_edu, body_han_edu = self._req(
-            "POST", f"/api/table-c/{han_tc['id']}/review",
-            {"decision": "approved", "review_note": "科教科签韩晓东"}, token=edu_tok,
-        )
-        self.assertEqual(code_han_edu, 200, body_han_edu)
-        self.assertEqual(body_han_edu["review_status"], "approved")
+        self.assertEqual(body_han["review_status"], "approved")
+        self.assertEqual(body_han["rev_base_code"], "2000725")
 
         # 普通带教（黄晓敏 id=8）终审仍是李宇，徐时好不能终审。
         huang_tc = next(c for c in all_tc["records"] if c["faculty_name"] == "黄晓敏")
@@ -579,9 +560,10 @@ class TestCleanInitialBootAPI(unittest.TestCase):
                 _, cyc = req("GET", "/api/cycles", token=dir_tok)
                 cid = cyc["cycles"][0]["id"]
 
-                # Clean initial state: 16 faculty, 0 ranked, 0 Table A, all 待评
+                # Clean initial state: 15 evaluatees, 0 ranked, 0 Table A, all 待评. 李宇不在汇总里。
                 _, ev0 = req("GET", f"/api/evaluation?cycle_id={cid}", token=dir_tok)
-                self.assertEqual(ev0["summary"]["faculty_count"], 16)
+                self.assertEqual(ev0["summary"]["faculty_count"], 15)
+                self.assertFalse(any(r["emp_code"] == "2000725" for r in ev0["leaderboard"]))
                 self.assertEqual(ev0["summary"]["ranked_count"], 0)
                 self.assertEqual(ev0["summary"]["valid_resident_eval_total"], 0)
                 self.assertEqual(ev0["summary"]["data_insufficient_count"], 0)

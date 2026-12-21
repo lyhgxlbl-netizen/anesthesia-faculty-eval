@@ -386,7 +386,9 @@ function buildDemoSeedData(roster) {
   Object.keys(tableC).forEach((fid) => {
     tableC[fid].emp_code = idToCode[+fid] || '';
   });
-  return { tableA, tableB, tableC };
+  const packed = { roster, tableA, tableB, tableC };
+  purgeLiYuEvaluateeRecords(packed);
+  return { tableA: packed.tableA, tableB: packed.tableB, tableC: packed.tableC };
 }
 
 function isBaseDirector(f) {
@@ -421,40 +423,34 @@ function actorMatchesEmp(actor, emp) {
   return false;
 }
 
+/** 基地主任李宇不作为被评对象。名册、登录和给别人签字的记录都保留。 */
+function isScoreEvaluatee(f) {
+  return Boolean(f) && !isBaseDirector(f);
+}
+
 /**
- * 基地侧工号。空字符串表示没有基地侧签核（李宇只由科教科独立复核）。
- * - 被评人是徐时好：李宇
- * - 被评人是其他教管（含韩晓东）：徐时好
- * - 被评人是普通带教：李宇（终审人，不是教管双签）
+ * 最终复核人只有李宇。被评人是李宇本人时没有复核人。
  */
 function designatedBaseSideCode(tgt) {
-  if (!tgt || isBaseDirector(tgt)) return '';
-  if (tgt.is_teaching_group) return isXuShihao(tgt) ? LI_YU_EMP : XU_SHIHAO_EMP;
+  if (!isScoreEvaluatee(tgt)) return '';
   return LI_YU_EMP;
 }
 
 function baseSignatureIsValid(code, tgt) {
-  if (!code || !tgt || isBaseDirector(tgt)) return false;
+  if (!code || !isScoreEvaluatee(tgt)) return false;
   if (code === tgt.emp_code) return false;
-  return code === designatedBaseSideCode(tgt);
+  return code === LI_YU_EMP;
 }
 
 function isDesignatedBaseSideReviewer(actor, tgt) {
-  if (!actor || !tgt || isEduSideReviewer(actor) || isSamePerson(actor, tgt)) return false;
-  const code = designatedBaseSideCode(tgt);
-  return Boolean(code) && actorMatchesEmp(actor, code);
+  if (!actor || !isScoreEvaluatee(tgt) || isEduSideReviewer(actor) || isSamePerson(actor, tgt)) return false;
+  return actorMatchesEmp(actor, LI_YU_EMP);
 }
 
-/**
- * 谁可以终审/否决这一位被评人。
- * 普通带教仍只由李宇或科教科终审，徐时好不是普通带教的终审人。
- */
+/** 谁可以终审这一位被评人。只有李宇，且不能签自己；科教科、徐时好和其他教管都不能终审。 */
 function canFinalReviewEvaluatee(actor, tgt) {
-  if (!actor || !tgt) return false;
-  if (!isEduSideReviewer(actor) && isSamePerson(actor, tgt)) return false;
-  if (isBaseDirector(tgt)) return isEduSideReviewer(actor);
-  if (isEduSideReviewer(actor)) return true;
-  if (tgt.is_teaching_group) return isDesignatedBaseSideReviewer(actor, tgt);
+  if (!actor || !isScoreEvaluatee(tgt)) return false;
+  if (isSamePerson(actor, tgt)) return false;
   return actorMatchesEmp(actor, LI_YU_EMP);
 }
 
@@ -464,21 +460,33 @@ function canOverrideTableCModule(actor) {
 }
 
 function baseSideWaitingLabel(tgt) {
-  const code = designatedBaseSideCode(tgt);
-  if (code === LI_YU_EMP) return '基地主任李宇(2000725)';
-  if (code === XU_SHIHAO_EMP) return '教学主任徐时好(2006022)';
-  return '基地侧复核人';
+  if (!isScoreEvaluatee(tgt)) return '基地主任不参与被评分';
+  return '基地主任李宇(2000725)';
 }
 
 function recusalRequirement(tgt) {
   if (!tgt) return '';
-  if (isBaseDirector(tgt)) return '须科教科独立复核(基地主任回避)';
+  if (!isScoreEvaluatee(tgt)) return '基地主任不参与被评分';
+  return '由基地主任李宇(2000725)复核签字后生效';
+}
+
+/**
+ * 已生效的旧记录保持生效，不因复核人变化改分。
+ * 教管旧双签（指定基地侧 + 科教科）、科教科单独生效、李宇签字都算历史有效。
+ * 李宇本人的记录不在这里改状态，删除要走单独的上线脚本。
+ */
+function legacyApprovalStands(tgt, tc) {
+  if (!tc || tc.status !== 'approved' || !tgt) return false;
+  if (!isScoreEvaluatee(tgt)) return true;
+  const eduOk = tc.rev_edu_code === EDU_ACTOR.emp_code || tc.reviewedByCode === EDU_ACTOR.emp_code;
+  const liCode = tc.rev_base_code === LI_YU_EMP && tc.rev_base_code !== tgt.emp_code;
+  const liBy = tc.reviewedByCode === LI_YU_EMP && tc.reviewedByCode !== tgt.emp_code;
   if (tgt.is_teaching_group) {
-    return isXuShihao(tgt)
-      ? '须基地主任李宇(2000725)+科教科联合双签'
-      : '须教学主任徐时好(2006022)+科教科联合双签';
+    const oldBase = isXuShihao(tgt) ? LI_YU_EMP : XU_SHIHAO_EMP;
+    const oldDual = tc.rev_base_code === oldBase && tc.rev_base_code !== tgt.emp_code && eduOk;
+    return Boolean(oldDual || eduOk || liCode || liBy);
   }
-  return '常规终审(基地主任李宇或科教科核准)';
+  return Boolean(liCode || liBy || eduOk);
 }
 
 function normalizeTableCEntry(fid, tc) {
@@ -508,33 +516,83 @@ function normalizeTableCEntry(fid, tc) {
 
 function reconcileTableCSignatures(tgt, tc) {
   if (!tc || typeof tc !== 'object') return tc;
-  const isTg = Boolean(tgt && tgt.is_teaching_group);
-  const isDir = isBaseDirector(tgt);
-  const validBase = baseSignatureIsValid(tc.rev_base_code, tgt) ? tc.rev_base_code : '';
-  const validEdu = tc.rev_edu_code === EDU_ACTOR.emp_code ? EDU_ACTOR.emp_code : '';
-  tc.rev_base_code = validBase;
-  if (!validBase) tc.rev_base_at = '';
-  tc.rev_edu_code = validEdu;
-  if (!validEdu) tc.rev_edu_at = '';
-
+  if (!isScoreEvaluatee(tgt)) return tc;
   if (tc.status === 'rejected') {
     tc.rev_base_code = ''; tc.rev_base_at = ''; tc.rev_edu_code = ''; tc.rev_edu_at = '';
     return tc;
   }
-  if (isDir) {
-    tc.status = validEdu ? 'approved' : 'pending_cross_review';
-  } else if (isTg) {
-    tc.status = (validBase && validEdu) ? 'approved' : 'pending_cross_review';
-  } else {
-    const legacyOrdAuth = Boolean(
-      tc.status === 'approved' && (
-        tc.reviewedByCode === EDU_ACTOR.emp_code
-        || (tc.reviewedByCode === LI_YU_EMP && tc.reviewedByCode !== tgt?.emp_code)
-      )
-    );
-    tc.status = (validBase || validEdu || legacyOrdAuth) ? 'approved' : 'pending';
+  if (tc.status === 'approved') {
+    if (!legacyApprovalStands(tgt, tc)) {
+      tc.status = tgt && tgt.is_teaching_group ? 'pending_cross_review' : 'pending';
+    }
+    return tc;
+  }
+  const liSigned = baseSignatureIsValid(tc.rev_base_code, tgt)
+    || (tc.reviewedByCode === LI_YU_EMP && tc.reviewedByCode !== tgt.emp_code);
+  if (liSigned) {
+    tc.status = 'approved';
+    if (!tc.rev_base_code) tc.rev_base_code = LI_YU_EMP;
   }
   return tc;
+}
+
+/**
+ * 删除被评人是李宇的评分。不删除他给别人录入或复核的记录，也不删除名册和账号。
+ * 只在明确调用时执行。上线前不要对线上库调用。
+ */
+function purgeLiYuEvaluateeRecords(state) {
+  const removed = {
+    tableA: 0, tableB: 0, tableC: 0, tableCPeriods: 0, activities: 0, supervisions: 0, appeals: 0,
+  };
+  if (!state || typeof state !== 'object') return removed;
+  const roster = Array.isArray(state.roster) ? state.roster : [];
+  const ids = new Set();
+  const codes = new Set();
+  roster.forEach((f) => {
+    if (!isBaseDirector(f)) return;
+    ids.add(Number(f.id));
+    if (f.emp_code) codes.add(String(f.emp_code));
+  });
+  if (!ids.size) {
+    ids.add(1);
+    codes.add(LI_YU_EMP);
+  }
+  const isSubject = (fid, emp) => ids.has(Number(fid)) || (emp && codes.has(String(emp)));
+  if (Array.isArray(state.tableA)) {
+    const before = state.tableA.length;
+    state.tableA = state.tableA.filter((row) => !isSubject(row && row.fid, row && row.emp_code));
+    removed.tableA = before - state.tableA.length;
+  }
+  if (Array.isArray(state.tableB)) {
+    const before = state.tableB.length;
+    state.tableB = state.tableB.filter((row) => !isSubject(row && row.fid, row && row.emp_code));
+    removed.tableB = before - state.tableB.length;
+  }
+  const dropBag = (bag) => {
+    if (!bag || typeof bag !== 'object' || Array.isArray(bag)) return 0;
+    let n = 0;
+    Object.keys(bag).forEach((key) => {
+      const rec = bag[key];
+      if (isSubject(key, rec && rec.emp_code)) {
+        delete bag[key];
+        n += 1;
+      }
+    });
+    return n;
+  };
+  removed.tableC = dropBag(state.tableC);
+  if (state.tableCPeriods && typeof state.tableCPeriods === 'object') {
+    Object.keys(state.tableCPeriods).forEach((period) => {
+      removed.tableCPeriods += dropBag(state.tableCPeriods[period]);
+    });
+  }
+  ['activities', 'supervisions', 'appeals'].forEach((key) => {
+    if (!Array.isArray(state[key])) return;
+    const before = state[key].length;
+    state[key] = state[key].filter((row) => !isSubject(row && (row.faculty_id != null ? row.faculty_id : row.fid), row && row.emp_code));
+    removed[key] = before - state[key].length;
+  });
+  return removed;
 }
 
 function isMonthKey(value) {
@@ -1077,15 +1135,10 @@ function mergeJsonData(snap, d) {
         }
         const curRevTs = parseTs(curNorm.ts_review || (!curHasPerMod ? curNorm.updatedAt : 0));
         const incRevTs = parseTs(incClean.ts_review || (!incHasPerMod ? incClean.updatedAt : 0));
-        const designated = designatedBaseSideCode(tgt);
         const isExplicitRevAuth = Boolean(
-          incClean.reviewedByCode === EDU_ACTOR.emp_code
-          || (
-            designated
-            && incClean.reviewedByCode === designated
-            && incClean.reviewedByCode !== tgt?.emp_code
-            && !isBaseDirector(tgt)
-          )
+          isScoreEvaluatee(tgt)
+          && incClean.reviewedByCode === LI_YU_EMP
+          && incClean.reviewedByCode !== tgt.emp_code
         );
         if (isExplicitRevAuth && incRevTs > curRevTs) {
           merged.veto = incClean.veto;
@@ -1471,6 +1524,8 @@ function resolveAction(method, rawPath, query, bodyObj) {
     '/aeval-api/roster/toggle-status': 'roster_toggle_status',
     '/admin/clear-data': 'admin_clear_data',
     '/aeval-api/admin/clear-data': 'admin_clear_data',
+    '/admin/purge-liyu-evaluatee': 'admin_purge_liyu_evaluatee',
+    '/aeval-api/admin/purge-liyu-evaluatee': 'admin_purge_liyu_evaluatee',
     '/admin/seed-demo': 'admin_seed_demo',
     '/aeval-api/admin/seed-demo': 'admin_seed_demo',
     '/admin/merge-json': 'admin_merge_json',
@@ -1689,6 +1744,7 @@ function createHandler(store) {
           const raterCode = actor.anon_code;
           const tgt = (draft.roster || []).find((f) => f.id === fid && f.status === 'active');
           if (!tgt) throw HttpError(404, '未找到对应在岗带教老师');
+          if (!isScoreEvaluatee(tgt)) throw HttpError(403, '基地主任不参与被评分');
           const samePeriod = (draft.tableA || []).filter((x) => (
             x.rater_code === raterCode
             && x.valid !== false
@@ -1871,6 +1927,7 @@ function createHandler(store) {
           if (type === 'peer' && fid === actor.id) throw HttpError(403, '利益回避：同行互评不可对本人评分');
           const tgt = (draft.roster || []).find((f) => f.id === fid && f.status === 'active');
           if (!tgt) throw HttpError(404, '未找到对应在岗师资');
+          if (!isScoreEvaluatee(tgt)) throw HttpError(403, '基地主任不参与被评分');
 
           draft.tableB = (draft.tableB || []).filter((x) => {
             if (type === 'self') return !(x.fid === actor.id && x.type === 'self');
@@ -1931,6 +1988,7 @@ function createHandler(store) {
           assertMgmtSubmissionOpen(draft);
           const tgt = (draft.roster || []).find((f) => f.id === fid);
           if (!tgt) throw HttpError(404, '未找到对应师资');
+          if (!isScoreEvaluatee(tgt)) throw HttpError(403, '基地主任不参与被评分');
           if (actor.id === tgt.id) throw HttpError(403, '利益回避硬拦截：严禁修改本人表B评分');
           const canEdit = actor.id === modMeta.ownerId || canOverrideTableCModule(actor);
           if (!canEdit) throw HttpError(403, '权限隔离：仅该模块责任人或基地主任/科教科可修改');
@@ -2014,10 +2072,10 @@ function createHandler(store) {
           updatedActor = actor;
           const tgt = (draft.roster || []).find((f) => f.id === fid);
           if (!tgt) throw HttpError(404, '表B记录或师资不存在');
-          if (!actor.is_edu_office && isSamePerson(actor, tgt)) throw HttpError(403, '利益回避硬拦截：严禁审批本人表B评分');
-          if (isBaseDirector(tgt) && !actor.is_edu_office) throw HttpError(403, '利益回避硬拦截：基地主任本人须由科教科(EDU001)独立复核');
+          if (!isScoreEvaluatee(tgt)) throw HttpError(403, '基地主任不参与被评分，不能对其复核签字');
+          if (isSamePerson(actor, tgt)) throw HttpError(403, '利益回避硬拦截：严禁审批本人表B评分');
           if (!canFinalReviewEvaluatee(actor, tgt)) {
-            throw HttpError(403, '权限隔离：基地侧签核须由指定复核人执行（徐时好由李宇签，其余教管由徐时好签；普通带教终审仍为李宇或科教科）');
+            throw HttpError(403, '最终复核仅限基地主任李宇(2000725)。科教科、徐时好及其他教管不能终审');
           }
 
           const periodTarget = tableCPeriodTarget(draft, payload);
@@ -2041,36 +2099,10 @@ function createHandler(store) {
             return { result: { status: cur.status } };
           }
 
-          if (isEduSideReviewer(actor)) {
-            cur.rev_edu_code = actor.emp_code;
-            cur.rev_edu_at = nowIso;
-          } else if (isDesignatedBaseSideReviewer(actor, tgt)) {
-            cur.rev_base_code = actor.emp_code;
-            cur.rev_base_at = nowIso;
-          }
-
-          if (isBaseDirector(tgt)) {
-            cur.status = 'approved';
-            msg = `已由 ${actor.emp_code} ${actor.name} 独立复核「通过」`;
-          } else if (tgt.is_teaching_group) {
-            const hasBase = baseSignatureIsValid(cur.rev_base_code, tgt);
-            const hasEdu = cur.rev_edu_code === EDU_ACTOR.emp_code;
-            if (!hasBase) {
-              cur.rev_base_code = '';
-              cur.rev_base_at = '';
-            }
-            if (hasBase && hasEdu) {
-              cur.status = 'approved';
-              msg = `联合双签完成（基地 ${cur.rev_base_code} + 科教科 ${cur.rev_edu_code}），交叉复核「通过」生效`;
-            } else {
-              cur.status = 'pending_cross_review';
-              const waiting = hasBase ? '科教科复核员(EDU001)' : baseSideWaitingLabel(tgt);
-              msg = `已记录${isEduSideReviewer(actor) ? '科教科' : '基地侧'}签核，仍待${waiting}联合复核后方可生效`;
-            }
-          } else {
-            cur.status = 'approved';
-            msg = `已由 ${actor.emp_code} ${actor.name} 常规终审「通过」`;
-          }
+          cur.rev_base_code = actor.emp_code;
+          cur.rev_base_at = nowIso;
+          cur.status = 'approved';
+          msg = `已由基地主任李宇复核签字，「${tgt.emp_code} ${tgt.name}」表B通过并生效`;
           cur.emp_code = tgt.emp_code;
           cur.updatedAt = nowIso;
           cur.ts_review = nowIso;
@@ -2098,9 +2130,9 @@ function createHandler(store) {
           const tgt = (draft.roster || []).find((f) => f.id === fid);
           if (!tgt) throw HttpError(404, '师资不存在');
           tgtObj = tgt;
-          if (!actor.is_edu_office && isSamePerson(actor, tgt)) throw HttpError(403, '利益回避硬拦截：严禁对本人判定一票否决');
-          if (isBaseDirector(tgt) && !actor.is_edu_office) throw HttpError(403, '利益回避硬拦截：基地主任本人须由科教科(EDU001)裁定');
-          if (!canFinalReviewEvaluatee(actor, tgt)) throw HttpError(403, '权限隔离：一票否决仅限该被评人的指定基地侧复核人及科教科执行');
+          if (!isScoreEvaluatee(tgt)) throw HttpError(403, '基地主任不参与被评分');
+          if (isSamePerson(actor, tgt)) throw HttpError(403, '利益回避硬拦截：严禁对本人判定一票否决');
+          if (!canFinalReviewEvaluatee(actor, tgt)) throw HttpError(403, '一票否决仅限基地主任李宇(2000725)执行');
           const periodTarget = tableCPeriodTarget(draft, payload);
           const cur = periodTarget.bag[fid];
           if (!cur) throw HttpError(400, '请先录入该师资表B数据');
@@ -2108,21 +2140,14 @@ function createHandler(store) {
           cur.veto = !cur.veto;
           cur.updatedAt = nowIso;
           cur.ts_review = nowIso;
-          if (tgt.is_teaching_group && !isBaseDirector(tgt)) {
-            cur.status = 'pending_cross_review';
-            cur.rev_base_code = isDesignatedBaseSideReviewer(actor, tgt) ? actor.emp_code : '';
-            cur.rev_base_at = cur.rev_base_code ? nowIso : '';
-            cur.rev_edu_code = isEduSideReviewer(actor) ? actor.emp_code : '';
-            cur.rev_edu_at = cur.rev_edu_code ? nowIso : '';
-            cur.reviewedByRole = null;
-            cur.reviewedByCode = null;
-          }
+          cur.reviewedByRole = actor.system_role;
+          cur.reviewedByCode = actor.emp_code;
           vetoed = cur.veto;
           return { result: { veto: cur.veto } };
         });
         return jsonResp(200, {
           ok: true,
-          message: `已${vetoed ? '触发' : '解除'}「${tgtObj.emp_code} ${tgtObj.name}」一票否决${tgtObj.is_teaching_group && !isBaseDirector(tgtObj) ? '（教管成员须完成双签复核后生效）' : ''}`,
+          message: `已${vetoed ? '触发' : '解除'}「${tgtObj.emp_code} ${tgtObj.name}」一票否决`,
           state: projectStateForActor(out.state, updatedActor),
         });
       }
@@ -2255,6 +2280,26 @@ function createHandler(store) {
         return jsonResp(200, { ok: true, message: '云端已重置为初始待评状态（保留16位师资名册与密码）', state: projectStateForActor(out.state, updatedActor) });
       }
 
+      if (action === 'admin_purge_liyu_evaluatee') {
+        let updatedActor;
+        let removed = null;
+        const out = await store.mutateState(createInitialState, (draft) => {
+          const actor = requireAuth(draft, token);
+          updatedActor = actor;
+          if (actor.emp_code !== LI_YU_EMP && actor.emp_code !== MAINTAINER_EMP) {
+            throw HttpError(403, '仅基地主任或系统维护账号可在上线时删除李宇作为被评人的历史评分');
+          }
+          removed = purgeLiYuEvaluateeRecords(draft);
+          return { result: removed };
+        });
+        return jsonResp(200, {
+          ok: true,
+          message: '已删除李宇作为被评人的历史评分，他给别人录入或复核的记录仍保留',
+          removed,
+          state: projectStateForActor(out.state, updatedActor),
+        });
+      }
+
       if (action === 'admin_seed_demo') {
         let updatedActor;
         const out = await store.mutateState(createInitialState, (draft) => {
@@ -2341,10 +2386,13 @@ module.exports = {
   canonicalOpenAt,
   canonicalMgmtOpenAt,
   mgmtSubmissionAllowed,
+  isScoreEvaluatee,
   designatedBaseSideCode,
   baseSignatureIsValid,
   isDesignatedBaseSideReviewer,
   canFinalReviewEvaluatee,
+  legacyApprovalStands,
+  purgeLiYuEvaluateeRecords,
   canOverrideTableCModule,
   recusalRequirement,
   createInitialState,

@@ -55,14 +55,11 @@ def table_c_recusal_text(
     is_teaching_group: bool,
     is_base_director: bool,
 ) -> str:
+    del is_teaching_group
     code = str(evaluatee_emp_code or "")
     if is_base_director or code in {BASE_DIRECTOR_EMP_CODE, "T001"}:
-        return "须科教科独立复核(基地主任回避)"
-    if is_teaching_group:
-        if code == XU_SHIHAO_EMP_CODE:
-            return "须基地主任李宇(2000725)+科教科联合双签"
-        return "须教学主任徐时好(2006022)+科教科联合双签"
-    return "常规终审(基地主任李宇或科教科核准)"
+        return "基地主任不参与被评分"
+    return "由基地主任李宇(2000725)复核签字后生效"
 
 
 def compute_table_c_modules(
@@ -227,6 +224,11 @@ def evaluate_cycle(conn: sqlite3.Connection, cycle_id: int) -> dict[str, Any]:
             "SELECT * FROM faculty_roster WHERE status = 'active' ORDER BY id ASC"
         ).fetchall()
     ]
+    # 年度汇总、排名和导出不列出基地主任。名册和登录账号仍保留。
+    evaluatee_rows = [
+        f for f in faculty_rows
+        if str(f["emp_code"]) not in {BASE_DIRECTOR_EMP_CODE, "T001"}
+    ]
     name_by_id = {int(f["id"]): f["name"] for f in faculty_rows}
     name_by_code = {str(f["emp_code"]): f["name"] for f in faculty_rows}
 
@@ -319,14 +321,20 @@ def evaluate_cycle(conn: sqlite3.Connection, cycle_id: int) -> dict[str, Any]:
         sup_by_f[int(s["faculty_id"])].append(s)
 
     results: list[dict[str, Any]] = []
-    for f in faculty_rows:
+    for f in evaluatee_rows:
         fid = int(f["id"])
         months = int(f["active_months"])
         notes: list[str] = []
         warnings: list[str] = []
 
         if bool(f["is_teaching_group"]):
-            notes.append("教管交叉复核")
+            code = str(f["emp_code"])
+            if code in {BASE_DIRECTOR_EMP_CODE, "T001"}:
+                notes.append("基地主任不参与被评分")
+            elif code == XU_SHIHAO_EMP_CODE:
+                notes.append("教学主任")
+            else:
+                notes.append("教管成员")
         if months < 12:
             notes.append(f"在岗{months}月")
 
