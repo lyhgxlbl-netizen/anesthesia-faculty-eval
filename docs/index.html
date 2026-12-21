@@ -1578,6 +1578,11 @@
     function isXuShihao(f) {
       return Boolean(f && (Number(f.id) === 2 || f.emp_code === XU_SHIHAO_EMP));
     }
+    function staffKindLabel(f, ordinaryLabel) {
+      if (isXuShihao(f)) return '教学主任';
+      if (f && f.is_teaching_group) return '教管成员';
+      return ordinaryLabel;
+    }
     function isEduSideReviewer(actor) {
       return Boolean(actor && actor.is_edu_office);
     }
@@ -1905,7 +1910,7 @@
       const rows = activeRoster.map(f => {
         const fid = f.id;
         const notes = [], warns = [];
-        if (f.is_teaching_group) notes.push(isBaseDirector(f) ? '基地主任不参与被评分' : '教管成员');
+        if (f.is_teaching_group) notes.push(isBaseDirector(f) ? '基地主任不参与被评分' : staffKindLabel(f, '教管成员'));
         if (f.active_months < 12) notes.push(`在岗${f.active_months}月`);
 
         // 教管 50%：已签核通过的月评表B，加上已签核通过的季评、年评表B，按份平均。未通过的不计入。
@@ -4595,7 +4600,7 @@
             <form id="f-tc-mod" class="form-grid">
               <div class="field full-col">
                 <label>被评师资（自动排除本人）*</label>
-                <select id="tc-target-fid" name="fid">${optsNoSelf.map(f=>`<option value="${f.id}" ${f.id===tcSelectedFid?'selected':''}>${esc(fmtFaculty(f))}（${esc(f.title)} · ${f.is_teaching_group?'教管成员':'非教管'}）</option>`).join('')}</select>
+                <select id="tc-target-fid" name="fid">${optsNoSelf.map(f=>`<option value="${f.id}" ${f.id===tcSelectedFid?'selected':''}>${esc(fmtFaculty(f))}（${esc(f.title)} · ${staffKindLabel(f, '非教管')}）</option>`).join('')}</select>
               </div>
               ${modFormFields}
               <div class="full-col" style="display:flex;justify-content:flex-end;">
@@ -5347,7 +5352,7 @@
       } else if (effMode === 'anonymized') {
         const rowsAnon = ev.all.map(r => ({
           title: r.title,
-          group: r.is_teaching_group ? '教管成员' : '普通带教',
+          group: staffKindLabel(r, '普通带教'),
           pubGrade: ['优秀', '良好'].includes(r.grade) ? r.grade : '已反馈本人(非公示)',
           action: r.grade === '优秀' ? '表彰奖励' : '-',
         }));

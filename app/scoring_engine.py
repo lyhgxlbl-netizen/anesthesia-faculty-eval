@@ -10,7 +10,7 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from typing import Any
 
 from app.database import DEFAULT_RULE_CONFIG
-from app.recusal import BASE_DIRECTOR_EMP_CODE
+from app.recusal import BASE_DIRECTOR_EMP_CODE, XU_SHIHAO_EMP_CODE
 
 
 def clamp(value: float, lo: float = 0.0, hi: float = 100.0) -> float:
@@ -323,7 +323,13 @@ def evaluate_cycle(conn: sqlite3.Connection, cycle_id: int) -> dict[str, Any]:
         warnings: list[str] = []
 
         if bool(f["is_teaching_group"]):
-            notes.append("基地主任不参与被评分" if str(f["emp_code"]) in {BASE_DIRECTOR_EMP_CODE, "T001"} else "教管成员")
+            code = str(f["emp_code"])
+            if code in {BASE_DIRECTOR_EMP_CODE, "T001"}:
+                notes.append("基地主任不参与被评分")
+            elif code == XU_SHIHAO_EMP_CODE:
+                notes.append("教学主任")
+            else:
+                notes.append("教管成员")
         if months < 12:
             notes.append(f"在岗{months}月")
 

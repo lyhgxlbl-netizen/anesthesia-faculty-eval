@@ -68,7 +68,10 @@ def export_leaderboard_csv(
             act_disp = "表彰奖励" if r["grade"] == "优秀" else "-"
             rows_anon.append({
                 "title": r["title"],
-                "group": "教管成员" if r.get("is_teaching_group") else "普通带教",
+                "group": (
+                    "教学主任" if str(r.get("emp_code") or "") == "2006022"
+                    else ("教管成员" if r.get("is_teaching_group") else "普通带教")
+                ),
                 "grade": grade_disp,
                 "action": act_disp,
             })

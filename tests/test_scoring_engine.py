@@ -77,6 +77,10 @@ class TestScoringEngineV2(unittest.TestCase):
         # 徐时好 has Table A, stored Table B, and approved Table C.
         # The annual total is only 50% resident + 50% management.
         xu = next(r for r in lb if r["name"] == "徐时好")
+        self.assertIn("教学主任", xu["notes"])
+        self.assertNotIn("教管成员", xu["notes"])
+        wang = next(r for r in lb if r["name"] == "王静")
+        self.assertIn("教管成员", wang["notes"])
         self.assertIsNotNone(xu["table_b"]["self_score"])
         self.assertGreater(xu["table_b"]["peer_count"], 0)
         expected_xu = round(
