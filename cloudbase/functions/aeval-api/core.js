@@ -1,6 +1,15 @@
 'use strict';
 
 const crypto = require('crypto');
+const {
+  sanitizeExamScreenshots,
+  sanitizeTeachingSchedule,
+  sanitizeTeachingSchedulesMap,
+  projectExamScreenshots,
+  sanitizeMeetingRecord,
+  sanitizeMgmtMeetingsMap,
+  MEETING_MAX_COUNT,
+} = require('./evidence');
 
 const DEFAULT_INIT_PW = '88888888';
 const EDU_ACTOR = {
@@ -281,6 +290,8 @@ function createInitialState() {
     tableB: [],
     tableC: {},
     tableCPeriods: {},
+    teachingSchedules: {},
+    mgmtMeetings: {},
     passwordHashes: seeded.passwordHashes,
     students: seeded.students,
     evalOpenAt: seeded.evalOpenAt || EVAL_OPEN_AT,
@@ -1081,7 +1092,7 @@ function mergeJsonData(snap, d) {
   const modGroups = [
     { tsKey: 'ts_ethics', fields: ['ethics_deduct', 'ethics_note'] },
     { tsKey: 'ts_act', fields: ['sched_status', 'n_skill', 'n_round', 'n_case', 'n_lecture', 'n_super', 'research_detail', 'research_score', 'act_note'] },
-    { tsKey: 'ts_norm', fields: ['exam_deduct', 'norm_deduct', 'norm_note'] },
+    { tsKey: 'ts_norm', fields: ['exam_deduct', 'norm_deduct', 'norm_note', 'exam_screenshots'] },
     { tsKey: 'ts_meeting', fields: ['meeting_attend', 'meeting_deduct', 'meeting_note'] },
     { tsKey: 'ts_super', fields: ['super_raw', 'super_note', 'super_forms', 'super_attachment', 'super_monthly'] },
   ];
@@ -1159,6 +1170,39 @@ function mergeJsonData(snap, d) {
           snap.tableC[fid] = merged;
           stats.updatedC++;
         }
+      }
+    });
+  }
+  if (d.teachingSchedules && typeof d.teachingSchedules === 'object' && !Array.isArray(d.teachingSchedules)) {
+    if (!snap.teachingSchedules || typeof snap.teachingSchedules !== 'object' || Array.isArray(snap.teachingSchedules)) {
+      snap.teachingSchedules = {};
+    }
+    Object.entries(d.teachingSchedules).forEach(([month, raw]) => {
+      try {
+        const clean = sanitizeTeachingSchedule(month, raw);
+        if (!clean) return;
+        const cur = snap.teachingSchedules[month];
+        if (!cur || parseTs(clean.updatedAt) >= parseTs(cur.updatedAt)) {
+          snap.teachingSchedules[month] = clean;
+        }
+      } catch (_) {
+        stats.skippedUnmapped++;
+      }
+    });
+  }
+  if (d.mgmtMeetings && typeof d.mgmtMeetings === 'object' && !Array.isArray(d.mgmtMeetings)) {
+    if (!snap.mgmtMeetings || typeof snap.mgmtMeetings !== 'object' || Array.isArray(snap.mgmtMeetings)) {
+      snap.mgmtMeetings = {};
+    }
+    Object.entries(d.mgmtMeetings).forEach(([id, raw]) => {
+      try {
+        const clean = sanitizeMeetingRecord({ ...(raw || {}), id: (raw && raw.id) || id });
+        const cur = snap.mgmtMeetings[clean.id];
+        if (!cur || parseTs(clean.updatedAt) >= parseTs(cur.updatedAt)) {
+          snap.mgmtMeetings[clean.id] = clean;
+        }
+      } catch (_) {
+        stats.skippedUnmapped++;
       }
     });
   }
@@ -1295,6 +1339,8 @@ function projectStateForActor(state, actor) {
       tableB: JSON.parse(JSON.stringify(state.tableB || [])),
       tableC: JSON.parse(JSON.stringify(state.tableC || {})),
       tableCPeriods: JSON.parse(JSON.stringify(state.tableCPeriods || {})),
+      teachingSchedules: JSON.parse(JSON.stringify(state.teachingSchedules || {})),
+      mgmtMeetings: JSON.parse(JSON.stringify(state.mgmtMeetings || {})),
       evalOpenAt: state.evalOpenAt || EVAL_OPEN_AT,
       nextId: Number(state.nextId || 500),
       schemaVersion: 8,
@@ -1361,7 +1407,11 @@ function projectStateForActor(state, actor) {
   const maskNote = (txt) => (String(txt || '').trim() ? '已提交依据' : '');
   function projectTableC(rawTc, isSelf) {
     if (!rawTc) return rawTc;
-    if (isSelf) return JSON.parse(JSON.stringify(rawTc));
+    if (isSelf) {
+      const selfCopy = JSON.parse(JSON.stringify(rawTc));
+      selfCopy.exam_screenshots = projectExamScreenshots(rawTc, true);
+      return selfCopy;
+    }
     return {
       ethics_deduct: rawTc.ethics_deduct ?? 0,
       ethics_note: maskNote(rawTc.ethics_note),
@@ -1376,6 +1426,7 @@ function projectStateForActor(state, actor) {
       exam_deduct: rawTc.exam_deduct ?? 0,
       norm_deduct: rawTc.norm_deduct ?? 0,
       norm_note: maskNote(rawTc.norm_note),
+      exam_screenshots: [],
       meeting_attend: rawTc.meeting_attend || '否',
       meeting_deduct: rawTc.meeting_deduct ?? 0,
       meeting_note: maskNote(rawTc.meeting_note),
@@ -1407,6 +1458,7 @@ function projectStateForActor(state, actor) {
     tableB,
     tableC,
     tableCPeriods,
+    teachingSchedules: JSON.parse(JSON.stringify(state.teachingSchedules || {})),
     nextId: Number(state.nextId || 500),
     schemaVersion: 8,
     cloudVersion: Number(state.version || 1),
@@ -1507,7 +1559,15 @@ function resolveAction(method, rawPath, query, bodyObj) {
     '/table-b/save': 'table_b_save',
     '/aeval-api/table-b/save': 'table_b_save',
     '/table-c/module': 'table_c_module',
+    '/teaching-schedule-save': 'teaching_schedule_save',
+    '/teaching-schedule-delete': 'teaching_schedule_delete',
+    '/mgmt-meeting-save': 'mgmt_meeting_save',
+    '/mgmt-meeting-delete': 'mgmt_meeting_delete',
     '/aeval-api/table-c/module': 'table_c_module',
+    '/aeval-api/teaching-schedule-save': 'teaching_schedule_save',
+    '/aeval-api/teaching-schedule-delete': 'teaching_schedule_delete',
+    '/aeval-api/mgmt-meeting-save': 'mgmt_meeting_save',
+    '/aeval-api/mgmt-meeting-delete': 'mgmt_meeting_delete',
     '/table-c/review': 'table_c_review',
     '/aeval-api/table-c/review': 'table_c_review',
     '/table-c/veto': 'table_c_veto',
@@ -1963,14 +2023,17 @@ function createHandler(store) {
         if (!modMeta) throw HttpError(400, '未知的表B分工模块');
         const data = (payload.data && typeof payload.data === 'object') ? payload.data : payload;
         const piiTexts = [];
-        const collectPiiText = (value) => {
+        const collectPiiText = (value, key) => {
           if (value == null) return;
+          if (key === 'data' || key === 'dataUrl') return;
           if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
             piiTexts.push(String(value));
             return;
           }
-          if (Array.isArray(value)) { value.forEach(collectPiiText); return; }
-          if (typeof value === 'object') Object.values(value).forEach(collectPiiText);
+          if (Array.isArray(value)) { value.forEach((item) => collectPiiText(item)); return; }
+          if (typeof value === 'object') {
+            Object.entries(value).forEach(([childKey, childVal]) => collectPiiText(childVal, childKey));
+          }
         };
         collectPiiText(data);
         for (const v of piiTexts) {
@@ -2023,6 +2086,15 @@ function createHandler(store) {
             cur.exam_deduct = clamp(Number(data.exam_deduct || 0), 0, 30);
             cur.norm_deduct = clamp(Number(data.norm_deduct || 0), 0, 30);
             cur.norm_note = String(data.norm_note || '').trim();
+            if (Object.prototype.hasOwnProperty.call(data, 'exam_screenshots')) {
+              try {
+                cur.exam_screenshots = sanitizeExamScreenshots(data.exam_screenshots);
+              } catch (err) {
+                throw HttpError(400, err.message || '出科考截图校验失败');
+              }
+            } else if (!Array.isArray(cur.exam_screenshots)) {
+              cur.exam_screenshots = [];
+            }
           } else if (modKey === 'meeting') {
             cur.meeting_attend = tgt.is_teaching_group ? (data.meeting_attend === '是' ? '是' : '否') : '否';
             cur.meeting_deduct = clamp(Number(data.meeting_deduct || 0), 0, 5);
@@ -2058,6 +2130,114 @@ function createHandler(store) {
         return jsonResp(200, {
           ok: true,
           message: `已保存「${tgtLabel}」的 ${modMeta.label}（总计 ${savedTotal.toFixed(1)}分，待复核生效）`,
+          state: projectStateForActor(out.state, updatedActor),
+        });
+      }
+
+      if (action === 'teaching_schedule_save' || action === 'teaching_schedule_delete') {
+        const month = String(payload.month || '').trim();
+        if (!isMonthKey(month)) throw HttpError(400, '授课安排月份无效，请使用 YYYY-MM');
+        let updatedActor;
+        const out = await store.mutateState(createInitialState, (draft) => {
+          const actor = requireAuth(draft, token);
+          updatedActor = actor;
+          if (!isFullAdmin(actor)) throw HttpError(403, '权限隔离：仅授权教管可维护授课安排佐证');
+          ensureResidentAccounts(draft);
+          assertMgmtSubmissionOpen(draft);
+          const owner = TABLE_C_MODULES.find((m) => m.key === 'activity_research');
+          const canEdit = actor.id === owner.ownerId || canOverrideTableCModule(actor);
+          if (!canEdit) throw HttpError(403, '权限隔离：仅教学活动模块责任人或基地主任/科教科可修改授课安排');
+          if (!draft.teachingSchedules || typeof draft.teachingSchedules !== 'object' || Array.isArray(draft.teachingSchedules)) {
+            draft.teachingSchedules = {};
+          }
+          if (action === 'teaching_schedule_delete') {
+            delete draft.teachingSchedules[month];
+            return { result: { month, deleted: true } };
+          }
+          const incoming = (payload.schedule && typeof payload.schedule === 'object') ? payload.schedule : payload;
+          const piiTexts = [incoming.note];
+          (Array.isArray(incoming.rows) ? incoming.rows : []).forEach((row) => {
+            if (!row || typeof row !== 'object') return;
+            piiTexts.push(row.date, row.kind, row.teacher, row.topic, row.note);
+          });
+          if (incoming.file && incoming.file.name) piiTexts.push(incoming.file.name);
+          for (const v of piiTexts) {
+            if (hasPii(v)) throw HttpError(400, '触发隐私红线拦截：严禁录入患者信息或手机号');
+          }
+          let clean;
+          try {
+            clean = sanitizeTeachingSchedule(month, {
+              ...incoming,
+              month,
+              updatedAt: new Date().toISOString(),
+              updatedBy: actor.emp_code,
+            });
+          } catch (err) {
+            throw HttpError(400, err.message || '授课安排校验失败');
+          }
+          if (!clean) delete draft.teachingSchedules[month];
+          else draft.teachingSchedules[month] = clean;
+          return { result: { month, saved: Boolean(clean) } };
+        });
+        return jsonResp(200, {
+          ok: true,
+          message: action === 'teaching_schedule_delete'
+            ? `已删除 ${month} 授课安排佐证`
+            : `已保存 ${month} 每月授课安排佐证`,
+          state: projectStateForActor(out.state, updatedActor),
+        });
+      }
+
+      if (action === 'mgmt_meeting_save' || action === 'mgmt_meeting_delete') {
+        let updatedActor;
+        const out = await store.mutateState(createInitialState, (draft) => {
+          const actor = requireAuth(draft, token);
+          updatedActor = actor;
+          if (!isFullAdmin(actor)) throw HttpError(403, '权限隔离：仅授权教管可维护会议佐证');
+          ensureResidentAccounts(draft);
+          assertMgmtSubmissionOpen(draft);
+          const owner = TABLE_C_MODULES.find((m) => m.key === 'meeting');
+          const canEdit = actor.id === owner.ownerId || canOverrideTableCModule(actor);
+          if (!canEdit) throw HttpError(403, '权限隔离：仅会议模块责任人或基地主任/科教科可修改会议拍照与纪要');
+          if (!draft.mgmtMeetings || typeof draft.mgmtMeetings !== 'object' || Array.isArray(draft.mgmtMeetings)) {
+            draft.mgmtMeetings = {};
+          }
+          const meetId = String(payload.id || (payload.meeting && payload.meeting.id) || '').trim();
+          if (action === 'mgmt_meeting_delete') {
+            if (!meetId || !draft.mgmtMeetings[meetId]) throw HttpError(404, '未找到该次教管会议记录');
+            delete draft.mgmtMeetings[meetId];
+            return { result: { id: meetId, deleted: true } };
+          }
+          const incoming = (payload.meeting && typeof payload.meeting === 'object') ? payload.meeting : payload;
+          const piiTexts = [incoming.title, incoming.minutesText, incoming.minutes];
+          if (incoming.minutesFile && incoming.minutesFile.name) piiTexts.push(incoming.minutesFile.name);
+          (Array.isArray(incoming.photos) ? incoming.photos : []).forEach((photo) => {
+            if (photo && photo.name) piiTexts.push(photo.name);
+          });
+          for (const v of piiTexts) {
+            if (hasPii(v)) throw HttpError(400, '触发隐私红线拦截：严禁录入患者信息或手机号');
+          }
+          const nextId = String(incoming.id || meetId || `meet_${Date.now()}`).slice(0, 48);
+          if (!draft.mgmtMeetings[nextId] && Object.keys(draft.mgmtMeetings).length >= MEETING_MAX_COUNT) {
+            throw HttpError(400, `教管会议记录最多保存 ${MEETING_MAX_COUNT} 次`);
+          }
+          let clean;
+          try {
+            clean = sanitizeMeetingRecord({
+              ...incoming,
+              id: nextId,
+              updatedAt: new Date().toISOString(),
+              updatedBy: actor.emp_code,
+            });
+          } catch (err) {
+            throw HttpError(400, err.message || '会议记录校验失败');
+          }
+          draft.mgmtMeetings[clean.id] = clean;
+          return { result: { id: clean.id } };
+        });
+        return jsonResp(200, {
+          ok: true,
+          message: action === 'mgmt_meeting_delete' ? '已删除该次教管会议佐证' : '已保存教管会议拍照与纪要',
           state: projectStateForActor(out.state, updatedActor),
         });
       }
@@ -2275,6 +2455,8 @@ function createHandler(store) {
           draft.tableB = [];
           draft.tableC = {};
           draft.tableCPeriods = {};
+          draft.teachingSchedules = {};
+          draft.mgmtMeetings = {};
           return { result: { cleared: true } };
         });
         return jsonResp(200, { ok: true, message: '云端已重置为初始待评状态（保留16位师资名册与密码）', state: projectStateForActor(out.state, updatedActor) });
@@ -2310,6 +2492,8 @@ function createHandler(store) {
           draft.tableA = demo.tableA;
           draft.tableB = demo.tableB;
           draft.tableC = demo.tableC;
+          draft.teachingSchedules = {};
+          draft.mgmtMeetings = {};
           return { result: { seeded: true } };
         });
         return jsonResp(200, { ok: true, message: '云端已载入 16 位师资演练示例数据', state: projectStateForActor(out.state, updatedActor) });
@@ -2360,6 +2544,12 @@ function createHandler(store) {
           draft.tableA = Array.isArray(inc.tableA) ? inc.tableA : [];
           draft.tableB = Array.isArray(inc.tableB) ? inc.tableB : [];
           draft.tableC = cleanTableC;
+          draft.teachingSchedules = sanitizeTeachingSchedulesMap(inc.teachingSchedules);
+          try {
+            draft.mgmtMeetings = sanitizeMgmtMeetingsMap(inc.mgmtMeetings);
+          } catch (err) {
+            throw HttpError(400, err.message || '教管会议记录校验失败');
+          }
           draft.nextId = Number(inc.nextId || 500);
           draft.passwordHashes = preservedHashes;
           return { result: { imported: true } };
@@ -2407,6 +2597,8 @@ module.exports = {
   normalizeTableAPeriod,
   mergeJsonData,
   projectStateForActor,
+  sanitizeExamScreenshots,
+  sanitizeTeachingSchedule,
   signToken,
   verifyToken,
   createHandler,

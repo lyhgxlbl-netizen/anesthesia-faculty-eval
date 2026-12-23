@@ -375,3 +375,8 @@ details summary { cursor: pointer; font-weight: 600; color: var(--primary); font
   .login-stage { min-height: auto; padding: 28px 2px 40px; align-items: flex-start; }
   .login-card { padding: 32px 22px 26px; }
 }
+.evi-box { border: 1px solid var(--border); border-radius: 14px; padding: 12px; background: #F8FBFC; margin-top: 10px; }
+.evi-thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; margin-top: 8px; }
+.evi-thumb { position: relative; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: #fff; }
+.evi-thumb img { display: block; width: 100%; height: 92px; object-fit: cover; cursor: zoom-in; }
+.evi-month-bar { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }

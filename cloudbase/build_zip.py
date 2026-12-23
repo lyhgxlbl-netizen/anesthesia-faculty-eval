@@ -7,7 +7,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 FUNC_DIR = HERE / 'functions' / 'aeval-api'
 OUT_ZIP = HERE / 'aeval-api-cloudbase.zip'
-FILES = ['index.js', 'core.js', 'storage.js', 'package.json']
+FILES = ['index.js', 'core.js', 'storage.js', 'evidence.js', 'package.json']
 
 
 def build():

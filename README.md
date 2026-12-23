@@ -57,6 +57,7 @@ chmod +x start.sh
 - **测试命令**：
 ```bash
 node cloudbase/functions/aeval-api/test_core.js
+node cloudbase/functions/aeval-api/test_evidence.js
 python3 -m unittest discover -s tests -p "test_*.py" -v
 python3 tests/test_e2e_playwright.py
 ```
