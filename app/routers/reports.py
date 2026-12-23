@@ -1,6 +1,7 @@
 """Reports, 3-party weighted leaderboard, Sheet 2 analytics, personal PDCA (n>=3 anonymity), imports, and exports."""
 from __future__ import annotations
 
+import json
 from typing import Any
 from urllib.parse import quote
 
@@ -75,11 +76,38 @@ def get_personal_pdca_json(
                 (cycle_id, faculty_id),
             ).fetchall()
         ]
+        tc_row = conn.execute(
+            "SELECT exam_screenshots_json, exam_deduct, norm_note FROM table_c_mgmt_evals WHERE cycle_id = ? AND faculty_id = ?",
+            (cycle_id, faculty_id),
+        ).fetchone()
+        exam_screenshots = []
+        if tc_row:
+            try:
+                exam_screenshots = json.loads(tc_row["exam_screenshots_json"] or "[]")
+            except Exception:
+                exam_screenshots = []
+        schedule_rows = conn.execute("SELECT month, payload_json FROM teaching_schedules ORDER BY month").fetchall()
+        teaching_schedules = {}
+        for item in schedule_rows:
+            try:
+                teaching_schedules[item["month"]] = json.loads(item["payload_json"])
+            except Exception:
+                continue
+        meetings = []
+        if actor.system_role in {"secretary", "director"}:
+            for item in conn.execute("SELECT payload_json FROM mgmt_meetings").fetchall():
+                try:
+                    meetings.append(json.loads(item["payload_json"]))
+                except Exception:
+                    continue
         return {
             "summary": data["summary"],
             "faculty": row,
             "resident_comments": res_comms,
             "supervision_feedback": sups,
+            "exam_screenshots": exam_screenshots,
+            "teaching_schedules": teaching_schedules,
+            "mgmt_meetings": meetings,
         }
 
 

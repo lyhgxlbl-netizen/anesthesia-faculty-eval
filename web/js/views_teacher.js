@@ -65,6 +65,7 @@ window.ViewsTeacher = (() => {
         <div class="card">
           <div class="card-header"><h3 class="card-title">教管依据与匿名现场督导反馈</h3></div>
           <p style="font-size:13px;margin-top:0;"><strong>表B依据：</strong>${esc(r.table_c.evidence_note || '无')}</p>
+          ${(rep.exam_screenshots || []).length ? `<div class="evi-thumbs">${rep.exam_screenshots.map(s => `<div class="evi-thumb"><img src="${s.data}" alt="${esc(s.name || '出科考截图')}" onclick="window.open(this.src)"></div>`).join('')}</div>` : ''}
           ${sups.length
             ? `<ul style="margin:0;padding-left:18px;font-size:13px;">${sups.map(s => `<li style="margin-bottom:6px;"><strong>[${esc(s.quarter)} · ${s.is_remedial_followup ? '改善辅导' : '基线督导'}]</strong> ${esc(s.comments)}</li>`).join('')}</ul>`
             : '<p class="card-sub">暂无现场督导文字记录。</p>'}

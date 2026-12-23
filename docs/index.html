@@ -413,6 +413,18 @@
     .upload-zone {
       border: 1px dashed rgba(8, 145, 178, 0.45); border-radius: 14px; padding: 14px; text-align: center; background: #F8FBFC; margin-bottom: 10px;
     }
+    .evi-box { border: 1px solid var(--border); border-radius: 14px; padding: 12px; background: #F8FBFC; }
+    .evi-thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; margin-top: 8px; }
+    .evi-thumb { position: relative; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: #FFFFFF; }
+    .evi-thumb img { display: block; width: 100%; height: 92px; object-fit: cover; cursor: zoom-in; }
+    .evi-thumb .evi-del { position: absolute; top: 4px; right: 4px; }
+    .evi-month-bar { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+    .evi-month-chip { border: 1px solid var(--border); background: #FFFFFF; border-radius: 999px; padding: 5px 9px; font-size: 12px; font-weight: 700; cursor: pointer; }
+    .evi-month-chip.active { border-color: var(--primary); color: var(--primary); background: rgba(8,145,178,0.08); }
+    .evi-month-chip.filled { box-shadow: inset 0 0 0 1px #059669; }
+    .evi-table-wrap { overflow: auto; margin-top: 8px; }
+    .evi-table-wrap table { min-width: 520px; }
+    .evi-lightbox-img { display: block; max-width: 100%; max-height: min(78dvh, 820px); margin: 0 auto; object-fit: contain; }
     .avg-list { display: grid; gap: 6px; margin-bottom: 10px; }
     .avg-item {
       display: flex; justify-content: space-between; gap: 8px; align-items: center;
@@ -831,9 +843,19 @@
   <div id="sup-modal" class="modal-mask hidden" role="dialog" aria-modal="true" aria-labelledby="sup-modal-title">
     <div class="modal-card sup-modal-card" id="sup-modal-card"></div>
   </div>
+  <div id="evi-modal" class="modal-mask hidden" role="dialog" aria-modal="true" aria-labelledby="evi-modal-title">
+    <div class="modal-card" style="max-width:min(920px,100%);">
+      <div class="card-hdr" style="margin-bottom:10px;">
+        <h3 id="evi-modal-title" class="card-title">佐证预览</h3>
+        <button type="button" class="btn btn-sm" onclick="closeEvidenceModal()">关闭</button>
+      </div>
+      <div id="evi-modal-body"></div>
+    </div>
+  </div>
   <div id="toast-box" class="toast-box" aria-live="polite"></div>
 
   <script src="supervision_sheet.js"></script>
+  <script src="evidence_media.js"></script>
   <script>
     const STORAGE_KEY = 'anesthesia_faculty_eval_wechat_2026_v8';
     const LEGACY_STORAGE_KEY_V7 = 'anesthesia_faculty_eval_wechat_2026_v7';
@@ -1049,7 +1071,7 @@
 
     function defaultDB() {
       const { roster, passwordHashes } = createInitialRosterAndPasswords();
-      return ensureResidentAccounts({ roster, tableA: [], tableB: [], tableC: {}, tableCPeriods: {}, passwordHashes, nextId: 500 });
+      return ensureResidentAccounts({ roster, tableA: [], tableB: [], tableC: {}, tableCPeriods: {}, teachingSchedules: {}, mgmtMeetings: {}, passwordHashes, nextId: 500 });
     }
 
     function demoDB() {
@@ -1178,6 +1200,12 @@
       ensureResidentAccounts(parsed);
       if (parsed.tableC) {
         Object.keys(parsed.tableC).forEach(k => { parsed.tableC[k] = normalizeTableCEntry(+k, parsed.tableC[k]); });
+      }
+      if (!parsed.teachingSchedules || typeof parsed.teachingSchedules !== 'object' || Array.isArray(parsed.teachingSchedules)) {
+        parsed.teachingSchedules = {};
+      }
+      if (!parsed.mgmtMeetings || typeof parsed.mgmtMeetings !== 'object' || Array.isArray(parsed.mgmtMeetings)) {
+        parsed.mgmtMeetings = {};
       }
       return parsed;
     }
@@ -1310,6 +1338,16 @@
       DB.tableC = (st.tableC && typeof st.tableC === 'object') ? st.tableC : {};
       if (st.tableCPeriods && typeof st.tableCPeriods === 'object' && !Array.isArray(st.tableCPeriods)) {
         DB.tableCPeriods = st.tableCPeriods;
+      }
+      if (st.teachingSchedules && typeof st.teachingSchedules === 'object' && !Array.isArray(st.teachingSchedules)) {
+        DB.teachingSchedules = st.teachingSchedules;
+      } else if (!DB.teachingSchedules) {
+        DB.teachingSchedules = {};
+      }
+      if (st.mgmtMeetings && typeof st.mgmtMeetings === 'object' && !Array.isArray(st.mgmtMeetings)) {
+        DB.mgmtMeetings = st.mgmtMeetings;
+      } else if (!DB.mgmtMeetings) {
+        DB.mgmtMeetings = {};
       }
       if (st.evalOpenAt) DB.evalOpenAt = st.evalOpenAt;
       if (st.cloudScoped === 'admin') DB.students = Array.isArray(st.students) ? st.students : [];
@@ -1449,6 +1487,11 @@
     let tcActiveModule = 'ethics';
     let tcActiveViewTab = 'entry'; // 'entry' | 'review'
     let tcSelectedFid = null;
+    let examShotDraft = null;
+    let scheduleMonthKey = '';
+    let scheduleDraft = null;
+    let meetingSelectedId = '';
+    let meetingDraft = null;
 
     function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
     function esc(s) { return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
@@ -2273,6 +2316,8 @@
         DB.tableB = [];
         DB.tableC = {};
         DB.tableCPeriods = {};
+        DB.teachingSchedules = {};
+        DB.mgmtMeetings = {};
         saveDB();
       }
       renderAll();
@@ -4415,6 +4460,405 @@
       toast(`已下载${meta.shortTitle}模板`);
     }
 
+    function evidenceApi() { return window.EvidenceMedia || {}; }
+    function closeEvidenceModal() {
+      const modal = document.getElementById('evi-modal');
+      if (modal) modal.classList.add('hidden');
+    }
+    function openEvidenceImage(src, title) {
+      const modal = document.getElementById('evi-modal');
+      const body = document.getElementById('evi-modal-body');
+      const head = document.getElementById('evi-modal-title');
+      if (!modal || !body) return;
+      if (head) head.textContent = title || '佐证预览';
+      body.innerHTML = `<img class="evi-lightbox-img" src="${src}" alt="${esc(title || '佐证预览')}">`;
+      modal.classList.remove('hidden');
+    }
+    function openEvidenceFile(file) {
+      if (!file || !file.data) return toast('暂无可预览附件', 'err');
+      const mime = String(file.mime || '');
+      if (mime.startsWith('image/')) return openEvidenceImage(file.data, file.name || '图片预览');
+      const modal = document.getElementById('evi-modal');
+      const body = document.getElementById('evi-modal-body');
+      const head = document.getElementById('evi-modal-title');
+      if (!modal || !body) return;
+      if (head) head.textContent = file.name || '附件预览';
+      if (mime === 'application/pdf') {
+        body.innerHTML = `<iframe title="PDF预览" src="${file.data}" style="width:100%;height:min(70dvh,640px);border:0;"></iframe>`;
+      } else if (mime.startsWith('text/') || /\.(csv|txt|md)$/i.test(file.name || '')) {
+        const text = file.csvText || '';
+        body.innerHTML = text
+          ? `<pre style="white-space:pre-wrap;font-size:12.5px;max-height:60dvh;overflow:auto;">${esc(text)}</pre>`
+          : `<p class="card-sub">该文本附件已保存，请下载后查看。</p>`;
+      } else {
+        body.innerHTML = `<p class="card-sub">该格式请下载后用本地软件打开。</p>`;
+      }
+      modal.classList.remove('hidden');
+    }
+    function downloadEvidenceFile(file) {
+      if (!file || !file.data) return toast('暂无可下载附件', 'err');
+      const a = document.createElement('a');
+      a.href = file.data;
+      a.download = file.name || 'evidence';
+      a.click();
+    }
+    function thumbsHtml(list, canEdit, kind) {
+      if (!list || !list.length) return `<p class="card-sub">尚未上传截图佐证。</p>`;
+      return `<div class="evi-thumbs">${list.map((shot, idx) => `
+        <div class="evi-thumb">
+          <img src="${shot.data}" alt="${esc(shot.name || '截图')}" onclick="openEvidenceImage(this.getAttribute('src'), this.alt)">
+          ${canEdit ? `<button type="button" class="btn btn-sm btn-danger evi-del" onclick="${kind}(${idx})">删除</button>` : ''}
+        </div>`).join('')}</div>`;
+    }
+    function currentExamShots(existingTc) {
+      const periodKey = `${currentAdminKind()}|${beijingPeriod(currentAdminKind()).key}|${tcSelectedFid}`;
+      if (examShotDraft && examShotDraft.key === periodKey) return examShotDraft.shots;
+      return Array.isArray(existingTc && existingTc.exam_screenshots) ? existingTc.exam_screenshots : [];
+    }
+    function examShotEvidenceHtml(existingTc, canEdit) {
+      const shots = currentExamShots(existingTc);
+      const max = (evidenceApi().EXAM_SHOT_MAX_COUNT || 3);
+      return `<div class="evi-box" id="exam-shot-box">
+        <div style="font-weight:800;color:var(--navy);">出科考未完成截图佐证</div>
+        <p class="card-sub">最多 ${max} 张。手机可从相册选择，电脑可选取文件。系统会自动压缩，单张不超过 120KB，便于云端同步。</p>
+        ${thumbsHtml(shots, canEdit, 'removeExamShot')}
+        ${canEdit ? `<div class="btn-row" style="margin-top:8px;">
+          <label class="btn btn-sm btn-primary" style="cursor:pointer;">上传截图
+            <input id="exam-shot-file" type="file" accept="image/*,.png,.jpg,.jpeg,.webp" multiple style="display:none;" onchange="handleExamShotUpload(event)">
+          </label>
+        </div>` : ''}
+      </div>`;
+    }
+    async function handleExamShotUpload(evt) {
+      const files = Array.from((evt.target && evt.target.files) || []);
+      evt.target.value = '';
+      if (!files.length) return;
+      const existing = readAdminTableC(tcSelectedFid, currentAdminKind()) || {};
+      const shots = currentExamShots(existing).slice();
+      const max = evidenceApi().EXAM_SHOT_MAX_COUNT || 3;
+      if (shots.length + files.length > max) return toast(`出科考未完成截图最多 ${max} 张`, 'err');
+      try {
+        for (const file of files) {
+          const packed = await evidenceApi().compressImageFile(file);
+          packed.id = `shot_${Date.now()}_${shots.length + 1}`;
+          shots.push(packed);
+        }
+      } catch (err) {
+        return toast(err.message || '截图处理失败', 'err');
+      }
+      examShotDraft = { key: `${currentAdminKind()}|${beijingPeriod(currentAdminKind()).key}|${tcSelectedFid}`, shots };
+      persistExamShots(shots);
+    }
+    function removeExamShot(idx) {
+      const existing = readAdminTableC(tcSelectedFid, currentAdminKind()) || {};
+      const shots = currentExamShots(existing).slice();
+      shots.splice(idx, 1);
+      examShotDraft = { key: `${currentAdminKind()}|${beijingPeriod(currentAdminKind()).key}|${tcSelectedFid}`, shots };
+      persistExamShots(shots);
+    }
+    function persistExamShots(shots) {
+      const periodKind = currentAdminKind();
+      const existing = readAdminTableC(tcSelectedFid, periodKind) || {};
+      const tgt = DB.roster.find(f => f.id === tcSelectedFid);
+      const modData = {
+        exam_deduct: existing.exam_deduct ?? 0,
+        norm_deduct: existing.norm_deduct ?? 0,
+        norm_note: existing.norm_note || '',
+        exam_screenshots: shots,
+      };
+      adminCloudMutate('table_c_module', adminPeriodPayload({ fid: tcSelectedFid, module: 'norm_exam', data: modData }), () => {
+        const nowIso = new Date().toISOString();
+        const cur = { ...existing, ...modData, ts_norm: nowIso, updatedAt: nowIso, emp_code: tgt ? tgt.emp_code : '', is_user_entry: true };
+        cur.status = tgt && tgt.is_teaching_group ? 'pending_cross_review' : 'pending';
+        cur.rev_base_code = ''; cur.rev_base_at = ''; cur.rev_edu_code = ''; cur.rev_edu_at = '';
+        writeAdminTableC(tcSelectedFid, periodKind, cur);
+        saveDB();
+        toast('出科考截图佐证已保存');
+        renderAll();
+      });
+    }
+    function yearMonthOptions(selected) {
+      const year = (beijingPeriod('month').key || '2026-12').slice(0, 4);
+      return Array.from({ length: 12 }, (_, i) => {
+        const key = `${year}-${String(i + 1).padStart(2, '0')}`;
+        return `<option value="${key}" ${key === selected ? 'selected' : ''}>${key}</option>`;
+      }).join('');
+    }
+    function currentScheduleMonth() {
+      if (scheduleMonthKey && /^\d{4}-\d{2}$/.test(scheduleMonthKey)) return scheduleMonthKey;
+      scheduleMonthKey = beijingPeriod('month').key;
+      return scheduleMonthKey;
+    }
+    function currentScheduleRecord() {
+      const month = currentScheduleMonth();
+      if (scheduleDraft && scheduleDraft.month === month) return scheduleDraft;
+      const saved = (DB.teachingSchedules && DB.teachingSchedules[month]) || { month, file: null, rows: [], note: '' };
+      scheduleDraft = JSON.parse(JSON.stringify(saved));
+      scheduleDraft.month = month;
+      if (!Array.isArray(scheduleDraft.rows)) scheduleDraft.rows = [];
+      return scheduleDraft;
+    }
+    function scheduleEvidenceHtml(canEdit) {
+      const month = currentScheduleMonth();
+      const rec = currentScheduleRecord();
+      const year = month.slice(0, 4);
+      const chips = Array.from({ length: 12 }, (_, i) => {
+        const key = `${year}-${String(i + 1).padStart(2, '0')}`;
+        const filled = DB.teachingSchedules && DB.teachingSchedules[key];
+        return `<button type="button" class="evi-month-chip ${key === month ? 'active' : ''} ${filled ? 'filled' : ''}" onclick="selectScheduleMonth('${key}')">${key.slice(5)}月${filled ? ' · 已存' : ''}</button>`;
+      }).join('');
+      const rows = rec.rows || [];
+      const table = rows.length ? `<div class="evi-table-wrap"><table><thead><tr><th>日期</th><th>类型</th><th>主讲/带教</th><th>主题</th><th>备注</th>${canEdit ? '<th></th>' : ''}</tr></thead><tbody>
+        ${rows.map((row, idx) => `<tr>
+          <td>${canEdit ? `<input data-sch-row="${idx}" data-sch-k="date" value="${esc(row.date || '')}">` : esc(row.date || '')}</td>
+          <td>${canEdit ? `<input data-sch-row="${idx}" data-sch-k="kind" value="${esc(row.kind || '')}">` : esc(row.kind || '')}</td>
+          <td>${canEdit ? `<input data-sch-row="${idx}" data-sch-k="teacher" value="${esc(row.teacher || '')}">` : esc(row.teacher || '')}</td>
+          <td>${canEdit ? `<input data-sch-row="${idx}" data-sch-k="topic" value="${esc(row.topic || '')}">` : esc(row.topic || '')}</td>
+          <td>${canEdit ? `<input data-sch-row="${idx}" data-sch-k="note" value="${esc(row.note || '')}">` : esc(row.note || '')}</td>
+          ${canEdit ? `<td><button type="button" class="btn btn-sm" onclick="removeScheduleRow(${idx})">删</button></td>` : ''}
+        </tr>`).join('')}
+      </tbody></table></div>` : `<p class="card-sub">本月尚未录入结构化授课安排。可上传表格文件，或逐行补录。</p>`;
+      const file = rec.file;
+      return `<div class="evi-box" id="schedule-evi-box">
+        <div style="font-weight:800;color:var(--navy);">每月授课安排表格佐证（全科共用）</div>
+        <p class="card-sub">同一月份只需存档一次，不必按 15 位老师重复上传。支持 Excel / CSV / PDF / Word / 截图，也可直接录入行。</p>
+        <div class="evi-month-bar">${chips}</div>
+        <div class="field"><label>查看月份</label><select onchange="selectScheduleMonth(this.value)">${yearMonthOptions(month)}</select></div>
+        ${file ? `<p class="card-sub">已存附件：${esc(file.name || '授课安排')}（${Math.round((file.size || 0) / 1024)}KB）
+          <button type="button" class="link-btn" onclick="previewCurrentScheduleFile()">预览</button>
+          <button type="button" class="link-btn" onclick="downloadCurrentScheduleFile()">下载</button>
+          ${canEdit ? '<button type="button" class="link-btn" onclick="clearScheduleFile()">移除附件</button>' : ''}</p>` : ''}
+        ${canEdit ? `<div class="btn-row">
+          <label class="btn btn-sm btn-primary" style="cursor:pointer;">上传本月安排表
+            <input type="file" accept=".xlsx,.xls,.csv,.pdf,.doc,.docx,image/*,.png,.jpg,.jpeg,.webp,.txt,.md" style="display:none;" onchange="handleScheduleFileUpload(event)">
+          </label>
+          <button type="button" class="btn btn-sm" onclick="addScheduleRow()">新增一行</button>
+        </div>` : ''}
+        ${table}
+        <div class="field" style="margin-top:8px;"><label>本月安排备注</label><input id="schedule-note" value="${esc(rec.note || '')}" ${canEdit ? '' : 'disabled'} oninput="setScheduleNote(this.value)"></div>
+        ${canEdit ? `<div class="btn-row" style="margin-top:8px;">
+          <button type="button" class="btn btn-sm btn-primary" onclick="saveTeachingSchedule()">保存本月授课安排</button>
+          <button type="button" class="btn btn-sm btn-danger" onclick="deleteTeachingSchedule()">删除本月安排</button>
+        </div>` : ''}
+      </div>`;
+    }
+    function selectScheduleMonth(month) {
+      scheduleMonthKey = month;
+      scheduleDraft = null;
+      renderAll();
+    }
+    function setScheduleNote(value) { currentScheduleRecord().note = value; }
+    function syncScheduleDraftFromDom() {
+      const rec = currentScheduleRecord();
+      document.querySelectorAll('[data-sch-row]').forEach(inp => {
+        const idx = +inp.getAttribute('data-sch-row');
+        const key = inp.getAttribute('data-sch-k');
+        if (!rec.rows[idx]) rec.rows[idx] = { date: '', kind: '', teacher: '', topic: '', note: '' };
+        rec.rows[idx][key] = inp.value;
+      });
+      const noteEl = document.getElementById('schedule-note');
+      if (noteEl) rec.note = noteEl.value;
+    }
+    function addScheduleRow() {
+      syncScheduleDraftFromDom();
+      currentScheduleRecord().rows.push({ date: '', kind: '', teacher: '', topic: '', note: '' });
+      renderAll();
+    }
+    function removeScheduleRow(idx) {
+      syncScheduleDraftFromDom();
+      currentScheduleRecord().rows.splice(idx, 1);
+      renderAll();
+    }
+    async function handleScheduleFileUpload(evt) {
+      const file = evt.target.files && evt.target.files[0];
+      evt.target.value = '';
+      if (!file) return;
+      try {
+        syncScheduleDraftFromDom();
+        const packed = await evidenceApi().packScheduleFile(file);
+        const rec = currentScheduleRecord();
+        rec.file = packed;
+        if (packed.csvText) {
+          const parsed = evidenceApi().parseCsvText(packed.csvText);
+          if (parsed.length) rec.rows = parsed;
+        }
+        renderAll();
+        toast('安排表已载入，请确认后保存');
+      } catch (err) {
+        toast(err.message || '安排表上传失败', 'err');
+      }
+    }
+    function previewCurrentScheduleFile() { openEvidenceFile(currentScheduleRecord().file); }
+    function downloadCurrentScheduleFile() { downloadEvidenceFile(currentScheduleRecord().file); }
+    function clearScheduleFile() { syncScheduleDraftFromDom(); currentScheduleRecord().file = null; renderAll(); }
+    function saveTeachingSchedule() {
+      if (!assertMgmtOpen()) return;
+      syncScheduleDraftFromDom();
+      const rec = currentScheduleRecord();
+      adminCloudMutate('teaching_schedule_save', { month: rec.month, schedule: rec }, () => {
+        if (!DB.teachingSchedules) DB.teachingSchedules = {};
+        DB.teachingSchedules[rec.month] = { ...rec, updatedAt: new Date().toISOString() };
+        saveDB(); toast(`已保存 ${rec.month} 每月授课安排佐证`); renderAll();
+      });
+    }
+    function deleteTeachingSchedule() {
+      const month = currentScheduleMonth();
+      if (!confirm(`确认删除 ${month} 授课安排佐证？`)) return;
+      adminCloudMutate('teaching_schedule_delete', { month }, () => {
+        if (DB.teachingSchedules) delete DB.teachingSchedules[month];
+        scheduleDraft = null;
+        saveDB(); toast(`已删除 ${month} 授课安排佐证`); renderAll();
+      });
+    }
+    function meetingList() {
+      return Object.values(DB.mgmtMeetings || {}).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+    }
+    function blankMeetingDraft() {
+      const today = beijingPeriod('month').key + '-01';
+      return { id: `meet_${Date.now()}`, date: today, title: '', photos: [], minutesText: '', minutesFile: null };
+    }
+    function currentMeetingDraft() {
+      if (meetingDraft) return meetingDraft;
+      const list = meetingList();
+      if (meetingSelectedId && DB.mgmtMeetings && DB.mgmtMeetings[meetingSelectedId]) {
+        meetingDraft = JSON.parse(JSON.stringify(DB.mgmtMeetings[meetingSelectedId]));
+      } else if (list.length) {
+        meetingSelectedId = list[0].id;
+        meetingDraft = JSON.parse(JSON.stringify(list[0]));
+      } else {
+        meetingDraft = blankMeetingDraft();
+        meetingSelectedId = meetingDraft.id;
+      }
+      if (!Array.isArray(meetingDraft.photos)) meetingDraft.photos = [];
+      return meetingDraft;
+    }
+    function meetingEvidenceHtml(canEdit) {
+      const rec = currentMeetingDraft();
+      const list = meetingList();
+      const options = list.map(m => `<option value="${esc(m.id)}" ${m.id === rec.id ? 'selected' : ''}>${esc(m.date)} ${esc(m.title || '教管会议')}</option>`).join('');
+      return `<div class="evi-box" id="meeting-evi-box">
+        <div style="font-weight:800;color:var(--navy);">教管会议钉钉视频会议拍照与会议纪要（全科共用）</div>
+        <p class="card-sub">按会议日期存档一次即可，不必给每位老师重复上传。拍照最多 4 张，单张压缩后不超过 120KB；纪要可粘贴文字或上传 PDF / Word / 图片 / Markdown。</p>
+        <div class="field"><label>已存会议</label>
+          <select onchange="selectMgmtMeeting(this.value)">
+            ${options || '<option value="">尚未存档会议</option>'}
+          </select>
+        </div>
+        ${canEdit ? `<div class="btn-row" style="margin-bottom:8px;"><button type="button" class="btn btn-sm" onclick="startNewMgmtMeeting()">新增一次会议</button></div>` : ''}
+        <div class="field"><label>会议日期</label><input id="meet-date" type="date" value="${esc(rec.date || '')}" ${canEdit ? '' : 'disabled'} onchange="setMeetingField('date', this.value)"></div>
+        <div class="field"><label>会议主题</label><input id="meet-title" value="${esc(rec.title || '')}" placeholder="如：12月教管例会" ${canEdit ? '' : 'disabled'} oninput="setMeetingField('title', this.value)"></div>
+        <div style="font-weight:700;margin:8px 0 4px;">钉钉视频会议拍照</div>
+        ${thumbsHtml(rec.photos, canEdit, 'removeMeetingPhoto')}
+        ${canEdit ? `<label class="btn btn-sm btn-primary" style="cursor:pointer;margin-top:8px;">上传会议拍照
+          <input type="file" accept="image/*,.png,.jpg,.jpeg,.webp" multiple style="display:none;" onchange="handleMeetingPhotoUpload(event)">
+        </label>` : ''}
+        <div class="field" style="margin-top:8px;"><label>会议纪要</label>
+          <textarea id="meet-minutes" rows="4" ${canEdit ? '' : 'disabled'} oninput="setMeetingField('minutesText', this.value)" placeholder="可直接粘贴会议纪要">${esc(rec.minutesText || '')}</textarea>
+        </div>
+        ${rec.minutesFile ? `<p class="card-sub">纪要附件：${esc(rec.minutesFile.name || '会议纪要')}
+          <button type="button" class="link-btn" onclick="previewMeetingMinutesFile()">预览</button>
+          <button type="button" class="link-btn" onclick="downloadMeetingMinutesFile()">下载</button>
+          ${canEdit ? '<button type="button" class="link-btn" onclick="clearMeetingMinutesFile()">移除附件</button>' : ''}</p>` : ''}
+        ${canEdit ? `<div class="btn-row" style="margin-top:8px;">
+          <label class="btn btn-sm" style="cursor:pointer;">上传纪要文件
+            <input type="file" accept=".pdf,.doc,.docx,.txt,.md,image/*,.png,.jpg,.jpeg,.webp" style="display:none;" onchange="handleMeetingMinutesUpload(event)">
+          </label>
+          <button type="button" class="btn btn-sm btn-primary" onclick="saveMgmtMeeting()">保存本次会议佐证</button>
+          <button type="button" class="btn btn-sm btn-danger" onclick="deleteMgmtMeeting()">删除本次会议</button>
+        </div>` : ''}
+      </div>`;
+    }
+    function setMeetingField(key, value) { currentMeetingDraft()[key] = value; }
+    function selectMgmtMeeting(id) {
+      meetingSelectedId = id;
+      meetingDraft = null;
+      renderAll();
+    }
+    function startNewMgmtMeeting() {
+      meetingDraft = blankMeetingDraft();
+      meetingSelectedId = meetingDraft.id;
+      renderAll();
+    }
+    async function handleMeetingPhotoUpload(evt) {
+      const files = Array.from((evt.target && evt.target.files) || []);
+      evt.target.value = '';
+      const rec = currentMeetingDraft();
+      const max = evidenceApi().MEETING_PHOTO_MAX_COUNT || 4;
+      if (rec.photos.length + files.length > max) return toast(`每次会议最多 ${max} 张拍照`, 'err');
+      try {
+        for (const file of files) {
+          const packed = await evidenceApi().compressImageFile(file);
+          packed.id = `meetshot_${Date.now()}_${rec.photos.length + 1}`;
+          rec.photos.push(packed);
+        }
+        renderAll();
+      } catch (err) {
+        toast(err.message || '会议拍照处理失败', 'err');
+      }
+    }
+    function removeMeetingPhoto(idx) {
+      currentMeetingDraft().photos.splice(idx, 1);
+      renderAll();
+    }
+    async function handleMeetingMinutesUpload(evt) {
+      const file = evt.target.files && evt.target.files[0];
+      evt.target.value = '';
+      if (!file) return;
+      try {
+        currentMeetingDraft().minutesFile = await evidenceApi().packScheduleFile(file);
+        renderAll();
+        toast('纪要文件已载入，请确认后保存');
+      } catch (err) {
+        toast(err.message || '纪要文件上传失败', 'err');
+      }
+    }
+    function previewMeetingMinutesFile() { openEvidenceFile(currentMeetingDraft().minutesFile); }
+    function downloadMeetingMinutesFile() { downloadEvidenceFile(currentMeetingDraft().minutesFile); }
+    function clearMeetingMinutesFile() { currentMeetingDraft().minutesFile = null; renderAll(); }
+    function saveMgmtMeeting() {
+      if (!assertMgmtOpen()) return;
+      const rec = currentMeetingDraft();
+      const dateEl = document.getElementById('meet-date');
+      const titleEl = document.getElementById('meet-title');
+      const minutesEl = document.getElementById('meet-minutes');
+      if (dateEl) rec.date = dateEl.value;
+      if (titleEl) rec.title = titleEl.value;
+      if (minutesEl) rec.minutesText = minutesEl.value;
+      adminCloudMutate('mgmt_meeting_save', { meeting: rec }, () => {
+        if (!DB.mgmtMeetings) DB.mgmtMeetings = {};
+        DB.mgmtMeetings[rec.id] = { ...rec, updatedAt: new Date().toISOString() };
+        meetingSelectedId = rec.id;
+        saveDB(); toast('已保存教管会议拍照与纪要'); renderAll();
+      });
+    }
+    function deleteMgmtMeeting() {
+      const rec = currentMeetingDraft();
+      if (!DB.mgmtMeetings || !DB.mgmtMeetings[rec.id]) {
+        meetingDraft = null;
+        return renderAll();
+      }
+      if (!confirm('确认删除这次教管会议拍照与纪要？')) return;
+      adminCloudMutate('mgmt_meeting_delete', { id: rec.id }, () => {
+        delete DB.mgmtMeetings[rec.id];
+        meetingDraft = null;
+        meetingSelectedId = '';
+        saveDB(); toast('已删除该次教管会议佐证'); renderAll();
+      });
+    }
+    function personalEvidenceHtml(r) {
+      const tc = (DB.tableC && (DB.tableC[r.id] || DB.tableC[String(r.id)])) || {};
+      const shots = Array.isArray(tc.exam_screenshots) ? tc.exam_screenshots : [];
+      const months = Object.keys(DB.teachingSchedules || {}).sort();
+      const meetings = isFullAdmin(currentActor) ? meetingList() : [];
+      if (!shots.length && !months.length && !meetings.length) return '';
+      return `<div class="item-box" style="margin-top:10px;">
+        <strong>扣分与考核佐证</strong>
+        ${shots.length ? `<p class="card-sub" style="margin-top:6px;">出科考未完成截图</p>${thumbsHtml(shots, false, 'removeExamShot')}` : ''}
+        ${months.length ? `<p class="card-sub">已存档授课安排月份：${esc(months.join('、'))}</p>` : ''}
+        ${meetings.length ? `<p class="card-sub">已存档教管会议：${esc(meetings.map(m => m.date + (m.title ? ' ' + m.title : '')).join('；'))}</p>` : ''}
+      </div>`;
+    }
+
     function renderTableCView(root) {
       if (adminEvalView !== 'month' && adminEvalView !== 'quarter' && adminEvalView !== 'year') {
         root.innerHTML = adminEntryHtml();
@@ -4474,12 +4918,14 @@
           <div class="field"><label>督导次数 (1分/次)</label><input class="tc-cnt" name="n_super" type="number" min="0" max="30" value="${existingTc.n_super ?? 0}" ${canEditCurMod?'':'disabled'}/></div>
           <div class="field"><label>课题/比赛获奖明细</label><input name="research_detail" value="${esc(existingTc.research_detail || '')}" placeholder="省市/院级课题批文或竞赛获奖" ${canEditCurMod?'':'disabled'}/></div>
           <div class="field full-col"><label>教学活动/教研依据备注</label><input name="act_note" value="${esc(existingTc.act_note || '')}" placeholder="教学排课及成果核验依据" ${canEditCurMod?'':'disabled'}/></div>
+          <div class="field full-col">${scheduleEvidenceHtml(canEditCurMod)}</div>
         `;
       } else if (tcActiveModule === 'norm_exam') {
         modFormFields = `
           <div class="field"><label>出科考未完成扣分 (0–30)</label><input class="tc-norm" name="exam_deduct" type="number" step="0.5" min="0" max="30" value="${existingTc.exam_deduct ?? 0}" ${canEditCurMod?'':'disabled'}/></div>
           <div class="field"><label>教学规范扣分 (0–30)</label><input class="tc-norm" name="norm_deduct" type="number" step="0.5" min="0" max="30" value="${existingTc.norm_deduct ?? 0}" ${canEditCurMod?'':'disabled'}/></div>
           <div class="field full-col"><label>考务与规范扣分依据备注</label><input name="norm_note" value="${esc(existingTc.norm_note || '')}" placeholder="住培系统审核日志及出科归档依据" ${canEditCurMod?'':'disabled'}/></div>
+          <div class="field full-col">${examShotEvidenceHtml(existingTc, canEditCurMod)}</div>
         `;
       } else if (tcActiveModule === 'meeting') {
         modFormFields = `
@@ -4491,6 +4937,7 @@
           </div>
           <div class="field"><label>无故缺会扣分 (0–5)</label><input id="tc-meeting-deduct" name="meeting_deduct" type="number" step="0.5" min="0" max="5" value="${existingTc.meeting_deduct ?? 0}" ${canEditCurMod && tgt?.is_teaching_group?'':'disabled'}/></div>
           <div class="field full-col"><label>会议考勤备注</label><input name="meeting_note" value="${esc(existingTc.meeting_note || '')}" placeholder="${tgt?.is_teaching_group?'教学例会签到记录':'非教管成员不计参会赋分(满分95)'}" ${canEditCurMod?'':'disabled'}/></div>
+          <div class="field full-col">${meetingEvidenceHtml(canEditCurMod)}</div>
         `;
       } else {
         modFormFields = supervisionModuleHtml(existingTc, canEditCurMod, periodKind);
@@ -4707,6 +5154,7 @@
             modData.exam_deduct = clamp(Number(fd.get('exam_deduct') || 0), 0, 30);
             modData.norm_deduct = clamp(Number(fd.get('norm_deduct') || 0), 0, 30);
             modData.norm_note = String(fd.get('norm_note') || '').trim();
+            modData.exam_screenshots = currentExamShots(existingTc);
           } else if (tcActiveModule === 'meeting') {
             modData.meeting_attend = tgt?.is_teaching_group ? (fd.get('meeting_attend') === '是' ? '是' : '否') : '否';
             modData.meeting_deduct = clamp(Number(fd.get('meeting_deduct') || 0), 0, 5);
@@ -4980,6 +5428,7 @@
             <div class="item-box" style="margin-bottom:0;display:flex;align-items:center;justify-content:center;">${radarSvg(r)}</div>
           </div>
           ${r.tcNote ? `<div class="item-box" style="margin-top:10px;"><strong>全组教管督导与扣分依据：</strong>${esc(r.tcNote)}</div>` : ''}
+          ${personalEvidenceHtml(r)}
           <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border-soft);">
             <strong style="font-size:13px;">规培学员匿名建议（有效月评份数≥3合并释放）</strong>
             <ul style="margin:6px 0 0;padding-left:18px;font-size:13px;color:var(--muted);">
@@ -5164,7 +5613,7 @@
       const modGroups = [
         { tsKey: 'ts_ethics', fields: ['ethics_deduct', 'ethics_note'] },
         { tsKey: 'ts_act', fields: ['sched_status', 'n_skill', 'n_round', 'n_case', 'n_lecture', 'n_super', 'research_detail', 'research_score', 'act_note'] },
-        { tsKey: 'ts_norm', fields: ['exam_deduct', 'norm_deduct', 'norm_note'] },
+        { tsKey: 'ts_norm', fields: ['exam_deduct', 'norm_deduct', 'norm_note', 'exam_screenshots'] },
         { tsKey: 'ts_meeting', fields: ['meeting_attend', 'meeting_deduct', 'meeting_note'] },
         { tsKey: 'ts_super', fields: ['super_raw', 'super_note'] },
       ];
@@ -5240,6 +5689,23 @@
           }
         });
       }
+      if (d.teachingSchedules && typeof d.teachingSchedules === 'object') {
+        if (!snap.teachingSchedules) snap.teachingSchedules = {};
+        Object.entries(d.teachingSchedules).forEach(([month, rec]) => {
+          if (!rec || typeof rec !== 'object') return;
+          const cur = snap.teachingSchedules[month];
+          if (!cur || parseTs(rec.updatedAt) >= parseTs(cur.updatedAt)) snap.teachingSchedules[month] = rec;
+        });
+      }
+      if (d.mgmtMeetings && typeof d.mgmtMeetings === 'object') {
+        if (!snap.mgmtMeetings) snap.mgmtMeetings = {};
+        Object.entries(d.mgmtMeetings).forEach(([id, rec]) => {
+          if (!rec || typeof rec !== 'object') return;
+          const key = rec.id || id;
+          const cur = snap.mgmtMeetings[key];
+          if (!cur || parseTs(rec.updatedAt) >= parseTs(cur.updatedAt)) snap.mgmtMeetings[key] = rec;
+        });
+      }
       return stats;
     }
 
@@ -5306,7 +5772,7 @@
     function clearDemoData() {
       if (!confirm('确认重置为初始状态（清空全部评分记录，保留 16 位在岗师资名册与账号）？')) return;
       mutateCloudOrLocal('admin_clear_data', {}, () => {
-        DB.tableA = []; DB.tableB = []; DB.tableC = {}; DB.tableCPeriods = {}; saveDB(); toast('已重置为初始状态，等待学员与老师评分'); renderAll();
+        DB.tableA = []; DB.tableB = []; DB.tableC = {}; DB.tableCPeriods = {}; DB.teachingSchedules = {}; DB.mgmtMeetings = {}; saveDB(); toast('已重置为初始状态，等待学员与老师评分'); renderAll();
       });
     }
     function resetDemoData() {

@@ -181,6 +181,7 @@ class TableCModulePatch(BaseModel):
     meeting_note: str | None = Field(default=None, max_length=300)
     super_raw: str | None = Field(default=None, max_length=32)
     super_note: str | None = Field(default=None, max_length=300)
+    exam_screenshots: list[dict] | None = None
 
     @field_validator(
         "ethics_note", "research_detail", "act_note", "norm_note",

@@ -157,6 +157,7 @@ CREATE TABLE IF NOT EXISTS table_c_mgmt_evals (
     meeting_note TEXT NOT NULL DEFAULT '',
     super_raw TEXT NOT NULL DEFAULT '未评分',
     super_note TEXT NOT NULL DEFAULT '',
+    exam_screenshots_json TEXT NOT NULL DEFAULT '[]',
     review_status TEXT NOT NULL DEFAULT 'approved' CHECK (review_status IN ('pending', 'pending_cross_review', 'approved', 'rejected')),
     submitted_by_id INTEGER REFERENCES faculty_roster(id),
     approved_by_id INTEGER REFERENCES faculty_roster(id),
@@ -294,10 +295,29 @@ def init_db(db_path: Path | None = None) -> Path:
             ("rev_base_at", "TEXT NOT NULL DEFAULT ''"),
             ("rev_edu_code", "TEXT NOT NULL DEFAULT ''"),
             ("rev_edu_at", "TEXT NOT NULL DEFAULT ''"),
+            ("exam_screenshots_json", "TEXT NOT NULL DEFAULT '[]'"),
         ]
         for col_name, col_def in migrations:
             if col_name not in tc_cols:
                 conn.execute(f"ALTER TABLE table_c_mgmt_evals ADD COLUMN {col_name} {col_def}")
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS teaching_schedules (
+                month TEXT PRIMARY KEY,
+                payload_json TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS mgmt_meetings (
+                id TEXT PRIMARY KEY,
+                payload_json TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+            """
+        )
         from app.residents import ensure_resident_accounts
 
         ensure_resident_accounts(conn)

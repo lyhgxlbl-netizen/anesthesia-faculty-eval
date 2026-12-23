@@ -21,7 +21,7 @@
    - 函数名称：`aeval-api`
    - 运行环境：`Node.js 18.15`（或 `Node.js 20.x`）
    - 监听端口（若选 HTTP 云函数）：`9000`
-2. 上传本仓库目录 [cloudbase/functions/aeval-api](functions/aeval-api) 内的代码（或打包 zip 上传 `index.js`、`core.js`、`storage.js`、`package.json`），勾选 **自动安装依赖**（安装 `@cloudbase/node-sdk`）。
+2. 上传本仓库目录 [cloudbase/functions/aeval-api](functions/aeval-api) 内的代码（或打包 zip 上传 `index.js`、`core.js`、`storage.js`、`evidence.js`、`package.json`），勾选 **自动安装依赖**（安装 `@cloudbase/node-sdk`）。
 3. 进入函数 **「函数配置 → 环境变量」**，添加以下环境变量：
    - `TCB_ENV_ID` = 你的环境 ID（如 `cloud1-xxxxxxxx`）
    - `CLOUDBASE_APIKEY` = 在控制台「环境 → 安全配置 → API Key」新建的凭证（CloudBase 官方要求 Node HTTP 云函数必须显式配置该凭证方可访问同环境数据库）

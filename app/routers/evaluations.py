@@ -21,6 +21,13 @@ from app.models import (
     TableCModulePatch,
     TableCVetoUpdate,
 )
+from app.evidence import (
+    EvidenceError,
+    is_month_key,
+    sanitize_exam_screenshots,
+    sanitize_meeting_record,
+    sanitize_teaching_schedule,
+)
 from app.recusal import (
     BASE_DIRECTOR_EMP_CODE,
     assert_can_approve_target,
@@ -280,6 +287,10 @@ def list_table_c(
         out = []
         for r in conn.execute(sql, params).fetchall():
             d = dict(r)
+            try:
+                d["exam_screenshots"] = json.loads(d.get("exam_screenshots_json") or "[]")
+            except json.JSONDecodeError:
+                d["exam_screenshots"] = []
             comp = compute_table_c_modules(
                 d,
                 bool(d["is_teaching_group"]),
@@ -482,7 +493,7 @@ _MODULE_ALLOWED_FIELDS: dict[str, tuple[str, ...]] = {
         "sched_status", "n_skill", "n_round", "n_case", "n_lecture", "n_super",
         "research_detail", "research_score", "act_note",
     ),
-    "norm_exam": ("exam_deduct", "norm_deduct", "norm_note"),
+    "norm_exam": ("exam_deduct", "norm_deduct", "norm_note", "exam_screenshots"),
     "meeting": ("meeting_attend", "meeting_deduct", "meeting_note"),
     "supervision": ("super_raw", "super_note"),
 }
@@ -527,6 +538,16 @@ def patch_table_c_module(
         for field_name in _MODULE_ALLOWED_FIELDS[req.module]:
             if field_name in payload and payload[field_name] is not None:
                 merged[field_name] = payload[field_name]
+        if req.module == "norm_exam" and "exam_screenshots" in payload and payload["exam_screenshots"] is not None:
+            try:
+                merged["exam_screenshots"] = sanitize_exam_screenshots(payload["exam_screenshots"])
+            except EvidenceError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+        elif "exam_screenshots" not in merged:
+            try:
+                merged["exam_screenshots"] = json.loads(merged.get("exam_screenshots_json") or "[]")
+            except json.JSONDecodeError:
+                merged["exam_screenshots"] = []
 
         veto_flag = bool(merged.get("veto_flag", 0))
         # 模块改动后一律回退待复核状态并清空既往双签，确保复核双方看到的是最新分数
@@ -547,11 +568,21 @@ def patch_table_c_module(
             "",
             "",
         )
+        conn.execute(
+            "UPDATE table_c_mgmt_evals SET exam_screenshots_json = ? WHERE id = ?",
+            (json.dumps(merged.get("exam_screenshots") or [], ensure_ascii=False), cid),
+        )
         write_audit(
             conn, actor.emp_code, actor.system_role, f"patch_table_c_{req.module}", "table_c", cid,
             {"module": req.module, "total": comp["mgmt_total"], "status": review_status},
         )
-        return {"id": cid, "module": req.module, "review_status": review_status, **comp}
+        return {
+            "id": cid,
+            "module": req.module,
+            "review_status": review_status,
+            "exam_screenshots": merged.get("exam_screenshots") or [],
+            **comp,
+        }
 
 
 @router.post("/table-c/{record_id}/review")
@@ -800,3 +831,110 @@ def resolve_appeal(appeal_id: int, req: AppealResolve, token: str | None = Depen
             (req.status, None if actor.is_edu_office else actor.id, req.resolution_note, now_iso(), appeal_id),
         )
         return {"id": appeal_id, "status": req.status, "reviewer": actor.name}
+
+
+def _require_schedule_editor(actor: Any) -> None:
+    require_roles(actor, {"secretary", "director"})
+    if actor.emp_code not in {"2004868", "2000725", "EDU001"}:
+        raise HTTPException(status_code=403, detail="仅教学活动模块责任人或基地主任/科教科可修改授课安排")
+
+
+def _require_meeting_editor(actor: Any) -> None:
+    require_roles(actor, {"secretary", "director"})
+    if actor.emp_code not in {"2004820", "2000725", "EDU001"}:
+        raise HTTPException(status_code=403, detail="仅会议模块责任人或基地主任/科教科可修改会议拍照与纪要")
+
+
+@router.get("/teaching-schedules")
+def list_teaching_schedules(token: str | None = Depends(get_token_header)) -> dict[str, Any]:
+    with get_conn() as conn:
+        resolve_actor(conn, token)
+        rows = conn.execute("SELECT month, payload_json FROM teaching_schedules ORDER BY month").fetchall()
+        schedules = {}
+        for row in rows:
+            try:
+                schedules[row["month"]] = json.loads(row["payload_json"])
+            except json.JSONDecodeError:
+                continue
+        return {"schedules": schedules}
+
+
+@router.put("/teaching-schedules/{month}")
+def save_teaching_schedule(month: str, payload: dict[str, Any], token: str | None = Depends(get_token_header)) -> dict[str, Any]:
+    if not is_month_key(month):
+        raise HTTPException(status_code=400, detail="授课安排月份无效，请使用 YYYY-MM")
+    with get_conn() as conn:
+        actor = resolve_actor(conn, token)
+        _require_schedule_editor(actor)
+        try:
+            clean = sanitize_teaching_schedule(month, {**payload, "updatedBy": actor.emp_code, "updatedAt": now_iso()})
+        except EvidenceError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if not clean:
+            conn.execute("DELETE FROM teaching_schedules WHERE month = ?", (month,))
+            return {"month": month, "deleted": True}
+        conn.execute(
+            """
+            INSERT INTO teaching_schedules (month, payload_json, updated_at) VALUES (?, ?, ?)
+            ON CONFLICT(month) DO UPDATE SET payload_json = excluded.payload_json, updated_at = excluded.updated_at
+            """,
+            (month, json.dumps(clean, ensure_ascii=False), now_iso()),
+        )
+        write_audit(conn, actor.emp_code, actor.system_role, "save_teaching_schedule", "teaching_schedule", 0, {"month": month})
+        return {"month": month, "schedule": clean}
+
+
+@router.delete("/teaching-schedules/{month}")
+def delete_teaching_schedule(month: str, token: str | None = Depends(get_token_header)) -> dict[str, Any]:
+    with get_conn() as conn:
+        actor = resolve_actor(conn, token)
+        _require_schedule_editor(actor)
+        conn.execute("DELETE FROM teaching_schedules WHERE month = ?", (month,))
+        write_audit(conn, actor.emp_code, actor.system_role, "delete_teaching_schedule", "teaching_schedule", 0, {"month": month})
+        return {"month": month, "deleted": True}
+
+
+@router.get("/mgmt-meetings")
+def list_mgmt_meetings(token: str | None = Depends(get_token_header)) -> dict[str, Any]:
+    with get_conn() as conn:
+        actor = resolve_actor(conn, token)
+        require_roles(actor, {"secretary", "director"})
+        rows = conn.execute("SELECT id, payload_json FROM mgmt_meetings").fetchall()
+        meetings = []
+        for row in rows:
+            try:
+                meetings.append(json.loads(row["payload_json"]))
+            except json.JSONDecodeError:
+                continue
+        meetings.sort(key=lambda item: str(item.get("date") or ""), reverse=True)
+        return {"meetings": meetings}
+
+
+@router.put("/mgmt-meetings/{meeting_id}")
+def save_mgmt_meeting(meeting_id: str, payload: dict[str, Any], token: str | None = Depends(get_token_header)) -> dict[str, Any]:
+    with get_conn() as conn:
+        actor = resolve_actor(conn, token)
+        _require_meeting_editor(actor)
+        try:
+            clean = sanitize_meeting_record({**payload, "id": meeting_id, "updatedBy": actor.emp_code, "updatedAt": now_iso()})
+        except EvidenceError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        conn.execute(
+            """
+            INSERT INTO mgmt_meetings (id, payload_json, updated_at) VALUES (?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET payload_json = excluded.payload_json, updated_at = excluded.updated_at
+            """,
+            (clean["id"], json.dumps(clean, ensure_ascii=False), now_iso()),
+        )
+        write_audit(conn, actor.emp_code, actor.system_role, "save_mgmt_meeting", "mgmt_meeting", 0, {"id": clean["id"]})
+        return {"meeting": clean}
+
+
+@router.delete("/mgmt-meetings/{meeting_id}")
+def delete_mgmt_meeting(meeting_id: str, token: str | None = Depends(get_token_header)) -> dict[str, Any]:
+    with get_conn() as conn:
+        actor = resolve_actor(conn, token)
+        _require_meeting_editor(actor)
+        conn.execute("DELETE FROM mgmt_meetings WHERE id = ?", (meeting_id,))
+        write_audit(conn, actor.emp_code, actor.system_role, "delete_mgmt_meeting", "mgmt_meeting", 0, {"id": meeting_id})
+        return {"id": meeting_id, "deleted": True}

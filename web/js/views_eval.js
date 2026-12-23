@@ -754,18 +754,29 @@ window.ViewsEval = (() => {
         <div class="field"><label>督导(1分/次)</label><input name="n_super" type="number" min="0" max="30" value="${curRec.n_super ?? 0}" ${canEditMod ? '' : 'disabled'}/></div>
         <div class="field"><label>课题/获奖明细</label><input name="research_detail" type="text" value="${esc(curRec.research_detail || '')}" ${canEditMod ? '' : 'disabled'}/></div>
         <div class="field" style="grid-column:1/-1;"><label>教学活动/教研依据备注</label><input name="act_note" type="text" value="${esc(curRec.act_note || '')}" ${canEditMod ? '' : 'disabled'}/></div>
+        <div class="field" style="grid-column:1/-1;" id="schedule-evi-slot"></div>
       `;
     } else if (tcActiveMod === 'norm_exam') {
+      const shots = Array.isArray(curRec.exam_screenshots) ? curRec.exam_screenshots : [];
       modInputsHtml = `
         <div class="field"><label>出科考未完成扣分 (0–30)</label><input name="exam_deduct" type="number" step="0.5" min="0" max="30" value="${curRec.exam_deduct ?? 0}" ${canEditMod ? '' : 'disabled'}/></div>
         <div class="field"><label>教学规范扣分 (0–30)</label><input name="norm_deduct" type="number" step="0.5" min="0" max="30" value="${curRec.norm_deduct ?? 0}" ${canEditMod ? '' : 'disabled'}/></div>
         <div class="field" style="grid-column:1/-1;"><label>考务与规范依据备注</label><input name="norm_note" type="text" value="${esc(curRec.norm_note || '')}" ${canEditMod ? '' : 'disabled'}/></div>
+        <div class="field" style="grid-column:1/-1;">
+          <div class="evi-box">
+            <strong>出科考未完成截图佐证</strong>
+            <p class="card-sub">最多 3 张，自动压缩，单张不超过 120KB。</p>
+            <div class="evi-thumbs">${shots.map((s, i) => `<div class="evi-thumb"><img src="${s.data}" alt="${esc(s.name || '截图')}" onclick="window.open(this.src)">${canEditMod ? `<button type="button" class="btn btn-sm" data-del-shot="${i}">删除</button>` : ''}</div>`).join('')}</div>
+            ${canEditMod ? `<label class="btn btn-sm btn-primary" style="cursor:pointer;margin-top:8px;">上传截图<input id="exam-shot-file" type="file" accept="image/*" multiple hidden></label>` : ''}
+          </div>
+        </div>
       `;
     } else if (tcActiveMod === 'meeting') {
       modInputsHtml = `
         <div class="field"><label>参加教学会议的教管成员</label><select name="meeting_attend" ${canEditMod && tgtFac?.is_teaching_group ? '' : 'disabled'}><option value="是" ${(tgtFac?.is_teaching_group && curRec.meeting_attend === '是') ? 'selected' : ''}>是（教管参会）</option><option value="否" ${(!tgtFac?.is_teaching_group || curRec.meeting_attend !== '是') ? 'selected' : ''}>否（非教管或缺席）</option></select></div>
         <div class="field"><label>无故缺会扣分 (0–5)</label><input name="meeting_deduct" type="number" step="0.5" min="0" max="5" value="${curRec.meeting_deduct ?? 0}" ${canEditMod && tgtFac?.is_teaching_group ? '' : 'disabled'}/></div>
         <div class="field" style="grid-column:1/-1;"><label>会议考勤备注</label><input name="meeting_note" type="text" value="${esc(curRec.meeting_note || '')}" ${canEditMod ? '' : 'disabled'}/></div>
+        <div class="field" style="grid-column:1/-1;" id="meeting-evi-slot"></div>
       `;
     } else {
       modInputsHtml = `
@@ -895,6 +906,113 @@ window.ViewsEval = (() => {
         renderTableCView(root, state);
       } catch (_) {}
     };
+
+    await bindLocalEvidenceUi(root, state, canEditMod, curRec);
+  }
+
+  async function bindLocalEvidenceUi(root, state, canEditMod, curRec) {
+    const media = window.EvidenceMedia;
+    const shotInput = document.getElementById('exam-shot-file');
+    if (shotInput) {
+      shotInput.onchange = async (evt) => {
+        const files = Array.from(evt.target.files || []);
+        const shots = Array.isArray(curRec.exam_screenshots) ? curRec.exam_screenshots.slice() : [];
+        if (shots.length + files.length > 3) return toast('出科考未完成截图最多 3 张', 'err');
+        try {
+          for (const file of files) shots.push(await media.compressImageFile(file));
+          await request('/api/table-c/module', {
+            method: 'PATCH',
+            json: {
+              cycle_id: state.cycleId, faculty_id: tcSelectedFid, module: 'norm_exam',
+              exam_deduct: curRec.exam_deduct || 0, norm_deduct: curRec.norm_deduct || 0,
+              norm_note: curRec.norm_note || '', exam_screenshots: shots,
+            },
+          });
+          toast('出科考截图佐证已保存');
+          renderTableCView(root, state);
+        } catch (err) { toast(err.message || '截图上传失败', 'err'); }
+      };
+    }
+    root.querySelectorAll('[data-del-shot]').forEach(btn => {
+      btn.onclick = async () => {
+        const shots = (curRec.exam_screenshots || []).slice();
+        shots.splice(Number(btn.dataset.delShot), 1);
+        await request('/api/table-c/module', {
+          method: 'PATCH',
+          json: {
+            cycle_id: state.cycleId, faculty_id: tcSelectedFid, module: 'norm_exam',
+            exam_deduct: curRec.exam_deduct || 0, norm_deduct: curRec.norm_deduct || 0,
+            norm_note: curRec.norm_note || '', exam_screenshots: shots,
+          },
+        });
+        renderTableCView(root, state);
+      };
+    });
+
+    const scheduleSlot = document.getElementById('schedule-evi-slot');
+    if (scheduleSlot) {
+      const month = new Date().toISOString().slice(0, 7);
+      let schedules = {};
+      try { schedules = (await request('/api/teaching-schedules')).schedules || {}; } catch (_) {}
+      const rec = schedules[month] || { month, rows: [], note: '', file: null };
+      scheduleSlot.innerHTML = `<div class="evi-box">
+        <strong>每月授课安排表格佐证（全科共用）</strong>
+        <p class="card-sub">同一月份只需存档一次。可上传 Excel/CSV/PDF/Word/截图，或粘贴 CSV 行。</p>
+        <div class="field"><label>月份</label><input id="sch-month" value="${esc(month)}"></div>
+        <div class="field"><label>粘贴 CSV（日期,类型,老师,主题,备注）</label><textarea id="sch-csv" rows="3">${esc((rec.rows || []).map(r => [r.date, r.kind, r.teacher, r.topic, r.note].join(',')).join('\n'))}</textarea></div>
+        ${rec.file ? `<p class="card-sub">已存附件：${esc(rec.file.name || '')}</p>` : ''}
+        ${canEditMod ? `<label class="btn btn-sm btn-primary" style="cursor:pointer;">上传安排表<input id="sch-file" type="file" hidden></label>
+          <button type="button" class="btn btn-sm" id="sch-save">保存本月安排</button>` : ''}
+      </div>`;
+      const saveBtn = document.getElementById('sch-save');
+      if (saveBtn) saveBtn.onclick = async () => {
+        const m = document.getElementById('sch-month').value.trim();
+        const rows = media.parseCsvText(document.getElementById('sch-csv').value || '');
+        const fileEl = document.getElementById('sch-file');
+        let file = rec.file || null;
+        if (fileEl && fileEl.files && fileEl.files[0]) file = await media.packScheduleFile(fileEl.files[0]);
+        await request(`/api/teaching-schedules/${encodeURIComponent(m)}`, { method: 'PUT', json: { month: m, rows, file, note: rec.note || '' } });
+        toast(`已保存 ${m} 授课安排`);
+        renderTableCView(root, state);
+      };
+    }
+
+    const meetingSlot = document.getElementById('meeting-evi-slot');
+    if (meetingSlot) {
+      let meetings = [];
+      try { meetings = (await request('/api/mgmt-meetings')).meetings || []; } catch (_) {}
+      const rec = meetings[0] || { id: `meet_${Date.now()}`, date: new Date().toISOString().slice(0, 10), title: '', photos: [], minutesText: '', minutesFile: null };
+      meetingSlot.innerHTML = `<div class="evi-box">
+        <strong>教管会议钉钉视频会议拍照与会议纪要（全科共用）</strong>
+        <p class="card-sub">按会议日期存档一次。拍照最多 4 张。</p>
+        <div class="field"><label>会议日期</label><input id="meet-date" type="date" value="${esc(rec.date || '')}" ${canEditMod ? '' : 'disabled'}></div>
+        <div class="field"><label>会议主题</label><input id="meet-title" value="${esc(rec.title || '')}" ${canEditMod ? '' : 'disabled'}></div>
+        <div class="evi-thumbs">${(rec.photos || []).map(p => `<div class="evi-thumb"><img src="${p.data}" alt="会议拍照" onclick="window.open(this.src)"></div>`).join('')}</div>
+        <div class="field"><label>会议纪要</label><textarea id="meet-minutes" rows="3" ${canEditMod ? '' : 'disabled'}>${esc(rec.minutesText || '')}</textarea></div>
+        ${canEditMod ? `<label class="btn btn-sm btn-primary" style="cursor:pointer;">上传会议拍照<input id="meet-photo" type="file" accept="image/*" multiple hidden></label>
+          <button type="button" class="btn btn-sm" id="meet-save">保存本次会议佐证</button>` : ''}
+      </div>`;
+      const meetSave = document.getElementById('meet-save');
+      if (meetSave) meetSave.onclick = async () => {
+        const photos = (rec.photos || []).slice();
+        const photoEl = document.getElementById('meet-photo');
+        if (photoEl && photoEl.files) {
+          for (const file of Array.from(photoEl.files)) photos.push(await media.compressImageFile(file));
+        }
+        if (photos.length > 4) return toast('每次会议最多 4 张拍照', 'err');
+        const payload = {
+          id: rec.id,
+          date: document.getElementById('meet-date').value,
+          title: document.getElementById('meet-title').value,
+          photos,
+          minutesText: document.getElementById('meet-minutes').value,
+          minutesFile: rec.minutesFile || null,
+        };
+        await request(`/api/mgmt-meetings/${encodeURIComponent(rec.id)}`, { method: 'PUT', json: payload });
+        toast('已保存教管会议拍照与纪要');
+        renderTableCView(root, state);
+      };
+    }
   }
 
   return { renderResidentForm, renderTableBView, renderTableCView };
