@@ -349,6 +349,14 @@
     }
     .cloud-pill.is-online { background: #ECFDF5; color: #047857; border-color: #A7F3D0; }
     .cloud-pill.is-offline { background: var(--surface-2); color: var(--muted); border-color: var(--border); }
+    .cloud-sync-indicator {
+      display: inline-flex; align-items: center; gap: 5px;
+      font-size: 11.5px; font-weight: 700; color: var(--muted);
+    }
+    .cloud-sync-indicator::before {
+      content: ''; width: 7px; height: 7px; border-radius: 50%;
+      background: var(--primary); opacity: 0.85;
+    }
 
     .login-stage {
       min-height: calc(100dvh - 88px);
@@ -416,7 +424,8 @@
     .evi-box { border: 1px solid var(--border); border-radius: 14px; padding: 12px; background: #F8FBFC; }
     .evi-thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; margin-top: 8px; }
     .evi-thumb { position: relative; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: #FFFFFF; }
-    .evi-thumb img { display: block; width: 100%; height: 92px; object-fit: cover; cursor: zoom-in; }
+    .evi-thumb img { display: block; width: 100%; height: 92px; object-fit: cover; cursor: zoom-in; background: #E2E8F0; }
+    .evi-thumb img.is-pending { object-fit: contain; padding: 18px 8px; }
     .evi-thumb .evi-del { position: absolute; top: 4px; right: 4px; }
     .evi-month-bar { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
     .evi-month-chip { border: 1px solid var(--border); background: #FFFFFF; border-radius: 999px; padding: 5px 9px; font-size: 12px; font-weight: 700; cursor: pointer; }
@@ -787,7 +796,7 @@
     <div class="topbar-inner">
       <div class="brand">
         <div class="brand-mark">
-          <img src="hospital-emblem.png" alt="" width="1088" height="1088" />
+          <img src="./hospital-emblem.png" alt="" width="256" height="256" decoding="async" />
         </div>
         <div class="brand-copy">
           <h1 class="hdr-title"><span class="hdr-title-full">温州市中心医院麻醉专业基地 · 师资评价系统</span><span class="hdr-title-short">麻醉基地 · 师资评价系统</span></h1>
@@ -798,6 +807,7 @@
         <div class="cloud-sync-row">
           <button id="btn-cloud-cfg" type="button" onclick="openCloudConfigModal()" class="cloud-pill is-offline" title="点击配置腾讯云开发 CloudBase 实时同步">本机离线模式 · 配置云同步</button>
           <button id="btn-cloud-sync" type="button" onclick="pullCloudState(true)" class="btn btn-sm hidden"><span class="btn-label-full">刷新云端</span><span class="btn-label-short">刷新</span></button>
+          <span id="cloud-sync-indicator" class="cloud-sync-indicator hidden" aria-live="polite">同步中</span>
         </div>
         <div id="user-bar" class="btn-row hidden" style="align-items:center;">
           <span id="user-badge" style="font-size:12.5px;font-weight:700;color:var(--navy);"></span>
@@ -836,7 +846,7 @@
         <button type="button" onclick="disableCloudModalCfg()" class="btn btn-sm btn-danger">切回本机离线</button>
       </div>
       <p style="font-size:11.5px;color:var(--muted);margin:12px 0 0;line-height:1.55;">
-        提示：仅支持个人/单位自建 CloudBase HTTPS 接口（或本地测试 http://127.0.0.1）；安全域名白名单需添加 <code>https://lyhgxlbl-netizen.github.io</code>。未配置时保持零外部请求离线运行。
+        提示：仅支持个人/单位自建 CloudBase HTTPS 接口（或本地测试 http://127.0.0.1）；安全域名白名单需添加 <code>https://lyhgxlbl-netizen.github.io</code> 以及静态托管域名（如 <code>https://xxx.tcloudbaseapp.com</code>）。未配置时保持零外部请求离线运行。
       </p>
     </div>
   </div>
@@ -854,14 +864,15 @@
   </div>
   <div id="toast-box" class="toast-box" aria-live="polite"></div>
 
-  <script src="supervision_sheet.js"></script>
-  <script src="evidence_media.js"></script>
+  <script src="./supervision_sheet.js"></script>
+  <script src="./evidence_media.js"></script>
   <script>
     const STORAGE_KEY = 'anesthesia_faculty_eval_wechat_2026_v8';
     const LEGACY_STORAGE_KEY_V7 = 'anesthesia_faculty_eval_wechat_2026_v7';
     const DEFAULT_CLOUD_API_URL = 'https://aeval-sandbox-d8gr5dtlt7c5caffa-1554507969.ap-shanghai.app.tcloudbase.com/aeval-api';
     const CLOUD_CFG_KEY = 'anesthesia_cloud_cfg_v1';
     const CLOUD_TOKEN_KEY = 'anesthesia_cloud_token_v1';
+    const CLOUD_ACTOR_KEY = 'anesthesia_cloud_actor_v1';
     const DEFAULT_INIT_PW = '88888888';
     const WEIGHTS = { resident: 0.50, self: 0, peer: 0, mgmt: 0.50 };
     const EVAL_OPEN_AT = '2026-12-24T16:00:00.000Z';
@@ -1221,13 +1232,62 @@
       } catch (_) {}
       return defaultDB();
     }
+    function mediaDataOf(item) {
+      return item && (item.data || item.dataUrl) ? String(item.data || item.dataUrl) : '';
+    }
+    function stripMediaItem(item) {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
+      const copy = { ...item };
+      const hasMedia = Boolean(mediaDataOf(item) || item.mediaAvailable);
+      delete copy.data;
+      delete copy.dataUrl;
+      if (hasMedia) copy.mediaAvailable = true;
+      return copy;
+    }
+    function stripExamShots(list) {
+      return Array.isArray(list) ? list.map(stripMediaItem) : list;
+    }
+    function stripTableCMedia(bag) {
+      if (!bag || typeof bag !== 'object' || Array.isArray(bag)) return bag;
+      const out = {};
+      Object.entries(bag).forEach(([fid, rec]) => {
+        if (!rec || typeof rec !== 'object') { out[fid] = rec; return; }
+        out[fid] = { ...rec, exam_screenshots: stripExamShots(rec.exam_screenshots) };
+      });
+      return out;
+    }
+    function persistableDB() {
+      if (!isCloudEnabled()) return DB;
+      const snap = JSON.parse(JSON.stringify(DB));
+      snap.tableC = stripTableCMedia(snap.tableC);
+      if (snap.tableCPeriods && typeof snap.tableCPeriods === 'object') {
+        Object.keys(snap.tableCPeriods).forEach((key) => {
+          snap.tableCPeriods[key] = stripTableCMedia(snap.tableCPeriods[key]);
+        });
+      }
+      if (snap.teachingSchedules && typeof snap.teachingSchedules === 'object') {
+        Object.keys(snap.teachingSchedules).forEach((month) => {
+          const rec = snap.teachingSchedules[month];
+          if (rec && rec.file) rec.file = stripMediaItem(rec.file);
+        });
+      }
+      if (snap.mgmtMeetings && typeof snap.mgmtMeetings === 'object') {
+        Object.keys(snap.mgmtMeetings).forEach((id) => {
+          const rec = snap.mgmtMeetings[id];
+          if (!rec) return;
+          rec.photos = stripExamShots(rec.photos);
+          if (rec.minutesFile) rec.minutesFile = stripMediaItem(rec.minutesFile);
+        });
+      }
+      return snap;
+    }
     function saveDB() {
       try {
         if (DB.passwords) {
           DB.passwordHashes = buildPasswordHashes(DB.roster || [], DB.passwords);
           delete DB.passwords;
         }
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(DB));
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(persistableDB()));
       } catch (_) {}
     }
 
@@ -1253,7 +1313,7 @@
         const t = qp.trim().toLowerCase();
         if (t === 'off' || t === 'local' || t === 'none') {
           localStorage.setItem(CLOUD_CFG_KEY, JSON.stringify({ url: '', offline: true }));
-          sessionStorage.removeItem(CLOUD_TOKEN_KEY);
+          clearCloudSession();
           return;
         }
         const clean = sanitizeCloudUrl(qp);
@@ -1281,14 +1341,50 @@
       return clean;
     }
     function isCloudEnabled() { return Boolean(getCloudUrl()); }
-    function getCloudToken() {
-      try { return sessionStorage.getItem(CLOUD_TOKEN_KEY) || ''; } catch (_) { return ''; }
+    function readStoredValue(key) {
+      try { return localStorage.getItem(key) || sessionStorage.getItem(key) || ''; } catch (_) { return ''; }
     }
-    function setCloudToken(tok) {
+    function writeStoredValue(key, value) {
       try {
-        if (tok) sessionStorage.setItem(CLOUD_TOKEN_KEY, tok);
-        else sessionStorage.removeItem(CLOUD_TOKEN_KEY);
+        if (value) {
+          localStorage.setItem(key, value);
+          sessionStorage.removeItem(key);
+        } else {
+          localStorage.removeItem(key);
+          sessionStorage.removeItem(key);
+        }
       } catch (_) {}
+    }
+    function getCloudToken() { return readStoredValue(CLOUD_TOKEN_KEY); }
+    function setCloudToken(tok) { writeStoredValue(CLOUD_TOKEN_KEY, tok || ''); }
+    function getCloudActor() {
+      try {
+        const raw = readStoredValue(CLOUD_ACTOR_KEY);
+        return raw ? JSON.parse(raw) : null;
+      } catch (_) { return null; }
+    }
+    function setCloudActor(actor) {
+      writeStoredValue(CLOUD_ACTOR_KEY, actor ? JSON.stringify(actor) : '');
+    }
+    function tokenLooksExpired(tok) {
+      try {
+        const body = String(tok || '').split('.')[0];
+        if (!body) return true;
+        const padded = body.replace(/-/g, '+').replace(/_/g, '/');
+        const json = JSON.parse(atob(padded));
+        return !json || !json.exp || Date.now() > Number(json.exp);
+      } catch (_) {
+        return false;
+      }
+    }
+    function clearCloudSession() {
+      setCloudToken('');
+      setCloudActor(null);
+      if (typeof evidenceMediaCache !== 'undefined' && evidenceMediaCache && evidenceMediaCache.clear) evidenceMediaCache.clear();
+    }
+    function setCloudSyncIndicator(on) {
+      const el = document.getElementById('cloud-sync-indicator');
+      if (el) el.classList.toggle('hidden', !on);
     }
     function refreshCloudBadges() {
       const btn = document.getElementById('btn-cloud-cfg');
@@ -1322,7 +1418,7 @@
       try { data = await resp.json(); } catch (_) {}
       if (!resp.ok || data.ok === false) {
         if (resp.status === 401 && tok && action !== 'auth_login') {
-          setCloudToken('');
+          clearCloudSession();
           currentActor = null;
           renderAll();
         }
@@ -1330,22 +1426,89 @@
       }
       return data;
     }
+    const evidenceMediaCache = new Map();
+    let cloudWarmupStarted = false;
+    function mediaCacheKey(ref) {
+      return [ref.kind, ref.fid || '', ref.month || '', ref.meeting_id || '', ref.id || ref.photo_id || '', ref.period_kind || ''].join('|');
+    }
+    function rememberMedia(ref, data) {
+      if (!data) return;
+      evidenceMediaCache.set(mediaCacheKey(ref), data);
+    }
+    function cachedMedia(ref) {
+      return evidenceMediaCache.get(mediaCacheKey(ref)) || '';
+    }
+    function mergeShotMedia(incoming, previous, refBase) {
+      const prevById = new Map((Array.isArray(previous) ? previous : []).map((shot) => [String(shot && shot.id || ''), shot]));
+      return (Array.isArray(incoming) ? incoming : []).map((shot) => {
+        const prev = prevById.get(String(shot && shot.id || ''));
+        const ref = { ...refBase, id: shot && shot.id };
+        const data = mediaDataOf(shot) || mediaDataOf(prev) || cachedMedia(ref);
+        return data ? { ...shot, data } : shot;
+      });
+    }
+    function mergeTableCMedia(incomingBag, previousBag, periodKind, month) {
+      if (!incomingBag || typeof incomingBag !== 'object') return incomingBag || {};
+      const out = {};
+      Object.entries(incomingBag).forEach(([fid, rec]) => {
+        if (!rec || typeof rec !== 'object') { out[fid] = rec; return; }
+        const prev = previousBag && (previousBag[fid] || previousBag[String(fid)]);
+        out[fid] = {
+          ...rec,
+          exam_screenshots: mergeShotMedia(rec.exam_screenshots, prev && prev.exam_screenshots, {
+            kind: 'exam_screenshot', fid: Number(fid), period_kind: periodKind || 'month', month: month || '',
+          }),
+        };
+      });
+      return out;
+    }
+    function mergeScheduleMedia(incoming, previous) {
+      const out = {};
+      Object.entries(incoming || {}).forEach(([month, rec]) => {
+        if (!rec || typeof rec !== 'object') { out[month] = rec; return; }
+        const prev = previous && previous[month];
+        const ref = { kind: 'schedule_file', month };
+        const data = mediaDataOf(rec.file) || mediaDataOf(prev && prev.file) || cachedMedia(ref);
+        out[month] = rec.file ? { ...rec, file: data ? { ...rec.file, data } : rec.file } : rec;
+      });
+      return out;
+    }
+    function mergeMeetingMedia(incoming, previous) {
+      const out = {};
+      Object.entries(incoming || {}).forEach(([id, rec]) => {
+        if (!rec || typeof rec !== 'object') { out[id] = rec; return; }
+        const prev = previous && (previous[id] || previous[rec.id]);
+        const photos = mergeShotMedia(rec.photos, prev && prev.photos, { kind: 'meeting_photo', meeting_id: rec.id || id });
+        let minutesFile = rec.minutesFile;
+        if (minutesFile) {
+          const ref = { kind: 'meeting_minutes', meeting_id: rec.id || id };
+          const data = mediaDataOf(minutesFile) || mediaDataOf(prev && prev.minutesFile) || cachedMedia(ref);
+          minutesFile = data ? { ...minutesFile, data } : minutesFile;
+        }
+        out[id] = { ...rec, photos, minutesFile };
+      });
+      return out;
+    }
     function applyCloudState(st) {
       if (!st || !Array.isArray(st.roster)) return;
       DB.roster = st.roster;
       DB.tableA = Array.isArray(st.tableA) ? st.tableA : [];
       DB.tableB = Array.isArray(st.tableB) ? st.tableB : [];
-      DB.tableC = (st.tableC && typeof st.tableC === 'object') ? st.tableC : {};
+      DB.tableC = mergeTableCMedia((st.tableC && typeof st.tableC === 'object') ? st.tableC : {}, DB.tableC, 'month', '');
       if (st.tableCPeriods && typeof st.tableCPeriods === 'object' && !Array.isArray(st.tableCPeriods)) {
-        DB.tableCPeriods = st.tableCPeriods;
+        const mergedPeriods = {};
+        Object.entries(st.tableCPeriods).forEach(([key, bag]) => {
+          mergedPeriods[key] = mergeTableCMedia(bag || {}, (DB.tableCPeriods && DB.tableCPeriods[key]) || {}, key.includes('Q') ? 'quarter' : 'year', key);
+        });
+        DB.tableCPeriods = mergedPeriods;
       }
       if (st.teachingSchedules && typeof st.teachingSchedules === 'object' && !Array.isArray(st.teachingSchedules)) {
-        DB.teachingSchedules = st.teachingSchedules;
+        DB.teachingSchedules = mergeScheduleMedia(st.teachingSchedules, DB.teachingSchedules);
       } else if (!DB.teachingSchedules) {
         DB.teachingSchedules = {};
       }
       if (st.mgmtMeetings && typeof st.mgmtMeetings === 'object' && !Array.isArray(st.mgmtMeetings)) {
-        DB.mgmtMeetings = st.mgmtMeetings;
+        DB.mgmtMeetings = mergeMeetingMedia(st.mgmtMeetings, DB.mgmtMeetings);
       } else if (!DB.mgmtMeetings) {
         DB.mgmtMeetings = {};
       }
@@ -1375,9 +1538,13 @@
       if (!isCloudEnabled() || !getCloudToken() || !currentActor || currentActor.is_resident_guest) return;
       if (cloudSyncInFlight) return;
       cloudSyncInFlight = true;
+      setCloudSyncIndicator(true);
       try {
         const res = await cloudCall('sync_state', {}, 'GET');
-        if (res.actor) currentActor = res.actor;
+        if (res.actor) {
+          currentActor = res.actor;
+          setCloudActor(res.actor);
+        }
         if (res.state) applyCloudState(res.state);
         renderAll();
         if (showToastMsg) toast(`已刷新云端最新数据（v${res.version || DB.cloudVersion || 1}）`);
@@ -1385,7 +1552,22 @@
         if (showToastMsg) toast('云端刷新失败：' + err.message, 'err');
       } finally {
         cloudSyncInFlight = false;
+        setCloudSyncIndicator(false);
       }
+    }
+    async function warmupCloudQuiet() {
+      if (cloudWarmupStarted || !isCloudEnabled() || getCloudToken()) return;
+      cloudWarmupStarted = true;
+      try { await cloudCall('health', {}, 'POST'); } catch (_) {}
+    }
+    async function ensureEvidenceMedia(ref, current) {
+      const existing = mediaDataOf(current) || cachedMedia(ref);
+      if (existing) return existing;
+      if (!isCloudEnabled() || !getCloudToken()) return '';
+      const res = await cloudCall('evidence_media_get', ref, 'POST');
+      const data = res.data || '';
+      rememberMedia(ref, data);
+      return data;
     }
     function mutateCloudOrLocal(action, payload, localApplyFn) {
       if (!isCloudEnabled()) {
@@ -1437,7 +1619,7 @@
       const inp = document.getElementById('cloud-url-inp');
       const clean = setCloudUrl(inp?.value);
       if (!clean) return toast('请填入以 https:// 开头的有效地址', 'warn');
-      setCloudToken('');
+      clearCloudSession();
       currentActor = null;
       refreshCloudBadges();
       closeCloudConfigModal();
@@ -1447,7 +1629,7 @@
     }
     function disableCloudModalCfg() {
       setCloudUrl('');
-      setCloudToken('');
+      clearCloudSession();
       currentActor = null;
       refreshCloudBadges();
       closeCloudConfigModal();
@@ -1595,6 +1777,7 @@
     }
     function finishChrome() {
       syncInitPwBadge();
+      hydrateVisibleEvidence();
       syncTopbarOffset();
       const nav = document.getElementById('nav-tabs');
       const shell = document.getElementById('tabs-shell');
@@ -2304,7 +2487,7 @@
 
     function logout() {
       const wasCloud = isCloudEnabled();
-      setCloudToken('');
+      clearCloudSession();
       currentActor = null;
       showInitPwBadge = false;
       inspectPersonalId = null;
@@ -2356,6 +2539,7 @@
 
     function renderLoginGate() {
       refreshCloudBadges();
+      warmupCloudQuiet();
       document.getElementById('user-bar').classList.add('hidden');
       document.getElementById('role-banner').classList.add('hidden');
       document.getElementById('nav-tabs').classList.add('hidden');
@@ -2399,6 +2583,7 @@
             try {
               const res = await cloudCall('auth_login', { emp_code: emp, password: pwd }, 'POST');
               setCloudToken(res.token || '');
+              setCloudActor(res.actor || null);
               if (res.state) applyCloudState(res.state);
               currentActor = res.actor;
               if (currentActor && currentActor.is_resident) { residentView = 'pick'; taWizard = null; }
@@ -4474,17 +4659,57 @@
       body.innerHTML = `<img class="evi-lightbox-img" src="${src}" alt="${esc(title || '佐证预览')}">`;
       modal.classList.remove('hidden');
     }
-    function openEvidenceFile(file) {
-      if (!file || !file.data) return toast('暂无可预览附件', 'err');
+    function evidenceRefFromEl(el) {
+      if (!el) return null;
+      const kind = el.getAttribute('data-evi-kind');
+      if (!kind) return null;
+      return {
+        kind,
+        fid: el.getAttribute('data-evi-fid') || '',
+        month: el.getAttribute('data-evi-month') || '',
+        meeting_id: el.getAttribute('data-evi-meeting') || '',
+        id: el.getAttribute('data-evi-id') || '',
+        photo_id: el.getAttribute('data-evi-id') || '',
+        period_kind: el.getAttribute('data-evi-period') || '',
+      };
+    }
+    async function hydrateEvidenceEl(el) {
+      if (!el || el.getAttribute('data-evi-ready') === '1') return;
+      const ref = evidenceRefFromEl(el);
+      if (!ref) return;
+      try {
+        const data = await ensureEvidenceMedia(ref, { data: el.getAttribute('src') || '' });
+        if (data) {
+          el.setAttribute('src', data);
+          el.classList.remove('is-pending');
+          el.setAttribute('data-evi-ready', '1');
+        }
+      } catch (_) {}
+    }
+    function hydrateVisibleEvidence() {
+      document.querySelectorAll('img[data-evi-kind]').forEach((el) => { hydrateEvidenceEl(el); });
+    }
+    async function openEvidenceImageLazy(el, title) {
+      await hydrateEvidenceEl(el);
+      const src = el && el.getAttribute('src');
+      if (!src) return toast('暂无可预览附件', 'err');
+      openEvidenceImage(src, title || (el && el.alt) || '佐证预览');
+    }
+    async function openEvidenceFile(file, ref) {
+      let data = mediaDataOf(file);
+      if (!data && ref) {
+        try { data = await ensureEvidenceMedia(ref, file); } catch (err) { return toast(err.message || '附件读取失败', 'err'); }
+      }
+      if (!file || !data) return toast('暂无可预览附件', 'err');
       const mime = String(file.mime || '');
-      if (mime.startsWith('image/')) return openEvidenceImage(file.data, file.name || '图片预览');
+      if (mime.startsWith('image/')) return openEvidenceImage(data, file.name || '图片预览');
       const modal = document.getElementById('evi-modal');
       const body = document.getElementById('evi-modal-body');
       const head = document.getElementById('evi-modal-title');
       if (!modal || !body) return;
       if (head) head.textContent = file.name || '附件预览';
       if (mime === 'application/pdf') {
-        body.innerHTML = `<iframe title="PDF预览" src="${file.data}" style="width:100%;height:min(70dvh,640px);border:0;"></iframe>`;
+        body.innerHTML = `<iframe title="PDF预览" src="${data}" style="width:100%;height:min(70dvh,640px);border:0;"></iframe>`;
       } else if (mime.startsWith('text/') || /\.(csv|txt|md)$/i.test(file.name || '')) {
         const text = file.csvText || '';
         body.innerHTML = text
@@ -4495,20 +4720,32 @@
       }
       modal.classList.remove('hidden');
     }
-    function downloadEvidenceFile(file) {
-      if (!file || !file.data) return toast('暂无可下载附件', 'err');
+    async function downloadEvidenceFile(file, ref) {
+      let data = mediaDataOf(file);
+      if (!data && ref) {
+        try { data = await ensureEvidenceMedia(ref, file); } catch (err) { return toast(err.message || '附件读取失败', 'err'); }
+      }
+      if (!file || !data) return toast('暂无可下载附件', 'err');
       const a = document.createElement('a');
-      a.href = file.data;
+      a.href = data;
       a.download = file.name || 'evidence';
       a.click();
     }
-    function thumbsHtml(list, canEdit, kind) {
+    function thumbsHtml(list, canEdit, kind, mediaCtx) {
       if (!list || !list.length) return `<p class="card-sub">尚未上传截图佐证。</p>`;
-      return `<div class="evi-thumbs">${list.map((shot, idx) => `
+      const ctx = mediaCtx || {};
+      return `<div class="evi-thumbs">${list.map((shot, idx) => {
+        const src = mediaDataOf(shot);
+        const pending = !src && (shot.mediaAvailable || shot.size);
+        return `
         <div class="evi-thumb">
-          <img src="${shot.data}" alt="${esc(shot.name || '截图')}" onclick="openEvidenceImage(this.getAttribute('src'), this.alt)">
+          <img class="${pending ? 'is-pending' : ''}" src="${src}" alt="${esc(shot.name || '截图')}"
+            data-evi-kind="${esc(ctx.kind || '')}" data-evi-fid="${esc(ctx.fid || '')}" data-evi-month="${esc(ctx.month || '')}"
+            data-evi-meeting="${esc(ctx.meeting_id || '')}" data-evi-id="${esc(shot.id || '')}" data-evi-period="${esc(ctx.period_kind || '')}"
+            onclick="openEvidenceImageLazy(this, this.alt)">
           ${canEdit ? `<button type="button" class="btn btn-sm btn-danger evi-del" onclick="${kind}(${idx})">删除</button>` : ''}
-        </div>`).join('')}</div>`;
+        </div>`;
+      }).join('')}</div>`;
     }
     function currentExamShots(existingTc) {
       const periodKey = `${currentAdminKind()}|${beijingPeriod(currentAdminKind()).key}|${tcSelectedFid}`;
@@ -4521,7 +4758,7 @@
       return `<div class="evi-box" id="exam-shot-box">
         <div style="font-weight:800;color:var(--navy);">出科考未完成截图佐证</div>
         <p class="card-sub">最多 ${max} 张。手机可从相册选择，电脑可选取文件。系统会自动压缩，单张不超过 120KB，便于云端同步。</p>
-        ${thumbsHtml(shots, canEdit, 'removeExamShot')}
+        ${thumbsHtml(shots, canEdit, 'removeExamShot', { kind: 'exam_screenshot', fid: tcSelectedFid, period_kind: currentAdminKind(), month: beijingPeriod(currentAdminKind()).key })}
         ${canEdit ? `<div class="btn-row" style="margin-top:8px;">
           <label class="btn btn-sm btn-primary" style="cursor:pointer;">上传截图
             <input id="exam-shot-file" type="file" accept="image/*,.png,.jpg,.jpeg,.webp" multiple style="display:none;" onchange="handleExamShotUpload(event)">
@@ -4688,8 +4925,14 @@
         toast(err.message || '安排表上传失败', 'err');
       }
     }
-    function previewCurrentScheduleFile() { openEvidenceFile(currentScheduleRecord().file); }
-    function downloadCurrentScheduleFile() { downloadEvidenceFile(currentScheduleRecord().file); }
+    function previewCurrentScheduleFile() {
+      const rec = currentScheduleRecord();
+      openEvidenceFile(rec.file, { kind: 'schedule_file', month: rec.month });
+    }
+    function downloadCurrentScheduleFile() {
+      const rec = currentScheduleRecord();
+      downloadEvidenceFile(rec.file, { kind: 'schedule_file', month: rec.month });
+    }
     function clearScheduleFile() { syncScheduleDraftFromDom(); currentScheduleRecord().file = null; renderAll(); }
     function saveTeachingSchedule() {
       if (!assertMgmtOpen()) return;
@@ -4748,7 +4991,7 @@
         <div class="field"><label>会议日期</label><input id="meet-date" type="date" value="${esc(rec.date || '')}" ${canEdit ? '' : 'disabled'} onchange="setMeetingField('date', this.value)"></div>
         <div class="field"><label>会议主题</label><input id="meet-title" value="${esc(rec.title || '')}" placeholder="如：12月教管例会" ${canEdit ? '' : 'disabled'} oninput="setMeetingField('title', this.value)"></div>
         <div style="font-weight:700;margin:8px 0 4px;">钉钉视频会议拍照</div>
-        ${thumbsHtml(rec.photos, canEdit, 'removeMeetingPhoto')}
+        ${thumbsHtml(rec.photos, canEdit, 'removeMeetingPhoto', { kind: 'meeting_photo', meeting_id: rec.id })}
         ${canEdit ? `<label class="btn btn-sm btn-primary" style="cursor:pointer;margin-top:8px;">上传会议拍照
           <input type="file" accept="image/*,.png,.jpg,.jpeg,.webp" multiple style="display:none;" onchange="handleMeetingPhotoUpload(event)">
         </label>` : ''}
@@ -4812,8 +5055,14 @@
         toast(err.message || '纪要文件上传失败', 'err');
       }
     }
-    function previewMeetingMinutesFile() { openEvidenceFile(currentMeetingDraft().minutesFile); }
-    function downloadMeetingMinutesFile() { downloadEvidenceFile(currentMeetingDraft().minutesFile); }
+    function previewMeetingMinutesFile() {
+      const rec = currentMeetingDraft();
+      openEvidenceFile(rec.minutesFile, { kind: 'meeting_minutes', meeting_id: rec.id });
+    }
+    function downloadMeetingMinutesFile() {
+      const rec = currentMeetingDraft();
+      downloadEvidenceFile(rec.minutesFile, { kind: 'meeting_minutes', meeting_id: rec.id });
+    }
     function clearMeetingMinutesFile() { currentMeetingDraft().minutesFile = null; renderAll(); }
     function saveMgmtMeeting() {
       if (!assertMgmtOpen()) return;
@@ -4853,7 +5102,7 @@
       if (!shots.length && !months.length && !meetings.length) return '';
       return `<div class="item-box" style="margin-top:10px;">
         <strong>扣分与考核佐证</strong>
-        ${shots.length ? `<p class="card-sub" style="margin-top:6px;">出科考未完成截图</p>${thumbsHtml(shots, false, 'removeExamShot')}` : ''}
+        ${shots.length ? `<p class="card-sub" style="margin-top:6px;">出科考未完成截图</p>${thumbsHtml(shots, false, 'removeExamShot', { kind: 'exam_screenshot', fid: r.id, period_kind: 'month' })}` : ''}
         ${months.length ? `<p class="card-sub">已存档授课安排月份：${esc(months.join('、'))}</p>` : ''}
         ${meetings.length ? `<p class="card-sub">已存档教管会议：${esc(meetings.map(m => m.date + (m.title ? ' ' + m.title : '')).join('；'))}</p>` : ''}
       </div>`;
@@ -5874,6 +6123,7 @@
       computeTableC, hashPasswordLocal, verifyPasswordLocal,
       getDB: () => DB, setDB: (v) => { DB = v; }, defaultDB, demoDB,
       getCloudUrl, setCloudUrl, isCloudEnabled, pullCloudState, defaultCloudUrlForLocation,
+      getCloudToken, getCloudActor, clearCloudSession, restoreRememberedSession,
     };
 
     bootstrapCloudConfigFromQuery();
@@ -5897,22 +6147,56 @@
       pullCloudState(false);
     }, 20000);
 
-    (async () => {
-      if (isCloudEnabled()) {
-        if (getCloudToken()) {
-          try {
-            const res = await cloudCall('sync_state', {}, 'GET');
-            if (res.actor) currentActor = res.actor;
-            if (res.state) applyCloudState(res.state);
-          } catch (_) {
-            setCloudToken('');
-          }
-        } else {
-          await pullPublicRosterQuiet();
-        }
+    function restoreRememberedSession() {
+      if (!isCloudEnabled()) return false;
+      const tok = getCloudToken();
+      if (!tok) return false;
+      if (tokenLooksExpired(tok)) {
+        clearCloudSession();
+        return false;
       }
-      renderAll();
-    })();
+      const actor = getCloudActor();
+      if (!actor || !actor.emp_code) return false;
+      currentActor = actor;
+      tcActiveModule = getModuleForActor(currentActor);
+      if (currentActor.is_resident) { residentView = 'pick'; taWizard = null; }
+      const tabs = getTabs();
+      if (isFullAdmin(currentActor)) adminEvalView = 'pick';
+      activeTab = (currentActor && isFullAdmin(currentActor)) ? 'table_c' : (tabs.length ? tabs[0].id : 'personal');
+      return true;
+    }
+
+    restoreRememberedSession();
+    renderAll();
+    if (isCloudEnabled()) {
+      if (getCloudToken()) {
+        if (currentActor) {
+          pullCloudState(false);
+        } else {
+          setCloudSyncIndicator(true);
+          cloudCall('sync_state', {}, 'GET').then((res) => {
+            if (res.actor) {
+              currentActor = res.actor;
+              setCloudActor(res.actor);
+              tcActiveModule = getModuleForActor(currentActor);
+              if (currentActor.is_resident) { residentView = 'pick'; taWizard = null; }
+              const tabs = getTabs();
+              if (isFullAdmin(currentActor)) adminEvalView = 'pick';
+              activeTab = (currentActor && isFullAdmin(currentActor)) ? 'table_c' : (tabs.length ? tabs[0].id : 'personal');
+            }
+            if (res.state) applyCloudState(res.state);
+            renderAll();
+          }).catch(() => {
+            clearCloudSession();
+            currentActor = null;
+            renderAll();
+          }).finally(() => setCloudSyncIndicator(false));
+        }
+      } else {
+        warmupCloudQuiet();
+        pullPublicRosterQuiet();
+      }
+    }
   </script>
 </body>
 </html>

@@ -119,13 +119,16 @@ class CloudBaseSyncE2ETests(unittest.TestCase):
                 self.assertIn('本机离线模式', page_off.locator('#btn-cloud-cfg').inner_text())
                 loc_defaults = page_off.evaluate("""() => ({
                   httpsProd: window.__AEVAL__.defaultCloudUrlForLocation({ protocol: 'https:', hostname: 'lyhgxlbl-netizen.github.io' }),
+                  tcbStatic: window.__AEVAL__.defaultCloudUrlForLocation({ protocol: 'https:', hostname: 'cloud1-demo.tcloudbaseapp.com' }),
                   fileLocal: window.__AEVAL__.defaultCloudUrlForLocation({ protocol: 'file:', hostname: '' }),
                 })""")
                 self.assertEqual(
                     loc_defaults['httpsProd'],
                     'https://aeval-sandbox-d8gr5dtlt7c5caffa-1554507969.ap-shanghai.app.tcloudbase.com/aeval-api',
                 )
+                self.assertEqual(loc_defaults['tcbStatic'], loc_defaults['httpsProd'])
                 self.assertEqual(loc_defaults['fileLocal'], '')
+                self.assertTrue(page_off.evaluate("() => [...document.scripts].some(s => (s.getAttribute('src') || '') === './evidence_media.js')"))
                 ctx_off.close()
 
                 # 1. Device 1: maintainer imports a fake student, then that student submits Table A
@@ -225,8 +228,8 @@ class CloudBaseSyncE2ETests(unittest.TestCase):
                     page_dir.locator('#btn-login-submit').click()
                 page_dir.wait_for_selector('#admin-entries')
                 page_dir.locator('#nav-tabs .tab-btn:has-text("年度汇总")').click()
-                page_dir.wait_for_selector('text=2007112 黄晓敏')
-                row_text = page_dir.locator('tr:has-text("2007112 黄晓敏")').inner_text()
+                page_dir.wait_for_selector('tr:has-text("黄晓敏")')
+                row_text = page_dir.locator('tr:has-text("黄晓敏")').inner_text()
                 self.assertIn('100.0', row_text)
                 self.assertNotIn('95.0', row_text)
                 self.assertNotIn('自评', page_dir.locator('#nav-tabs').inner_text())
@@ -273,7 +276,36 @@ class CloudBaseSyncE2ETests(unittest.TestCase):
                 page_dir.wait_for_selector('#admin-entry-month')
                 page_dir.locator('#admin-entry-month').click()
                 page_dir.locator('button:has-text("分工录入与汇总")').click()
-                self.assertIn('已生效', page_dir.locator('tr:has-text("2004868 王静")').inner_text())
+                self.assertIn('已生效', page_dir.locator('tr:has-text("王静")').inner_text())
+
+                # 6. Remembered login survives a new browser context (WeChat close/reopen).
+                remembered = ctx_tea.storage_state()
+                token_in_ls = page_tea.evaluate("() => localStorage.getItem('anesthesia_cloud_token_v1') || ''")
+                actor_in_ls = page_tea.evaluate("() => localStorage.getItem('anesthesia_cloud_actor_v1') || ''")
+                self.assertTrue(token_in_ls)
+                self.assertIn('2007112', actor_in_ls)
+                ctx_reopen = browser.new_context(viewport={'width': 390, 'height': 844}, storage_state=remembered)
+                page_reopen = ctx_reopen.new_page()
+                page_reopen.goto(cloud_url, wait_until='domcontentloaded')
+                page_reopen.wait_for_selector('#user-badge', timeout=5000)
+                self.assertIn('黄晓敏', page_reopen.locator('#user-badge').inner_text())
+                self.assertEqual(page_reopen.locator('#inp-emp').count(), 0)
+                page_reopen.locator('#btn-logout').click()
+                page_reopen.wait_for_selector('#inp-emp')
+                self.assertEqual(page_reopen.evaluate("() => localStorage.getItem('anesthesia_cloud_token_v1') || ''"), '')
+                ctx_reopen.close()
+
+                # 7. Logged-out login screen warms the cloud function and does not pull private state.
+                ctx_login = browser.new_context(viewport={'width': 390, 'height': 844})
+                page_login = ctx_login.new_page()
+                seen_actions = []
+                page_login.on('request', lambda req: seen_actions.append(req.post_data or req.url))
+                page_login.goto(cloud_url, wait_until='networkidle')
+                page_login.wait_for_selector('#inp-emp')
+                joined = '\n'.join(seen_actions)
+                self.assertIn('action=health', joined)
+                self.assertNotIn('action=sync_state', joined)
+                ctx_login.close()
 
                 ctx_res.close()
                 ctx_tea.close()

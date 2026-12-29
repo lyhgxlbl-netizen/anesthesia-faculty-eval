@@ -1,15 +1,23 @@
 'use strict';
 
 const crypto = require('crypto');
+const { AsyncLocalStorage } = require('async_hooks');
+
+const corsOriginStore = new AsyncLocalStorage();
 const {
   sanitizeExamScreenshots,
   sanitizeTeachingSchedule,
   sanitizeTeachingSchedulesMap,
   projectExamScreenshots,
+  projectTeachingSchedulesMap,
+  projectMgmtMeetingsMap,
   sanitizeMeetingRecord,
   sanitizeMgmtMeetingsMap,
+  mediaPayload,
   MEETING_MAX_COUNT,
 } = require('./evidence');
+
+const TOKEN_TTL_MS = 30 * 24 * 3600 * 1000;
 
 const DEFAULT_INIT_PW = '88888888';
 const EDU_ACTOR = {
@@ -1126,6 +1134,14 @@ function mergeJsonData(snap, d) {
             mg.fields.forEach((fn) => {
               if (incClean[fn] === undefined) return;
               const val = incClean[fn];
+              if (fn === 'exam_screenshots') {
+                try {
+                  merged[fn] = sanitizeExamScreenshots(val, curNorm.exam_screenshots);
+                } catch (_) {
+                  merged[fn] = Array.isArray(curNorm.exam_screenshots) ? curNorm.exam_screenshots : [];
+                }
+                return;
+              }
               merged[fn] = (val && typeof val === 'object') ? JSON.parse(JSON.stringify(val)) : val;
             });
             if (incHasPerMod && incRawTs) merged[mg.tsKey] = incRawTs;
@@ -1179,9 +1195,9 @@ function mergeJsonData(snap, d) {
     }
     Object.entries(d.teachingSchedules).forEach(([month, raw]) => {
       try {
-        const clean = sanitizeTeachingSchedule(month, raw);
-        if (!clean) return;
         const cur = snap.teachingSchedules[month];
+        const clean = sanitizeTeachingSchedule(month, raw, cur);
+        if (!clean) return;
         if (!cur || parseTs(clean.updatedAt) >= parseTs(cur.updatedAt)) {
           snap.teachingSchedules[month] = clean;
         }
@@ -1196,8 +1212,9 @@ function mergeJsonData(snap, d) {
     }
     Object.entries(d.mgmtMeetings).forEach(([id, raw]) => {
       try {
-        const clean = sanitizeMeetingRecord({ ...(raw || {}), id: (raw && raw.id) || id });
-        const cur = snap.mgmtMeetings[clean.id];
+        const meetId = String((raw && raw.id) || id || '');
+        const cur = snap.mgmtMeetings[meetId] || snap.mgmtMeetings[id];
+        const clean = sanitizeMeetingRecord({ ...(raw || {}), id: (raw && raw.id) || id }, cur);
         if (!cur || parseTs(clean.updatedAt) >= parseTs(cur.updatedAt)) {
           snap.mgmtMeetings[clean.id] = clean;
         }
@@ -1215,7 +1232,7 @@ function getEffectiveSecret(state) {
 
 function signToken(empCode, secret) {
   const now = Date.now();
-  const payload = { emp_code: String(empCode), iat: now, exp: now + 7 * 24 * 3600 * 1000 };
+  const payload = { emp_code: String(empCode), iat: now, exp: now + TOKEN_TTL_MS };
   const body = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
   const sig = crypto.createHmac('sha256', String(secret)).update(body).digest('base64url');
   return `${body}.${sig}`;
@@ -1337,10 +1354,10 @@ function projectStateForActor(state, actor) {
       roster,
       tableA: JSON.parse(JSON.stringify(state.tableA || [])),
       tableB: JSON.parse(JSON.stringify(state.tableB || [])),
-      tableC: JSON.parse(JSON.stringify(state.tableC || {})),
-      tableCPeriods: JSON.parse(JSON.stringify(state.tableCPeriods || {})),
-      teachingSchedules: JSON.parse(JSON.stringify(state.teachingSchedules || {})),
-      mgmtMeetings: JSON.parse(JSON.stringify(state.mgmtMeetings || {})),
+      tableC: projectAdminTableCMap(state.tableC || {}),
+      tableCPeriods: projectAdminTableCPeriods(state.tableCPeriods || {}),
+      teachingSchedules: projectTeachingSchedulesMap(state.teachingSchedules || {}),
+      mgmtMeetings: projectMgmtMeetingsMap(state.mgmtMeetings || {}),
       evalOpenAt: state.evalOpenAt || EVAL_OPEN_AT,
       nextId: Number(state.nextId || 500),
       schemaVersion: 8,
@@ -1458,7 +1475,7 @@ function projectStateForActor(state, actor) {
     tableB,
     tableC,
     tableCPeriods,
-    teachingSchedules: JSON.parse(JSON.stringify(state.teachingSchedules || {})),
+    teachingSchedules: projectTeachingSchedulesMap(state.teachingSchedules || {}),
     nextId: Number(state.nextId || 500),
     schemaVersion: 8,
     cloudVersion: Number(state.version || 1),
@@ -1467,7 +1484,126 @@ function projectStateForActor(state, actor) {
   };
 }
 
-function makeCorsHeaders() {
+function projectAdminTableCRecord(rawTc) {
+  if (!rawTc || typeof rawTc !== 'object' || Array.isArray(rawTc)) return rawTc;
+  const copy = JSON.parse(JSON.stringify(rawTc));
+  copy.exam_screenshots = projectExamScreenshots(rawTc, true);
+  return copy;
+}
+
+function projectAdminTableCMap(rawMap) {
+  const out = {};
+  Object.entries(rawMap || {}).forEach(([fidKey, rawTc]) => {
+    out[fidKey] = projectAdminTableCRecord(rawTc);
+  });
+  return out;
+}
+
+function projectAdminTableCPeriods(rawPeriods) {
+  const out = {};
+  Object.entries(rawPeriods || {}).forEach(([periodKey, bag]) => {
+    out[periodKey] = projectAdminTableCMap(bag || {});
+  });
+  return out;
+}
+
+function tableCRecordByFid(bag, fid) {
+  if (!bag || typeof bag !== 'object') return null;
+  return bag[fid] || bag[String(fid)] || null;
+}
+
+function findExamScreenshotRecord(state, fid, shotId, periodKind, periodKey) {
+  const bags = [];
+  const kind = String(periodKind || '').trim();
+  const key = String(periodKey || '').trim();
+  if ((kind === 'quarter' || kind === 'year') && key && state.tableCPeriods && state.tableCPeriods[key]) {
+    bags.push(state.tableCPeriods[key]);
+  }
+  bags.push(state.tableC || {});
+  if (state.tableCPeriods && typeof state.tableCPeriods === 'object') {
+    Object.values(state.tableCPeriods).forEach((bag) => bags.push(bag));
+  }
+  for (const bag of bags) {
+    const rec = tableCRecordByFid(bag, fid);
+    const shots = Array.isArray(rec && rec.exam_screenshots) ? rec.exam_screenshots : [];
+    const shot = shots.find((item) => item && String(item.id) === String(shotId));
+    if (shot) return shot;
+  }
+  return null;
+}
+
+function mediaResponse(item, extra) {
+  if (!item || !mediaPayload(item)) throw HttpError(404, '未找到该佐证附件');
+  return {
+    id: item.id || '',
+    name: item.name || '',
+    mime: item.mime || '',
+    size: item.size || 0,
+    uploadedAt: item.uploadedAt || '',
+    data: item.data || item.dataUrl,
+    mediaAvailable: true,
+    ...(extra || {}),
+  };
+}
+
+function resolveEvidenceMedia(state, actor, payload) {
+  if (!actor || actor.system_role === 'resident') {
+    throw HttpError(403, '权限隔离：规培学员不可读取考核佐证附件');
+  }
+  const kind = String((payload && (payload.kind || payload.type)) || '').trim();
+  if (kind === 'exam_screenshot') {
+    const fid = Number(payload.fid);
+    if (!Number.isFinite(fid)) throw HttpError(400, '缺少被评师资');
+    if (!isFullAdmin(actor) && Number(actor.id) !== fid) {
+      throw HttpError(403, '权限隔离：仅可查看出科考本人截图佐证');
+    }
+    const shotId = String(payload.id || payload.shot_id || '').trim();
+    if (!shotId) throw HttpError(400, '缺少截图编号');
+    const shot = findExamScreenshotRecord(state, fid, shotId, payload.period_kind, payload.month || payload.period_key);
+    return mediaResponse(shot, { kind, fid, id: shotId });
+  }
+  if (kind === 'schedule_file') {
+    const month = String(payload.month || '').trim();
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw HttpError(400, '授课安排月份无效');
+    const rec = state.teachingSchedules && state.teachingSchedules[month];
+    return mediaResponse(rec && rec.file, { kind, month });
+  }
+  if (kind === 'meeting_photo' || kind === 'meeting_minutes') {
+    if (!isFullAdmin(actor)) throw HttpError(403, '权限隔离：仅教管可查看会议拍照与纪要附件');
+    const meetingId = String(payload.meeting_id || payload.id || '').trim();
+    const rec = state.mgmtMeetings && (state.mgmtMeetings[meetingId] || Object.values(state.mgmtMeetings).find((item) => item && item.id === meetingId));
+    if (!rec) throw HttpError(404, '未找到该次教管会议记录');
+    if (kind === 'meeting_minutes') {
+      return mediaResponse(rec.minutesFile, { kind, meeting_id: meetingId });
+    }
+    const photoId = String(payload.photo_id || payload.shot_id || '').trim();
+    const photos = Array.isArray(rec.photos) ? rec.photos : [];
+    const photo = photos.find((item) => item && String(item.id) === photoId) || photos[Number(payload.index)];
+    return mediaResponse(photo, { kind, meeting_id: meetingId, id: photo && photo.id });
+  }
+  throw HttpError(400, '未知的佐证附件类型');
+}
+
+function isAllowedFrontendOrigin(origin) {
+  const raw = String(origin || '').trim();
+  if (!raw) return false;
+  try {
+    const parsed = new URL(raw);
+    const host = String(parsed.hostname || '').toLowerCase();
+    const proto = String(parsed.protocol || '').toLowerCase();
+    if (host === 'localhost' || host === '127.0.0.1') {
+      return proto === 'http:' || proto === 'https:';
+    }
+    if (proto !== 'https:') return false;
+    if (host === 'lyhgxlbl-netizen.github.io') return true;
+    if (host === 'tcloudbaseapp.com' || host.endsWith('.tcloudbaseapp.com')) return true;
+    return false;
+  } catch (_) {
+    return false;
+  }
+}
+
+function makeCorsHeaders(requestOrigin) {
   const originCfg = process.env.AEVAL_CORS_ORIGIN;
   if (originCfg === 'none') {
     return {
@@ -1475,14 +1611,21 @@ function makeCorsHeaders() {
       'Cache-Control': 'no-store',
     };
   }
-  return {
+  const incomingOrigin = requestOrigin || corsOriginStore.getStore() || '';
+  let allowOrigin = originCfg || '*';
+  if (!originCfg && isAllowedFrontendOrigin(incomingOrigin)) {
+    allowOrigin = String(incomingOrigin).trim();
+  }
+  const headers = {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
-    'Access-Control-Allow-Origin': originCfg || '*',
+    'Access-Control-Allow-Origin': allowOrigin,
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Eval-Token',
     'Access-Control-Max-Age': '86400',
   };
+  if (allowOrigin !== '*') headers.Vary = 'Origin';
+  return headers;
 }
 
 function headerLookup(headers, name) {
@@ -1508,10 +1651,10 @@ function isCorsPreflight(method, headers) {
   return headerLookup(headers, 'access-control-request-method') !== '';
 }
 
-function corsPreflightResult() {
+function corsPreflightResult(requestOrigin) {
   return {
     statusCode: 204,
-    headers: makeCorsHeaders(),
+    headers: makeCorsHeaders(requestOrigin),
     body: '',
   };
 }
@@ -1554,6 +1697,8 @@ function resolveAction(method, rawPath, query, bodyObj) {
     '/aeval-api/auth/change-password': 'auth_change_password',
     '/sync/state': 'sync_state',
     '/aeval-api/sync/state': 'sync_state',
+    '/evidence/media': 'evidence_media_get',
+    '/aeval-api/evidence/media': 'evidence_media_get',
     '/table-a/toggle-valid': 'table_a_toggle_valid',
     '/aeval-api/table-a/toggle-valid': 'table_a_toggle_valid',
     '/table-b/save': 'table_b_save',
@@ -1668,9 +1813,16 @@ function createHandler(store) {
   }
 
   return async function handleHttpRequest({ method = 'GET', path = '/', query = {}, headers = {}, bodyText = '', bodyObj: directBody = null }) {
+    const stuffedHeaders = directBody && typeof directBody === 'object' ? directBody.headers : null;
+    const requestOrigin = headerLookup(headers, 'origin') || headerLookup(stuffedHeaders, 'origin');
+    return corsOriginStore.run(requestOrigin, () => handleHttpRequestInner({
+      method, path, query, headers, bodyText, directBody, stuffedHeaders,
+    }));
+  };
+
+  async function handleHttpRequestInner({ method = 'GET', path = '/', query = {}, headers = {}, bodyText = '', directBody = null, stuffedHeaders = null }) {
     // 预检必须在动作路由之前返回。网关漏掉 httpMethod 时会把 OPTIONS 收成普通 POST，
     // 只认 Access-Control-Request-Method 才能避免 404「未识别接口动作: /」。
-    const stuffedHeaders = directBody && typeof directBody === 'object' ? directBody.headers : null;
     if (isCorsPreflight(method, headers) || isCorsPreflight('', stuffedHeaders)) {
       return corsPreflightResult();
     }
@@ -1928,6 +2080,14 @@ function createHandler(store) {
         });
       }
 
+      if (action === 'evidence_media_get') {
+        if (!token) throw HttpError(401, '请先登录');
+        const s = await store.getState(createInitialState);
+        const actor = requireAuth(s, token);
+        const media = resolveEvidenceMedia(s, actor, payload);
+        return jsonResp(200, { ok: true, ...media });
+      }
+
       if (upperMethod !== 'POST') throw HttpError(405, '写操作仅支持 POST');
 
       if (action === 'auth_change_password') {
@@ -2088,7 +2248,7 @@ function createHandler(store) {
             cur.norm_note = String(data.norm_note || '').trim();
             if (Object.prototype.hasOwnProperty.call(data, 'exam_screenshots')) {
               try {
-                cur.exam_screenshots = sanitizeExamScreenshots(data.exam_screenshots);
+                cur.exam_screenshots = sanitizeExamScreenshots(data.exam_screenshots, cur.exam_screenshots);
               } catch (err) {
                 throw HttpError(400, err.message || '出科考截图校验失败');
               }
@@ -2171,7 +2331,7 @@ function createHandler(store) {
               month,
               updatedAt: new Date().toISOString(),
               updatedBy: actor.emp_code,
-            });
+            }, draft.teachingSchedules[month]);
           } catch (err) {
             throw HttpError(400, err.message || '授课安排校验失败');
           }
@@ -2228,7 +2388,7 @@ function createHandler(store) {
               id: nextId,
               updatedAt: new Date().toISOString(),
               updatedBy: actor.emp_code,
-            });
+            }, draft.mgmtMeetings[nextId]);
           } catch (err) {
             throw HttpError(400, err.message || '会议记录校验失败');
           }
@@ -2601,8 +2761,11 @@ module.exports = {
   sanitizeTeachingSchedule,
   signToken,
   verifyToken,
+  TOKEN_TTL_MS,
   createHandler,
   makeCorsHeaders,
+  isAllowedFrontendOrigin,
   isCorsPreflight,
   corsPreflightResult,
+  resolveEvidenceMedia,
 };

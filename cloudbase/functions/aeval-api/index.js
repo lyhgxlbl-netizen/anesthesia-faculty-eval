@@ -287,7 +287,8 @@ exports.main = async (event = {}) => {
 
   const headers = collectEventHeaders(event);
   if (isCorsPreflight(explicitMethod(event), headers)) {
-    return corsPreflightResult();
+    const originHeader = headers.Origin || headers.origin || headers.ORIGIN || '';
+    return corsPreflightResult(originHeader);
   }
 
   // tcb.callFunction：事件本身就是 { action, payload }，没有 HTTP 字段。

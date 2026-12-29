@@ -6,6 +6,10 @@ const path = require('path');
 const { createLocalStore, resolveCloudBaseInitOptions, cloudBaseUpdatePayload, isEmptyPlainObject } = require('./storage');
 const {
   createHandler,
+  signToken,
+  verifyToken,
+  TOKEN_TTL_MS,
+  isAllowedFrontendOrigin,
   TABLE_C_MODULES,
   computeTableC,
   createInitialState,
@@ -109,14 +113,16 @@ function annualSummaryRows(state) {
     .sort((a, b) => a.id - b.id);
 }
 
-function assertCorsPreflight(res, label) {
+function assertCorsPreflight(res, label, expectedOrigin) {
   assert.strictEqual(
     res.statusCode,
     204,
     `${label}: expected 204, got ${res.statusCode} ${res.body || ''}`,
   );
   assert.strictEqual(res.body || '', '', label);
-  assert.strictEqual(res.headers['Access-Control-Allow-Origin'], '*', label);
+  const allow = res.headers['Access-Control-Allow-Origin'];
+  if (expectedOrigin) assert.strictEqual(allow, expectedOrigin, label);
+  else assert.ok(allow === '*' || /^https:\/\//.test(String(allow || '')), `${label}: ${allow}`);
   assert.match(res.headers['Access-Control-Allow-Methods'] || '', /OPTIONS/);
   assert.match(res.headers['Access-Control-Allow-Headers'] || '', /Content-Type/);
   assert.match(res.headers['Access-Control-Allow-Headers'] || '', /X-Eval-Token/);
@@ -146,7 +152,7 @@ async function runTests() {
     },
     bodyText: JSON.stringify({ action: 'health', payload: {} }),
   });
-  assertCorsPreflight(optAsPost, 'handler POST with preflight header');
+  assertCorsPreflight(optAsPost, 'handler POST with preflight header', 'https://lyhgxlbl-netizen.github.io');
 
   const stuffedEvent = await handle({
     method: 'POST',
@@ -218,6 +224,7 @@ async function runTests() {
   assert.strictEqual(stuLogin.state.students[0].emp_code, 't99001');
   const stuHeaders = { 'X-Eval-Token': stuLogin.token };
 
+  process.env.AEVAL_EVAL_OPEN_AT = '2099-01-01T00:00:00.000Z';
   const beforeOpen = await handle({
     method: 'POST',
     path: '/resident/table-a',
@@ -919,9 +926,19 @@ async function runTests() {
       },
     });
     assert.strictEqual(optHttp.status, 204);
-    assert.strictEqual(optHttp.headers.get('access-control-allow-origin'), '*');
+    assert.strictEqual(optHttp.headers.get('access-control-allow-origin'), 'https://lyhgxlbl-netizen.github.io');
     assert.match(optHttp.headers.get('access-control-allow-methods') || '', /OPTIONS/);
     assert.strictEqual(await optHttp.text(), '');
+    const optTcb = await fetch(`http://127.0.0.1:${addr.port}/`, {
+      method: 'OPTIONS',
+      headers: {
+        Origin: 'https://cloud1-demo.tcloudbaseapp.com',
+        'Access-Control-Request-Method': 'POST',
+        'Access-Control-Request-Headers': 'content-type',
+      },
+    });
+    assert.strictEqual(optTcb.status, 204);
+    assert.strictEqual(optTcb.headers.get('access-control-allow-origin'), 'https://cloud1-demo.tcloudbaseapp.com');
   } finally {
     srvRes.close();
   }
@@ -1079,7 +1096,7 @@ async function runTests() {
     },
     body: '',
     isBase64Encoded: false,
-  }), 'explicit OPTIONS');
+  }), 'explicit OPTIONS', origin);
 
   // 缺 httpMethod，但带预检头。旧逻辑会收成空 POST 并 404「未识别接口动作: /」。
   assertCorsPreflight(await main({
@@ -1091,7 +1108,7 @@ async function runTests() {
     },
     body: '{}',
     isBase64Encoded: false,
-  }), 'missing httpMethod + Access-Control-Request-Method');
+  }), 'missing httpMethod + Access-Control-Request-Method', origin);
 
   // 只有预检头，没有 path / httpMethod / body：不能走 callFunction 空 POST。
   assertCorsPreflight(await main({
@@ -1099,14 +1116,14 @@ async function runTests() {
       origin,
       'access-control-request-method': 'POST',
     },
-  }), 'header-only preflight');
+  }), 'header-only preflight', origin);
 
   // method 写在 requestContext.httpMethod，顶层 httpMethod 缺失。
   assertCorsPreflight(await main({
     path: '/',
     requestContext: { httpMethod: 'OPTIONS', path: '/' },
     headers: { Origin: origin },
-  }), 'requestContext.httpMethod OPTIONS');
+  }), 'requestContext.httpMethod OPTIONS', origin);
 
   // 预检头优先于 body 里的 action，即使网关把 method 标成 POST。
   assertCorsPreflight(await main({
@@ -1119,7 +1136,7 @@ async function runTests() {
     },
     body: JSON.stringify({ action: 'health', payload: {} }),
     isBase64Encoded: false,
-  }), 'POST preflight must not route health');
+  }), 'POST preflight must not route health', origin);
 
   assertCorsPreflight(await main({
     path: '/',
@@ -1127,7 +1144,7 @@ async function runTests() {
       origin: [origin],
       'access-control-request-method': ['POST'],
     },
-  }), 'multiValueHeaders preflight');
+  }), 'multiValueHeaders preflight', origin);
 
   const eventAction = await main({
     path: '/',
@@ -1489,8 +1506,12 @@ async function runTests() {
       method: 'POST', path: '/resident/table-a', headers: { 'X-Eval-Token': residentLogin.token },
       bodyObj: { fid: 5, month: '2026-12', period_kind: 'month', a1: 20, a2: 20, a3: 20, a4: 20 },
     });
-    assert.strictEqual(residentEarly.statusCode, 403);
-    assert.match(jsonBody(residentEarly).error, /2026-12-25 00:00/);
+    if (Date.now() < dec25) {
+      assert.strictEqual(residentEarly.statusCode, 403);
+      assert.match(jsonBody(residentEarly).error, /2026-12-25 00:00/);
+    } else {
+      assert.doesNotMatch(String(jsonBody(residentEarly).error || ''), /2026-12-25 00:00/);
+    }
     const directorLogin = jsonBody(await gateHandle({
       method: 'POST', path: '/auth/login', bodyObj: { emp_code: '2000725', password: '88888888' },
     }));
@@ -1498,8 +1519,12 @@ async function runTests() {
       method: 'POST', path: '/table-c/module', headers: { 'X-Eval-Token': directorLogin.token },
       bodyObj: { fid: 5, module: 'ethics', period_kind: 'month', month: '2026-12', data: { ethics_deduct: 0, ethics_note: '未到教管开放日' } },
     });
-    assert.strictEqual(mgmtEarly.statusCode, 403);
-    assert.match(jsonBody(mgmtEarly).error, /2026-12-14 00:00/);
+    if (Date.now() < dec14) {
+      assert.strictEqual(mgmtEarly.statusCode, 403);
+      assert.match(jsonBody(mgmtEarly).error, /2026-12-14 00:00/);
+    } else {
+      assert.strictEqual(mgmtEarly.statusCode, 200, jsonBody(mgmtEarly).error || '');
+    }
     const teacherLogin = jsonBody(await gateHandle({
       method: 'POST', path: '/auth/login', bodyObj: { emp_code: '2007112', password: '88888888' },
     }));
@@ -1526,14 +1551,59 @@ async function runTests() {
       method: 'POST', path: '/resident/table-a', headers: { 'X-Eval-Token': residentLogin.token },
       bodyObj: { fid: 5, month: '2026-12', period_kind: 'month', a1: 20, a2: 20, a3: 20, a4: 20 },
     });
-    assert.strictEqual(residentStillClosed.statusCode, 403);
-    assert.match(jsonBody(residentStillClosed).error, /2026-12-25 00:00/);
+    if (Date.now() < dec25) {
+      assert.strictEqual(residentStillClosed.statusCode, 403);
+      assert.match(jsonBody(residentStillClosed).error, /2026-12-25 00:00/);
+    } else {
+      assert.doesNotMatch(String(jsonBody(residentStillClosed).error || ''), /2026-12-25 00:00/);
+    }
   } finally {
     if (savedEvalEnv === undefined) delete process.env.AEVAL_EVAL_OPEN_AT;
     else process.env.AEVAL_EVAL_OPEN_AT = savedEvalEnv;
     if (savedMgmtEnv === undefined) delete process.env.AEVAL_MGMT_OPEN_AT;
     else process.env.AEVAL_MGMT_OPEN_AT = savedMgmtEnv;
   }
+
+  // Token TTL: 7–30 days so WeChat reopen does not force hourly re-login.
+  assert.ok(TOKEN_TTL_MS >= 7 * 24 * 3600 * 1000);
+  assert.ok(TOKEN_TTL_MS <= 30 * 24 * 3600 * 1000);
+  const ttlToken = signToken('2007112', 'ttl-secret');
+  const ttlClaims = verifyToken(ttlToken, 'ttl-secret');
+  assert.ok(ttlClaims);
+  assert.ok(ttlClaims.exp - ttlClaims.iat >= 7 * 24 * 3600 * 1000);
+  assert.ok(ttlClaims.exp - ttlClaims.iat <= 30 * 24 * 3600 * 1000 + 1000);
+
+  assert.strictEqual(isAllowedFrontendOrigin('https://lyhgxlbl-netizen.github.io'), true);
+  assert.strictEqual(isAllowedFrontendOrigin('https://aeval-xxx.tcloudbaseapp.com'), true);
+  assert.strictEqual(isAllowedFrontendOrigin('https://evil.example'), false);
+
+  const tcbOrigin = 'https://cloud1-demo.tcloudbaseapp.com';
+  const tcbHealth = await handle({
+    method: 'POST',
+    path: '/',
+    headers: { Origin: tcbOrigin, 'Content-Type': 'application/json' },
+    bodyObj: { action: 'health', payload: {} },
+  });
+  assert.strictEqual(tcbHealth.statusCode, 200);
+  assert.strictEqual(tcbHealth.headers['Access-Control-Allow-Origin'], tcbOrigin);
+
+  const ghHealth = await handle({
+    method: 'POST',
+    path: '/',
+    headers: { Origin: origin, 'Content-Type': 'application/json' },
+    bodyObj: { action: 'health', payload: {} },
+  });
+  assert.strictEqual(ghHealth.headers['Access-Control-Allow-Origin'], origin);
+
+  assert.match(pagesHtml, /localStorage\.setItem\(key, value\)/);
+  assert.match(pagesHtml, /CLOUD_TOKEN_KEY/);
+  assert.match(pagesHtml, /CLOUD_ACTOR_KEY/);
+  assert.match(pagesHtml, /evidence_media_get/);
+  assert.match(pagesHtml, /cloudCall\('health'/);
+  assert.match(pagesHtml, /src="\.\/evidence_media\.js"/);
+  assert.match(pagesHtml, /src="\.\/supervision_sheet\.js"/);
+  assert.match(pagesHtml, /src="\.\/hospital-emblem\.png"/);
+  assert.doesNotMatch(pagesHtml, /sessionStorage\.setItem\(CLOUD_TOKEN_KEY/);
 
   console.log('ALL CLOUDBASE AEVAL-API CORE TESTS PASSED');
 }

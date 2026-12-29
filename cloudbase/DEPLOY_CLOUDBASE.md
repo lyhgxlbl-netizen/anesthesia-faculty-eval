@@ -35,6 +35,7 @@
    - 关联资源：选择云函数 `aeval-api`
 2. 进入 **「环境 → 安全配置 → 安全域名」**，将前端所在源站加入白名单：
    - 添加：`https://lyhgxlbl-netizen.github.io`
+   - 若同时使用腾讯云静态网站托管，再添加：`https://<环境ID>.tcloudbaseapp.com` 以及自定义域名
 3. 验证云函数是否就绪：复制你的 HTTP 访问地址，例如：
    `https://<你的默认域名>/aeval-api?action=health`
    用浏览器或 `curl` 访问返回 `{"ok":true,"service":"aeval-api",...,"rosterCount":16}` 即部署成功。
@@ -48,6 +49,20 @@
   2. 粘贴 CloudBase HTTP 接口地址并点击 **「测试连通 → 保存并启用云端同步」**；或在网址后附加参数 `?api=https://你的接口地址` 生成专属链接。
 
 ---
+
+## 一附、静态网站托管（国内手机加速打开页面）
+
+可将本仓库 `docs/` 目录发布到腾讯云开发 **静态网站托管**，手机走国内 CDN，通常比 `github.io` 更快。页面使用相对路径，GitHub Pages 与 `*.tcloudbaseapp.com` / 自定义域名均可打开。
+
+需要上传的静态文件：
+- `docs/index.html`
+- `docs/evidence_media.js`
+- `docs/supervision_sheet.js`
+- `docs/hospital-emblem.png`
+
+`docs/wechat_qrcode.png`、`docs/wechat_scan_card.png`、`docs/ui_optimization_preview.html` 仅用于扫码物料或预览，系统运行不依赖它们。
+
+部署后请在 CloudBase **安全域名** 中同时保留 GitHub Pages 源站与静态托管域名。前端登录态保存在浏览器 `localStorage`，云函数 `aeval-api` 需重新部署后才会启用 30 天登录凭证、登录页预热所用的轻量接口，以及佐证附件按需拉取。
 
 ## 二、安全与治理说明（与本地审查完全一致）
 
