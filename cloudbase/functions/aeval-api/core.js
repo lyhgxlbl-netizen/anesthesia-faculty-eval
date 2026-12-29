@@ -1584,23 +1584,36 @@ function resolveEvidenceMedia(state, actor, payload) {
   throw HttpError(400, '未知的佐证附件类型');
 }
 
-function isAllowedFrontendOrigin(origin) {
+function parseOriginUrl(origin) {
   const raw = String(origin || '').trim();
-  if (!raw) return false;
+  if (!raw) return null;
   try {
-    const parsed = new URL(raw);
-    const host = String(parsed.hostname || '').toLowerCase();
-    const proto = String(parsed.protocol || '').toLowerCase();
-    if (host === 'localhost' || host === '127.0.0.1') {
-      return proto === 'http:' || proto === 'https:';
-    }
-    if (proto !== 'https:') return false;
-    if (host === 'lyhgxlbl-netizen.github.io') return true;
-    if (host === 'tcloudbaseapp.com' || host.endsWith('.tcloudbaseapp.com')) return true;
-    return false;
+    return new URL(raw);
   } catch (_) {
-    return false;
+    return null;
   }
+}
+
+function isCloudBaseStaticHostingOrigin(origin) {
+  const parsed = parseOriginUrl(origin);
+  if (!parsed) return false;
+  const host = String(parsed.hostname || '').toLowerCase();
+  const proto = String(parsed.protocol || '').toLowerCase();
+  if (proto !== 'https:') return false;
+  return host === 'tcloudbaseapp.com' || host.endsWith('.tcloudbaseapp.com');
+}
+
+function isAllowedFrontendOrigin(origin) {
+  const parsed = parseOriginUrl(origin);
+  if (!parsed) return false;
+  const host = String(parsed.hostname || '').toLowerCase();
+  const proto = String(parsed.protocol || '').toLowerCase();
+  if (host === 'localhost' || host === '127.0.0.1') {
+    return proto === 'http:' || proto === 'https:';
+  }
+  if (proto !== 'https:') return false;
+  if (host === 'lyhgxlbl-netizen.github.io') return true;
+  return isCloudBaseStaticHostingOrigin(origin);
 }
 
 function makeCorsHeaders(requestOrigin) {
@@ -1612,18 +1625,20 @@ function makeCorsHeaders(requestOrigin) {
     };
   }
   const incomingOrigin = requestOrigin || corsOriginStore.getStore() || '';
-  let allowOrigin = originCfg || '*';
-  if (!originCfg && isAllowedFrontendOrigin(incomingOrigin)) {
-    allowOrigin = String(incomingOrigin).trim();
-  }
   const headers = {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
-    'Access-Control-Allow-Origin': allowOrigin,
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Eval-Token',
-    'Access-Control-Max-Age': '86400',
   };
+  // CloudBase HTTP Gateway already injects ACAO / Max-Age for *.tcloudbaseapp.com.
+  // Returning them here concatenates into an invalid duplicate header.
+  if (isCloudBaseStaticHostingOrigin(incomingOrigin)) {
+    return headers;
+  }
+  const allowOrigin = originCfg || '*';
+  headers['Access-Control-Allow-Origin'] = allowOrigin;
+  headers['Access-Control-Max-Age'] = '86400';
   if (allowOrigin !== '*') headers.Vary = 'Origin';
   return headers;
 }
@@ -2765,6 +2780,7 @@ module.exports = {
   createHandler,
   makeCorsHeaders,
   isAllowedFrontendOrigin,
+  isCloudBaseStaticHostingOrigin,
   isCorsPreflight,
   corsPreflightResult,
   resolveEvidenceMedia,
