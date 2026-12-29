@@ -10,6 +10,7 @@ const {
   verifyToken,
   TOKEN_TTL_MS,
   isAllowedFrontendOrigin,
+  isCloudBaseStaticHostingOrigin,
   TABLE_C_MODULES,
   computeTableC,
   createInitialState,
@@ -121,8 +122,14 @@ function assertCorsPreflight(res, label, expectedOrigin) {
   );
   assert.strictEqual(res.body || '', '', label);
   const allow = res.headers['Access-Control-Allow-Origin'];
-  if (expectedOrigin) assert.strictEqual(allow, expectedOrigin, label);
-  else assert.ok(allow === '*' || /^https:\/\//.test(String(allow || '')), `${label}: ${allow}`);
+  const maxAge = res.headers['Access-Control-Max-Age'];
+  if (expectedOrigin && isCloudBaseStaticHostingOrigin(expectedOrigin)) {
+    assert.strictEqual(allow, undefined, `${label}: CloudBase origin must omit ACAO, got ${allow}`);
+    assert.strictEqual(maxAge, undefined, `${label}: CloudBase origin must omit Max-Age, got ${maxAge}`);
+  } else {
+    assert.strictEqual(allow, '*', `${label}: ${allow}`);
+    assert.strictEqual(maxAge, '86400', `${label}: ${maxAge}`);
+  }
   assert.match(res.headers['Access-Control-Allow-Methods'] || '', /OPTIONS/);
   assert.match(res.headers['Access-Control-Allow-Headers'] || '', /Content-Type/);
   assert.match(res.headers['Access-Control-Allow-Headers'] || '', /X-Eval-Token/);
@@ -152,7 +159,22 @@ async function runTests() {
     },
     bodyText: JSON.stringify({ action: 'health', payload: {} }),
   });
-  assertCorsPreflight(optAsPost, 'handler POST with preflight header', 'https://lyhgxlbl-netizen.github.io');
+  assertCorsPreflight(optAsPost, 'handler POST with preflight header', '*');
+
+  const optTcbHandler = await handle({
+    method: 'OPTIONS',
+    path: '/',
+    headers: {
+      Origin: 'https://aeval-sandbox-d8gr5dtlt7c5caffa-1554507969.tcloudbaseapp.com',
+      'Access-Control-Request-Method': 'POST',
+      'Access-Control-Request-Headers': 'content-type',
+    },
+  });
+  assertCorsPreflight(
+    optTcbHandler,
+    'handler OPTIONS from CloudBase static hosting',
+    'https://aeval-sandbox-d8gr5dtlt7c5caffa-1554507969.tcloudbaseapp.com',
+  );
 
   const stuffedEvent = await handle({
     method: 'POST',
@@ -926,7 +948,8 @@ async function runTests() {
       },
     });
     assert.strictEqual(optHttp.status, 204);
-    assert.strictEqual(optHttp.headers.get('access-control-allow-origin'), 'https://lyhgxlbl-netizen.github.io');
+    assert.strictEqual(optHttp.headers.get('access-control-allow-origin'), '*');
+    assert.strictEqual(optHttp.headers.get('access-control-max-age'), '86400');
     assert.match(optHttp.headers.get('access-control-allow-methods') || '', /OPTIONS/);
     assert.strictEqual(await optHttp.text(), '');
     const optTcb = await fetch(`http://127.0.0.1:${addr.port}/`, {
@@ -938,7 +961,8 @@ async function runTests() {
       },
     });
     assert.strictEqual(optTcb.status, 204);
-    assert.strictEqual(optTcb.headers.get('access-control-allow-origin'), 'https://cloud1-demo.tcloudbaseapp.com');
+    assert.strictEqual(optTcb.headers.get('access-control-allow-origin'), null);
+    assert.strictEqual(optTcb.headers.get('access-control-max-age'), null);
   } finally {
     srvRes.close();
   }
@@ -1096,7 +1120,7 @@ async function runTests() {
     },
     body: '',
     isBase64Encoded: false,
-  }), 'explicit OPTIONS', origin);
+  }), 'explicit OPTIONS', '*');
 
   // 缺 httpMethod，但带预检头。旧逻辑会收成空 POST 并 404「未识别接口动作: /」。
   assertCorsPreflight(await main({
@@ -1108,7 +1132,7 @@ async function runTests() {
     },
     body: '{}',
     isBase64Encoded: false,
-  }), 'missing httpMethod + Access-Control-Request-Method', origin);
+  }), 'missing httpMethod + Access-Control-Request-Method', '*');
 
   // 只有预检头，没有 path / httpMethod / body：不能走 callFunction 空 POST。
   assertCorsPreflight(await main({
@@ -1116,14 +1140,14 @@ async function runTests() {
       origin,
       'access-control-request-method': 'POST',
     },
-  }), 'header-only preflight', origin);
+  }), 'header-only preflight', '*');
 
   // method 写在 requestContext.httpMethod，顶层 httpMethod 缺失。
   assertCorsPreflight(await main({
     path: '/',
     requestContext: { httpMethod: 'OPTIONS', path: '/' },
     headers: { Origin: origin },
-  }), 'requestContext.httpMethod OPTIONS', origin);
+  }), 'requestContext.httpMethod OPTIONS', '*');
 
   // 预检头优先于 body 里的 action，即使网关把 method 标成 POST。
   assertCorsPreflight(await main({
@@ -1136,7 +1160,7 @@ async function runTests() {
     },
     body: JSON.stringify({ action: 'health', payload: {} }),
     isBase64Encoded: false,
-  }), 'POST preflight must not route health', origin);
+  }), 'POST preflight must not route health', '*');
 
   assertCorsPreflight(await main({
     path: '/',
@@ -1144,7 +1168,7 @@ async function runTests() {
       origin: [origin],
       'access-control-request-method': ['POST'],
     },
-  }), 'multiValueHeaders preflight', origin);
+  }), 'multiValueHeaders preflight', '*');
 
   const eventAction = await main({
     path: '/',
@@ -1576,8 +1600,13 @@ async function runTests() {
   assert.strictEqual(isAllowedFrontendOrigin('https://lyhgxlbl-netizen.github.io'), true);
   assert.strictEqual(isAllowedFrontendOrigin('https://aeval-xxx.tcloudbaseapp.com'), true);
   assert.strictEqual(isAllowedFrontendOrigin('https://evil.example'), false);
+  assert.strictEqual(isCloudBaseStaticHostingOrigin('https://aeval-sandbox-d8gr5dtlt7c5caffa-1554507969.tcloudbaseapp.com'), true);
+  assert.strictEqual(isCloudBaseStaticHostingOrigin('https://cloud1-demo.tcloudbaseapp.com'), true);
+  assert.strictEqual(isCloudBaseStaticHostingOrigin('https://lyhgxlbl-netizen.github.io'), false);
+  assert.strictEqual(isCloudBaseStaticHostingOrigin('http://localhost:8080'), false);
+  assert.strictEqual(isCloudBaseStaticHostingOrigin('https://evil.tcloudbaseapp.com.example'), false);
 
-  const tcbOrigin = 'https://cloud1-demo.tcloudbaseapp.com';
+  const tcbOrigin = 'https://aeval-sandbox-d8gr5dtlt7c5caffa-1554507969.tcloudbaseapp.com';
   const tcbHealth = await handle({
     method: 'POST',
     path: '/',
@@ -1585,7 +1614,32 @@ async function runTests() {
     bodyObj: { action: 'health', payload: {} },
   });
   assert.strictEqual(tcbHealth.statusCode, 200);
-  assert.strictEqual(tcbHealth.headers['Access-Control-Allow-Origin'], tcbOrigin);
+  assert.strictEqual(tcbHealth.headers['Access-Control-Allow-Origin'], undefined);
+  assert.strictEqual(tcbHealth.headers['Access-Control-Max-Age'], undefined);
+  assert.match(tcbHealth.headers['Access-Control-Allow-Methods'] || '', /POST/);
+
+  const tcbMainHealth = await main({
+    httpMethod: 'POST',
+    path: '/',
+    headers: { Origin: tcbOrigin, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'health', payload: {} }),
+    isBase64Encoded: false,
+  });
+  assert.strictEqual(tcbMainHealth.statusCode, 200, jsonBody(tcbMainHealth).error || '');
+  assert.strictEqual(tcbMainHealth.headers['Access-Control-Allow-Origin'], undefined);
+  assert.strictEqual(tcbMainHealth.headers['Access-Control-Max-Age'], undefined);
+
+  assertCorsPreflight(await main({
+    httpMethod: 'OPTIONS',
+    path: '/',
+    headers: {
+      Origin: tcbOrigin,
+      'Access-Control-Request-Method': 'POST',
+      'Access-Control-Request-Headers': 'content-type',
+    },
+    body: '',
+    isBase64Encoded: false,
+  }), 'CloudBase static hosting OPTIONS', tcbOrigin);
 
   const ghHealth = await handle({
     method: 'POST',
@@ -1593,7 +1647,26 @@ async function runTests() {
     headers: { Origin: origin, 'Content-Type': 'application/json' },
     bodyObj: { action: 'health', payload: {} },
   });
-  assert.strictEqual(ghHealth.headers['Access-Control-Allow-Origin'], origin);
+  assert.strictEqual(ghHealth.headers['Access-Control-Allow-Origin'], '*');
+  assert.strictEqual(ghHealth.headers['Access-Control-Max-Age'], '86400');
+
+  const localHealth = await handle({
+    method: 'POST',
+    path: '/',
+    headers: { Origin: 'http://localhost:8080', 'Content-Type': 'application/json' },
+    bodyObj: { action: 'health', payload: {} },
+  });
+  assert.strictEqual(localHealth.headers['Access-Control-Allow-Origin'], '*');
+  assert.strictEqual(localHealth.headers['Access-Control-Max-Age'], '86400');
+
+  const noOriginHealth = await handle({
+    method: 'POST',
+    path: '/',
+    headers: { 'Content-Type': 'application/json' },
+    bodyObj: { action: 'health', payload: {} },
+  });
+  assert.strictEqual(noOriginHealth.headers['Access-Control-Allow-Origin'], '*');
+  assert.strictEqual(noOriginHealth.headers['Access-Control-Max-Age'], '86400');
 
   assert.match(pagesHtml, /localStorage\.setItem\(key, value\)/);
   assert.match(pagesHtml, /CLOUD_TOKEN_KEY/);
